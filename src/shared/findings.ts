@@ -119,6 +119,7 @@ export const SEVERITY_ORDER: Record<Severity, number> = {
 
 export const CATEGORY_LABEL: Record<FindingCategory, string> = {
 	bug: 'Bug',
+	invariant: 'Broken invariant',
 	security: 'Security',
 	'error-handling': 'Error handling',
 	performance: 'Performance',

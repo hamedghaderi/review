@@ -112,6 +112,7 @@ const RULE_FILTERS = ['all', ...Object.keys(CATEGORY_LABEL)] as Array<FindingCat
 
 export const RULE_LABEL: Record<StoredRule, string> = {
 	bug: 'Bugs and logic errors',
+	invariant: 'Data left in a state the code rules out',
 	security: 'Security',
 	'error-handling': 'Missing or hidden error handling',
 	performance: 'Work that repeats per row, item or request',
@@ -1097,7 +1098,7 @@ function NearMissVerdict({ check, run }: { check: NearMissCheck; run: AiRun }) {
 }
 
 const RULE_GROUPS: Array<{ title: string; rules: Array<ReviewRule> }> = [
-	{ title: 'Defects', rules: ['bug', 'security', 'error-handling', 'performance', 'resilience', 'breaking-change', 'drift'] },
+	{ title: 'Defects', rules: ['bug', 'invariant', 'security', 'error-handling', 'performance', 'resilience', 'breaking-change', 'drift'] },
 	{ title: 'Structure', rules: ['file-split', 'over-engineered'] },
 	{ title: 'Conventions', rules: ['convention', 'misleading-name'] },
 	{ title: 'Tests', rules: ['test-value'] },

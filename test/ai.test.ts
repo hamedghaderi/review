@@ -989,7 +989,7 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-11-24.1')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-11-30.1')
 })
 
 test('accepted findings become result-first comments with the disproof and collapsed background', async () => {
@@ -2173,12 +2173,12 @@ test('convention findings have their own budget, and saved teams take on the con
 	])
 	assert.deepEqual(
 		settings.teams[0].members.find((m) => m.id === 'defects')!.rules,
-		['bug', 'performance', 'resilience'],
-		'performance and resilience go to whoever checks bugs',
+		['bug', 'performance', 'resilience', 'invariant'],
+		'performance, resilience and invariant go to whoever checks bugs',
 	)
 	assert.deepEqual(
 		settings.teams[1].members[0].rules,
-		['bug', 'convention', 'test-value', 'misleading-name', 'performance', 'drift', 'resilience'],
+		['bug', 'convention', 'test-value', 'misleading-name', 'performance', 'drift', 'resilience', 'invariant'],
 		'no callers member: the first member',
 	)
 })
@@ -3645,7 +3645,7 @@ test('resilience: its own rule and budget, never blocking, and the prompt keeps 
 	const prompt = reviewerInstructions(undefined, true)
 	assert.match(prompt, /- "resilience": an outbound call the change adds or changes/)
 	assert.match(prompt, /only when you know the client has no default/)
-	assert.match(prompt, /in this order: bug, security, error-handling, performance, resilience, breaking-change/)
+	assert.match(prompt, /in this order: bug, invariant, security, error-handling, performance, resilience, breaking-change/)
 
 	const { comp, srcs } = sources()
 	const batch = buildContext(comp, srcs, LIMITS).batches[0]
@@ -3674,6 +3674,33 @@ test('resilience: its own rule and budget, never blocking, and the prompt keeps 
 		'at most 2 resilience findings per file and 3 per review; never a bug',
 	)
 	assert.match(b.held[0].heldBack!, /2 resilience findings per file/)
+})
+
+test('invariant: its own rule in the defect budget, can block, and needs the rule the code shows', async () => {
+	const { applyBudget, budgetOf } = await import('../src/main/ai/findings.ts')
+	const { reviewerInstructions } = await import('../src/main/ai/prompt.ts')
+	const prompt = reviewerInstructions(undefined, true)
+	assert.match(prompt, /- "invariant": the change adds a way to leave data in a state the code elsewhere rules out/)
+	assert.match(prompt, /never one you think the data should have/)
+	assert.match(prompt, /With no such value or sequence, a near miss/)
+
+	const { comp, srcs } = sources()
+	const batch = buildContext(comp, srcs, LIMITS).batches[0]
+	const r = validateBatchOutput(out([finding({ category: 'invariant', title: 'Total set past the factory' })]), batch, comp, 'r')
+	assert.deepEqual(
+		r.findings.map((f) => [f.title, f.category, f.severity]),
+		[['Total set past the factory', 'invariant', 'blocking']],
+	)
+
+	assert.equal(budgetOf('invariant'), 'defect')
+	const line = (id: string, category: string) =>
+		({ id, category, severity: 'should_fix', anchor: { fileKey: 'a.ts' } }) as unknown as Finding
+	const b = applyBudget([], [line('i1', 'invariant'), line('i2', 'invariant'), line('b1', 'bug'), line('b2', 'bug')])
+	assert.deepEqual(
+		b.kept.map((x) => x.id),
+		['i1', 'i2', 'b1'],
+		'shares the 3 line defects per file with bugs',
+	)
 })
 
 test('journey: stages, lookups, the request, its findings and the double-check verdict, in order, live and on the run', async () => {
