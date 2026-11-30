@@ -361,12 +361,14 @@ function checkPolicy(
 		}
 	}
 	if (f.category === 'misleading-name') {
-		if (f.severity === 'pre_existing') return 'Misleading name must be one this change added or renamed, not pre-existing'
+		if (f.severity === 'pre_existing')
+			return 'Misleading name or doc comment must be one this change added, renamed or made false, not pre-existing'
 		const level = residueLevel(levels)
 		if (!level) return 'Misleading name needs the nit, suggestion or should fix level, and all three are turned off'
 		return {
 			severity: level,
-			adjusted: f.severity === 'blocking' ? `Lowered to ${LEVEL_NAME[level]}: a name has no behavior, so it cannot block.` : null,
+			adjusted:
+				f.severity === 'blocking' ? `Lowered to ${LEVEL_NAME[level]}: a name or doc comment has no behavior, so it cannot block.` : null,
 		}
 	}
 	let severity: FindingLevel = f.severity
