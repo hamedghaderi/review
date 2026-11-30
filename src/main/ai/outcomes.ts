@@ -33,6 +33,7 @@ const AI_TEXT_ORDER: Array<AiTextFeature> = ['explain', 'conclusion', 'conclusio
 
 const DEFECTS: ReadonlySet<FindingCategory> = new Set([
 	'bug',
+	'invariant',
 	'security',
 	'error-handling',
 	'breaking-change',

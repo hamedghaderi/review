@@ -11,6 +11,7 @@ import { fileKind, type FileKind } from './risk.ts'
  */
 const APPLIES: Record<string, (kind: FileKind, risk: FileRisk | undefined) => boolean> = {
 	bug: (k) => k === 'code' || k === 'other',
+	invariant: (k) => k === 'code',
 	'error-handling': (k) => k === 'code' || k === 'other',
 	performance: (k) => k === 'code',
 	resilience: (k) => k === 'code',

@@ -1122,6 +1122,7 @@ export interface CodeQuestion {
 /** The only reasons the reviewer may comment (pr-narrative reviewer policy): four defects, two structural, one residue. */
 export type FindingCategory =
 	| 'bug'
+	| 'invariant' // since reviewer-2026-11-30.1: a new path that leaves data in a state the code rules out (issue #334)
 	| 'security'
 	| 'error-handling'
 	| 'performance'
@@ -1152,6 +1153,7 @@ export type TestPattern = (typeof TEST_PATTERNS)[number]
 /** Every rule the reviewer must report on, found or not. Residue has seven signatures. */
 export const REVIEW_RULES = [
 	'bug',
+	'invariant',
 	'security',
 	'error-handling',
 	'performance',
@@ -1220,7 +1222,7 @@ export const BUGS_ONLY_RULES: ReadonlyArray<ReviewRule> = ['bug', 'security']
 
 /** The roles a new team starts with, and the passes of a focused-pass run. Each rule belongs to exactly one role. */
 export const DEFAULT_TEAM_ROLES: ReadonlyArray<{ id: string; role: string; rules: ReadonlyArray<ReviewRule> }> = [
-	{ id: 'defects', role: 'Defects', rules: ['bug', 'error-handling', 'performance', 'resilience'] },
+	{ id: 'defects', role: 'Defects', rules: ['bug', 'invariant', 'error-handling', 'performance', 'resilience'] },
 	{ id: 'security', role: 'Security', rules: ['security'] },
 	{
 		id: 'callers',

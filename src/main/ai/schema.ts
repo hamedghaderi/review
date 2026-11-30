@@ -14,6 +14,7 @@ export const modelFindingSchema = z.object({
 	category: z
 		.enum([
 			'bug',
+			'invariant',
 			'security',
 			'error-handling',
 			'performance',

@@ -895,7 +895,7 @@ function adoptNewRules(saved: ReviewTeam): ReviewTeam {
 		}),
 	}
 }
-// Added in reviewer-2026-10-01.6, -10-02.2, -10-13.1, -10-15.1, -11-12.1 and -11-23.1.
+// Added in reviewer-2026-10-01.6, -10-02.2, -10-13.1, -10-15.1, -11-12.1, -11-23.1 and -11-30.1.
 const LATER_RULES: Array<{ rule: ReviewRule; near: Array<ReviewRule> }> = [
 	{ rule: 'convention', near: ['breaking-change', 'file-split'] },
 	{ rule: 'test-value', near: ['breaking-change', 'file-split'] },
@@ -903,6 +903,7 @@ const LATER_RULES: Array<{ rule: ReviewRule; near: Array<ReviewRule> }> = [
 	{ rule: 'performance', near: ['bug', 'error-handling'] },
 	{ rule: 'drift', near: ['breaking-change', 'file-split'] },
 	{ rule: 'resilience', near: ['error-handling', 'performance', 'bug'] },
+	{ rule: 'invariant', near: ['bug', 'error-handling'] },
 ]
 
 export function migrateSettings(raw: unknown): SettingsFile {
