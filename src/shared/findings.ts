@@ -128,7 +128,7 @@ export const CATEGORY_LABEL: Record<FindingCategory, string> = {
 	'file-split': 'File structure',
 	'over-engineered': 'Over-engineered',
 	convention: 'Convention',
-	'misleading-name': 'Misleading name',
+	'misleading-name': 'Misleading name or doc',
 	'test-value': 'Test value',
 	residue: 'Residue',
 	drift: 'Base branch moved',

@@ -121,7 +121,7 @@ export const RULE_LABEL: Record<StoredRule, string> = {
 	'file-split': 'File takes on a second job',
 	'over-engineered': 'Machinery for requirements that do not exist',
 	convention: 'Differs from how the codebase does it (e.g. untranslated text)',
-	'misleading-name': 'Names that say something the code does not do',
+	'misleading-name': 'Names and doc comments that say something the code does not do',
 	'test-value': 'Tests that cannot catch the bug they are for',
 	drift: 'No longer fits what landed on the base branch',
 	'residue-1': RESIDUE_LABEL[1],

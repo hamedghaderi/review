@@ -989,7 +989,7 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-11-30.1')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-11-30.2')
 })
 
 test('accepted findings become result-first comments with the disproof and collapsed background', async () => {
@@ -1049,10 +1049,13 @@ test('levels: the prompt lists only the levels turned on; findings at a level th
 		],
 	)
 	assert.match(r.findings[0].adjusted!, /blocking is turned off/)
-	assert.match(r.findings[3].adjusted!, /a name has no behavior, so it cannot block/)
+	assert.match(r.findings[3].adjusted!, /a name or doc comment has no behavior, so it cannot block/)
 	assert.deepEqual(
 		r.rejected.map((x) => x.reason),
-		['The question level is turned off in settings', 'Misleading name must be one this change added or renamed, not pre-existing'],
+		[
+			'The question level is turned off in settings',
+			'Misleading name or doc comment must be one this change added, renamed or made false, not pre-existing',
+		],
 	)
 })
 
@@ -3674,6 +3677,17 @@ test('resilience: its own rule and budget, never blocking, and the prompt keeps 
 		'at most 2 resilience findings per file and 3 per review; never a bug',
 	)
 	assert.match(b.held[0].heldBack!, /2 resilience findings per file/)
+})
+
+test('misleading-name covers doc comments a changed line made false, never incomplete ones', async () => {
+	const { reviewerInstructions } = await import('../src/main/ai/prompt.ts')
+	const prompt = reviewerInstructions(undefined, true)
+	assert.match(prompt, /Names and doc comments, on changed lines:/)
+	assert.match(
+		prompt,
+		/It counts when the comment itself is unchanged, as long as a changed line made it false: anchor the finding on that changed line/,
+	)
+	assert.match(prompt, /Only false, never incomplete/)
 })
 
 test('invariant: its own rule in the defect budget, can block, and needs the rule the code shows', async () => {
