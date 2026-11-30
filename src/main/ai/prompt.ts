@@ -4,7 +4,7 @@ import type { Background } from './background.ts'
 import { manifestText, type ContextBatch } from './context.ts'
 
 // Bump when the instructions or the output contract change; stored with every run.
-export const PROMPT_VERSION = 'reviewer-2026-11-30.2'
+export const PROMPT_VERSION = 'reviewer-2026-11-30.3'
 
 // The review policy follows the pr-narrative skill's reviewer mode (pre-seed §2, §2c, §2d, §2e). The budgets it
 // states are also enforced in findings.ts, so a model that ignores them cannot exceed them.
@@ -17,6 +17,9 @@ Ask these before choosing any line. They decide which rule a line falls under; t
 3. Do the tests verify the requirement, or repeat the implementation's assumptions? (residue signature 7)
 4. Does an error become visible, or get quietly turned into "success" or into a different kind of failure? Does a caught error switch a check off? (error-handling, or security for a check)
 5. Can every changed file be connected to the purpose of the change? List the ones you cannot under "unexplained_files". That is never a finding.
+
+# What the change reaches outside its code
+Separately, list under "reaches_outside" each added line where the code starts reading or writing something outside its own arguments and return value that it did not before. Reads: the clock, randomness, environment variables, configuration, files, the network, or global or module state. Writes: a database, the network, files, the console or logs, global or module state, or an argument the caller passed in. Give the file, the added line, "reads" or "writes", and what it reaches in a few words ("the system clock", "the orders table"). One entry per place, at the line that does it. Something the code already read or wrote before the change is not listed. This is never a finding: adding a write is often the point of the change.
 
 # Rules (exactly these, nothing else)
 Line defects, only on lines changed in this change (added, removed, or their immediate context):
@@ -279,7 +282,7 @@ export function instructionsFor(
 You are one member of a review team. Other members check the other rules, so do not report on them.
 - Check and report findings ONLY under: ${order.map((r) => RULE_NAMES[r]).join(', ')}.
 - Return "evaluation" entries for exactly these rules, in this order: ${order.join(', ')}. Leave out every other rule.
-- Still ask the five questions, but only to decide findings under your rules. Report "unexplained_files" only if "file-split" or "over-engineered" is among your rules; otherwise return it empty.
+- Still ask the five questions, but only to decide findings under your rules. Report "unexplained_files" only if "file-split" or "over-engineered" is among your rules, and "reaches_outside" only if "resilience" is; otherwise return them empty.
 - The limits still apply to what you report.`
 }
 

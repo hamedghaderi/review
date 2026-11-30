@@ -132,6 +132,17 @@ export const reviewOutputSchema = z.object({
 		.describe(
 			'Project docs (.review/*.md, or the notes for AI agents sent as project context) that this change makes wrong without updating them. Empty if none.',
 		),
+	reaches_outside: z
+		.array(
+			z.object({
+				file_path: z.string(),
+				line: z.int().describe('The added line, in the new version.'),
+				direction: z.enum(['reads', 'writes']),
+				what: z.string().describe('What it reaches, in a few words: "the system clock", "the orders table".'),
+			}),
+		)
+		.default([])
+		.describe('Places where a changed line starts reading or writing something outside its own arguments and return value. Empty if none.'),
 	dropped_behaviour: z
 		.array(
 			z.object({

@@ -10,6 +10,7 @@ import {
 	type FindingVerification,
 	type NearMiss,
 	type OutdatedDoc,
+	type OutsideReach,
 	type RaisedBefore,
 	type RejectedFinding,
 	type ReviewRule,
@@ -48,6 +49,7 @@ export interface ValidatedBatch {
 	evaluation: Array<{ rule: ReviewRule; nearMisses: Array<NearMiss>; why: string }>
 	unexplained: Array<{ fileKey: string; why: string }>
 	outdatedDocs: Array<OutdatedDoc>
+	reaches: Array<OutsideReach>
 	dropped: Array<{ path: string; line: number; what: string }> // checked against the original's files by the runner
 	// How the answer closed the suspicions noted during the request, by the ids note_suspicion gave (issue #299). A finding
 	// that settles one carries its id in `suspicion` until the runner names it for the run.
@@ -157,6 +159,12 @@ export function validateBatchOutput(
 		.filter((d) => isProjectDocPath(d.doc_path) && d.why.trim())
 		.slice(0, 10)
 		.map((d) => ({ path: d.doc_path, line: d.line, why: clip(d.why.trim(), TEXT_LIMITS.note) }))
+	// Only added lines in this request: the list is what the change adds, so a line it did not add is dropped.
+	const added = new Set(batch.excerpts.flatMap((e) => e.lines.filter((l) => l.kind === 'add').map((l) => `${e.file.key}:${l.newNo}`)))
+	const reaches = (parsed.data.reaches_outside ?? [])
+		.map((r) => ({ fileKey: byPath.get(r.file_path) ?? '', line: r.line, direction: r.direction, what: clip(r.what.trim(), 120) }))
+		.filter((r) => r.what && added.has(`${r.fileKey}:${r.line}`))
+		.slice(0, 20)
 	const dropped = (parsed.data.dropped_behaviour ?? [])
 		.filter((d) => d.what.trim() && d.original_path.trim() && Number.isInteger(d.original_line) && d.original_line > 0)
 		.slice(0, 10)
@@ -173,7 +181,7 @@ export function validateBatchOutput(
 			},
 		]
 	})
-	return { findings, rejected, limitations, evaluation, unexplained, outdatedDocs, dropped, suspicions: suspicions.slice(0, 20) }
+	return { findings, rejected, limitations, evaluation, unexplained, outdatedDocs, reaches, dropped, suspicions: suspicions.slice(0, 20) }
 }
 
 /**

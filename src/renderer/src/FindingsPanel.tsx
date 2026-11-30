@@ -804,6 +804,21 @@ function RunSummary({
 					</ul>
 				</div>
 			)}
+			{(run.reaches ?? []).length > 0 && (
+				<div className="small unexplained">
+					<b>What this change newly reads or writes outside its code</b> (not findings; check each one is meant):
+					<ul>
+						{run.reaches!.map((r) => (
+							<li key={`${r.fileKey}:${r.line}:${r.direction}`}>
+								<span className="mono">
+									{r.fileKey}:{r.line}
+								</span>{' '}
+								{r.direction} {r.what}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
 			{(run.outdatedDocs ?? []).length > 0 && (
 				<div className="small unexplained">
 					<b>Project docs this change makes wrong</b> (update them with the change):

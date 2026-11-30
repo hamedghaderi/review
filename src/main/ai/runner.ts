@@ -816,6 +816,9 @@ export function startRun(
 			if (e.why && !agg.why.includes(e.why) && agg.why.length < 5) agg.why.push(e.why)
 		}
 		for (const u of value.unexplained) if (!run.unexplained!.some((x) => x.fileKey === u.fileKey)) run.unexplained!.push(u)
+		run.reaches ??= []
+		for (const r of value.reaches)
+			if (!run.reaches.some((x) => x.fileKey === r.fileKey && x.line === r.line && x.direction === r.direction)) run.reaches.push(r)
 		run.outdatedDocs ??= []
 		for (const d of value.outdatedDocs) if (!run.outdatedDocs.some((x) => x.path === d.path && x.line === d.line)) run.outdatedDocs.push(d)
 		// Only a place in a file the original changed: "reported only with a concrete place in #N that did it".
