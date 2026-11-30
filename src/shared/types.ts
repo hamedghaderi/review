@@ -1820,6 +1820,14 @@ export interface DroppedBehaviour {
 	url: string // the line on GitHub, at the original's head
 }
 
+/** A place where a changed line starts reading or writing something outside its own arguments (issue #336). Never a finding. */
+export interface OutsideReach {
+	fileKey: string
+	line: number // in the new version, an added line
+	direction: 'reads' | 'writes'
+	what: string // "the system clock", "the orders table"
+}
+
 export interface OutdatedDoc {
 	path: string
 	line: number | null
@@ -2275,6 +2283,7 @@ export interface AiRun {
 	levels?: Array<FindingLevel> // levels the reviewer was allowed to use; absent on older runs (the first three)
 	unexplained?: Array<{ fileKey: string; why: string }> // changed files the reviewer could not connect to the change's purpose
 	outdatedDocs?: Array<OutdatedDoc> // project docs (.review/*.md) the change makes wrong without updating them
+	reaches?: Array<OutsideReach> // what changed lines newly read or write outside their arguments; since reviewer-2026-11-30.3
 	takeover?: { repo: string; number: number; url: string; headSha: string } | null // the pull request this one takes over, when it was read
 	dropped?: Array<DroppedBehaviour> // what that pull request did that this one no longer does (issue #168); never a finding
 	ciUncovered?: Array<CiAnnotation> // CI failures and warnings on added lines that no finding is near

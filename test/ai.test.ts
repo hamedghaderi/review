@@ -989,7 +989,7 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-11-30.2')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-11-30.3')
 })
 
 test('accepted findings become result-first comments with the disproof and collapsed background', async () => {
@@ -3688,6 +3688,38 @@ test('misleading-name covers doc comments a changed line made false, never incom
 		/It counts when the comment itself is unchanged, as long as a changed line made it false: anchor the finding on that changed line/,
 	)
 	assert.match(prompt, /Only false, never incomplete/)
+})
+
+test('reaches outside: only added lines in the request are kept, and the Conclusion reads them as not findings', async () => {
+	const { closingText } = await import('../src/main/ai/conclusion.ts')
+	const { reviewerInstructions } = await import('../src/main/ai/prompt.ts')
+	assert.match(reviewerInstructions(undefined, true), /This is never a finding: adding a write is often the point of the change/)
+
+	const { comp, srcs } = sources()
+	const batch = buildContext(comp, srcs, LIMITS).batches[0]
+	assert.deepEqual(validateBatchOutput(out([]), batch, comp, 'r').reaches, [], 'older answers without the field still validate')
+	const r = validateBatchOutput(
+		{
+			...out([]),
+			reaches_outside: [
+				{ file_path: 'src/app.ts', line: 3, direction: 'reads', what: ' the system clock ' },
+				{ file_path: 'src/app.ts', line: 2, direction: 'writes', what: 'a context line, not added' },
+				{ file_path: 'src/other.ts', line: 3, direction: 'writes', what: 'not in this request' },
+				{ file_path: 'src/app.ts', line: 3, direction: 'writes', what: '  ' },
+			],
+		},
+		batch,
+		comp,
+		'r',
+	)
+	assert.deepEqual(r.reaches, [{ fileKey: 'src/app.ts', line: 3, direction: 'reads', what: 'the system clock' }])
+
+	const run = { findings: [], limitations: [], reaches: r.reaches } as unknown as AiRun
+	const text = closingText({ run, decisions: {}, explanation: null, history: [], question: null } as never)
+	assert.match(
+		text,
+		/# What the change newly reads or writes outside its code \(from the reviewer; not findings\)\n- src\/app\.ts:3 reads the system clock/,
+	)
 })
 
 test('invariant: its own rule in the defect budget, can block, and needs the rule the code shows', async () => {

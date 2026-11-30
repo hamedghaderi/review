@@ -120,6 +120,10 @@ export function closingText({ run, decisions, explanation, history, question, dr
 		out.push('', `# What #${run.takeover.number}, which this pull request takes over, did that this one no longer does`)
 		for (const d of run.dropped.slice(0, 10)) out.push(`- ${d.path}:${d.line} in #${run.takeover.number}: ${d.what}`)
 	}
+	if (run.reaches?.length) {
+		out.push('', '# What the change newly reads or writes outside its code (from the reviewer; not findings)')
+		for (const r of run.reaches.slice(0, 20)) out.push(`- ${r.fileKey}:${r.line} ${r.direction} ${r.what}`)
+	}
 	for (const l of run.limitations.slice(0, 5)) out.push(`- Reviewer limitation: ${l}`)
 	out.push('')
 	const earlier = recent(history.filter((m) => !m.error))
