@@ -1836,6 +1836,10 @@ a.ic-state:hover {
 	flex: 1 0 auto;
 	max-width: 100%;
 }
+.copy-all {
+	align-self: flex-end;
+	margin-left: auto;
+}
 .findings-scroll > .comments-list {
 	flex: none;
 	overflow: visible;

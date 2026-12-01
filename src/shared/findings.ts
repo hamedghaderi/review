@@ -1,5 +1,6 @@
 import type {
 	AiRun,
+	Anchor,
 	ChangeConclusion,
 	PreparedReview,
 	CommentDraft,
@@ -205,6 +206,28 @@ export function findingCommentBody(f: Finding, mark: string | null = null): stri
 	if (f.disproof) parts.push(`**How to check this is wrong:** ${f.disproof}`)
 	if (f.background) parts.push(`<details><summary>Background</summary>\n\n${f.background}\n\n</details>`)
 	return parts.join('\n\n')
+}
+
+/** Where an anchor points, for text you paste elsewhere: `src/a.ts:12-14`, `src/a.ts:3 (old)`, or just the path. */
+function anchorRef(a: Pick<Anchor, 'fileKey' | 'oldPath' | 'newPath' | 'side' | 'startLine' | 'endLine'>): string {
+	const path = (a.side === 'old' && a.oldPath) || a.newPath || a.oldPath || a.fileKey
+	if (a.side === null || a.startLine === null) return path
+	const range = a.endLine === null || a.endLine === a.startLine ? `${a.startLine}` : `${a.startLine}-${a.endLine}`
+	return `${path}:${range}${a.side === 'old' ? ' (old)' : ''}`
+}
+
+/** Findings as one Markdown document to copy out of the app (issue #340). */
+export function findingsMarkdown(findings: Array<Finding>): string {
+	const parts = ['# Findings']
+	for (const f of findings) parts.push(`## ${f.title}\n\n\`${anchorRef(f.anchor)}\`\n\n${findingCommentBody(f)}`)
+	return `${parts.join('\n\n')}\n`
+}
+
+/** Comments as one Markdown document to copy out of the app (issue #340). */
+export function commentsMarkdown(comments: Array<Pick<ReviewComment, 'anchor' | 'body'>>): string {
+	const parts = ['# Comments']
+	for (const c of comments) parts.push(`## \`${anchorRef(c.anchor)}\`\n\n${c.body.trim()}`)
+	return `${parts.join('\n\n')}\n`
 }
 
 /**
