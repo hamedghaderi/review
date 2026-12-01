@@ -2922,7 +2922,8 @@ export interface ReviewApi {
 	cancelAiReview(runId: string): Promise<Result<boolean>>
 	/** Asks each rule's reviewer again, for those rules only, on the requests of a finished run that did not cover them. */
 	retryAiRules(reviewId: string, runId: string, rules: Array<ReviewRule>): Promise<Result<AiRun>>
-	onAiRunUpdate(handler: (run: AiRun) => void): () => void
+	/** Every run's updates, whichever review it belongs to; `name` is its review's short name ("app#12"). */
+	onAiRunUpdate(handler: (run: AiRun, name: string) => void): () => void
 	/** Each step of a running review's journey as it happens (issue #299); the run's updates carry them all too. */
 	onAiRunBeat(handler: (runId: string, beat: RunBeat) => void): () => void
 	/** Asks the model that raised a finding a question about it. The answer is added to the finding's thread. */

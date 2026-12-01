@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cyclePane, pane } from './panes.ts'
-import { blockingSummary, findingRoots, lateUnread, preparedLine } from '../../shared/findings.ts'
+import { blockingSummary, findingRoots, lateUnread, preparedLine, reviewName } from '../../shared/findings.ts'
 import { maskLeaks } from '../../shared/leaks.ts'
 import { agentShareDetail, type AgentShare } from '../../shared/agentCommits.ts'
 import { showsMedia, uiFiles } from '../../shared/uiChange.ts'
@@ -9,6 +9,7 @@ import { SinceReviewBanner } from './SinceReview.tsx'
 import { BackportLabel, BackportList, backportTag } from './Backports.tsx'
 import { isBackport, type Backports } from '../../shared/backports.ts'
 import { announce, runAnnouncement } from './announce.ts'
+import { leftReview, withRun, type RunElsewhere } from './runsElsewhere.ts'
 import { ago } from './branches.ts'
 import type {
 	AiRun,
@@ -327,11 +328,22 @@ export function App() {
 	runsRef.current = aiRuns
 	// Your runs that finished while another review was on screen: their conclusion is written when you open the review.
 	const finishedAwayRef = useRef(new Set<string>())
+	// Runs on other reviews, for the sidebar.
+	const [elsewhere, setElsewhere] = useState<Array<RunElsewhere>>([])
+	const elsewhereRef = useRef<Array<RunElsewhere>>([])
+	const updateElsewhere = useCallback((f: (list: Array<RunElsewhere>) => Array<RunElsewhere>) => {
+		elsewhereRef.current = f(elsewhereRef.current)
+		setElsewhere(elsewhereRef.current)
+	}, [])
 	useEffect(
 		() =>
-			window.review.onAiRunUpdate((run) => {
+			window.review.onAiRunUpdate((run, name) => {
+				const was = elsewhereRef.current.find((e) => e.run.id === run.id)?.run.status
+				updateElsewhere((list) => withRun(list, run, name, comparisonIdRef.current))
 				if (run.reviewId !== comparisonIdRef.current) {
 					if (!run.auto && (run.status === 'completed' || run.status === 'partial')) finishedAwayRef.current.add(run.id)
+					if (was === 'running' && !run.auto && run.status !== 'running' && run.status !== 'cancelled')
+						announce(`AI review ${run.status === 'failed' ? 'failed' : 'finished'}: ${name}`, 'result')
 					return
 				}
 				const runs = runsRef.current
@@ -344,7 +356,7 @@ export function App() {
 				// Its findings at the chosen levels go into the code as comments in the main process; they arrive through
 				// onReviewChanged.
 			}),
-		[],
+		[updateElsewhere],
 	)
 
 	// An automatic review added comments to the review on screen: merge in the ones this window doesn't have, keeping its own edits.
@@ -565,6 +577,16 @@ export function App() {
 			return !!(await openReview(link.repoId, { kind: 'target', target: { kind: 'pr', repo: link.repo, number: link.number } }))
 		},
 		[switchRepo, openReview],
+	)
+
+	/** Opens the review a run in the sidebar belongs to, as the snapshot it reviewed. */
+	const openRunReview = useCallback(
+		async (run: AiRun): Promise<void> => {
+			if (!(await switchRepo(run.repoId))) return
+			setHome(false)
+			await openReview(run.repoId, { kind: 'snapshot', reviewId: run.reviewId })
+		},
+		[switchRepo, openReview, setHome],
 	)
 
 	// A clicked review-request notification opens that PR's review, switching to its repository first if needed.
@@ -1652,6 +1674,14 @@ export function App() {
 		void window.review.reviewing().then((r) => r.ok && setReviewing(r.value))
 		return window.review.onReviewingChanged(setReviewing)
 	}, [])
+	// Leaving a review: its runs still going move to the sidebar. Opening one: its entries leave it, you're looking at them.
+	const shownRef = useRef<{ id: string | null; name: string; runs: Array<AiRun> }>({ id: null, name: '', runs: [] })
+	useEffect(() => {
+		const was = shownRef.current
+		const id = comparison?.id ?? null
+		if (was.id !== id) updateElsewhere((list) => leftReview(list, was.runs, was.name).filter((e) => e.run.reviewId !== id))
+		shownRef.current = { id, name: reviewName(review ?? undefined), runs: aiRuns }
+	}, [comparison?.id, aiRuns, review, updateElsewhere])
 	// Settings › Reviewing › Write the conclusion after each AI review: when a run finishes on the review on screen and no
 	// other run is still going, the conclusion is written and shown in place of the code. A run of yours that finished
 	// while another review was on screen gets it when you open its review; any other run that finished earlier gets none,
@@ -1940,6 +1970,9 @@ export function App() {
 					githubText={githubStatusText(github)}
 					error={tabError}
 					extensionHint={linked === 'no' ? { url: EXTENSION_URL } : null}
+					runs={elsewhere}
+					onOpenRun={(run) => void openRunReview(run)}
+					onDismissRun={(id) => updateElsewhere((list) => list.filter((e) => e.run.id !== id))}
 					onToggle={() => setSidebar(sidebar === 'collapsed' ? 'expanded' : 'collapsed')}
 					onHome={() => setHome(true)}
 					onOutcomes={() => setPage('outcomes')}

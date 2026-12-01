@@ -5473,6 +5473,26 @@ textarea.style-edit {
 .side-section {
 	padding: 12px 8px 4px;
 }
+/* AI reviews on other changes: between the repositories and the bottom row. */
+.side-runs {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	max-height: 40%;
+	overflow-y: auto;
+	padding-bottom: 4px;
+	border-top: 1px solid var(--border);
+}
+.side-run-state {
+	flex-shrink: 0;
+	color: var(--text-2);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+/* A finished run's dismiss button sits where its state is. */
+.side-tab:has(.side-close):hover .side-run-state {
+	visibility: hidden;
+}
 .side-section-title {
 	color: var(--text-2);
 	font-size: 11px;

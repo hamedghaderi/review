@@ -2,6 +2,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { pane } from './panes.ts'
 import type { GitHubStatus, RepoTab } from '../../shared/types.ts'
 import { keyLabel, useKeymap } from './keymap.ts'
+import { BlockMark } from './BlockMark.tsx'
+import { runState, type RunElsewhere } from './runsElsewhere.ts'
 
 /** The tooltip, with the action's shortcut on a line of its own when it has one. */
 const withKey = (text: string, id: string): string => (keyLabel(id) ? `${text}\n${keyLabel(id)}` : text)
@@ -20,6 +22,9 @@ export function Sidebar(props: {
 	githubText: string
 	error: string | null
 	extensionHint: { url: string } | null // no browser link has opened a review yet
+	runs: Array<RunElsewhere> // AI reviews on reviews other than the one on screen
+	onOpenRun(run: RunElsewhere['run']): void
+	onDismissRun(runId: string): void
 	onToggle(): void
 	onHome(): void
 	onOutcomes(): void
@@ -116,6 +121,47 @@ export function Sidebar(props: {
 					<span className="side-label">Open repository…</span>
 				</button>
 			</div>
+			{props.runs.length > 0 && (
+				<div className="side-runs" role="group" aria-label="AI reviews on other changes">
+					<div className="side-section">
+						<span className="side-section-title">AI reviews</span>
+					</div>
+					{props.runs.map(({ run, name }) => {
+						const state = runState(run)
+						const going = run.status === 'running'
+						return (
+							<div className="side-tab" key={run.id}>
+								<button
+									className="side-item"
+									onClick={() => props.onOpenRun(run)}
+									aria-label={`${name}: ${state}. Open its review.`}
+									title={`${name}: ${run.queued ? 'waiting for another AI review to finish' : going ? 'AI review running' : state}\nClick to open its review.`}
+								>
+									<span className="side-icon">
+										{going ? (
+											<BlockMark activity={run.queued ? 'searching' : 'reasoning'} size={14} />
+										) : (
+											<Icon>{run.status === 'failed' ? <path d="M18 6 6 18M6 6l12 12" /> : <path d="M20 6 9 17l-5-5" />}</Icon>
+										)}
+									</span>
+									<span className="side-label ellipsis">{name}</span>
+									{!collapsed && <span className="side-run-state">{state}</span>}
+								</button>
+								{!going && !collapsed && (
+									<button
+										className="side-close"
+										aria-label={`Dismiss ${name}`}
+										title="Dismiss. The findings stay in its review."
+										onClick={() => props.onDismissRun(run.id)}
+									>
+										×
+									</button>
+								)}
+							</div>
+						)
+					})}
+				</div>
+			)}
 			{props.error && (
 				<button className="notice side-error" onClick={props.onDismissError} title={`${props.error}\nDismiss`}>
 					{collapsed ? '!' : `${props.error} ✕`}
