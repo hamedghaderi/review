@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { assetName, download, newerRelease, releaseNotes } from '../src/main/update.ts'
+import { assetName, download, extractMacApp, newerRelease, releaseNotes, SWAP_SCRIPT } from '../src/main/update.ts'
 import { notesIn, whatsNewOnStart } from '../src/shared/releases.ts'
 import { migrate } from '../src/main/store.ts'
 
@@ -124,3 +126,46 @@ test('what’s new on start: after an update, never on a fresh install or the sa
 	assert.equal(whatsNewOnStart('garbage', '0.10.0', false), null)
 	assert.equal(migrate({ version: 2, lastRepoId: null, repos: {}, seenVersion: '0.9.0' }).seenVersion, '0.9.0')
 })
+
+test('SWAP_SCRIPT waits for the app to quit, swaps it in, cleans up and reopens', { skip: process.platform === 'win32' }, async () => {
+	const root = mkdtempSync(join(tmpdir(), 'swap-'))
+	const app = join(root, 'Review.app')
+	const work = join(root, 'work')
+	mkdirSync(app)
+	writeFileSync(join(app, 'v'), 'old')
+	mkdirSync(join(work, 'Review.app'), { recursive: true })
+	writeFileSync(join(work, 'Review.app', 'v'), 'new')
+	const bin = join(root, 'bin') // a stand-in `open` that records what it was asked to open
+	mkdirSync(bin)
+	writeFileSync(join(bin, 'open'), `#!/bin/sh\necho "$1" > "${join(root, 'opened')}"\n`, { mode: 0o755 })
+	const running = spawn('sleep', ['0.5'])
+	const started = Date.now()
+	// Async, so Node can reap the finished `sleep`; a blocked event loop would leave it a zombie the script waits on.
+	await promisify(execFile)('/bin/sh', ['-c', SWAP_SCRIPT, 'sh', String(running.pid), app, join(work, 'Review.app'), work], {
+		env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+	})
+	assert.ok(Date.now() - started >= 400, 'waited for the app to quit')
+	assert.equal(readFileSync(join(app, 'v'), 'utf8'), 'new')
+	assert.equal(existsSync(`${app}.previous`), false)
+	assert.equal(existsSync(work), false)
+	assert.equal(readFileSync(join(root, 'opened'), 'utf8').trim(), app)
+})
+
+test(
+	'extractMacApp takes Review.app out of a disk image and refuses the wrong version',
+	{ skip: process.platform !== 'darwin' },
+	async () => {
+		const root = mkdtempSync(join(tmpdir(), 'dmg-'))
+		const src = join(root, 'src')
+		mkdirSync(join(src, 'Review.app', 'Contents'), { recursive: true })
+		writeFileSync(
+			join(src, 'Review.app', 'Contents', 'Info.plist'),
+			'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.hamedghaderi.review</string><key>CFBundleShortVersionString</key><string>0.5.0</string></dict></plist>',
+		)
+		const dmg = join(root, 'Review.dmg')
+		execFileSync('/usr/bin/hdiutil', ['create', '-quiet', '-srcfolder', src, '-format', 'UDZO', dmg])
+		const next = await extractMacApp(dmg, root, '0.5.0', 'com.hamedghaderi.review')
+		assert.equal(readFileSync(join(next, 'Contents', 'Info.plist'), 'utf8').includes('0.5.0'), true)
+		await assert.rejects(extractMacApp(dmg, root, '0.6.0', 'com.hamedghaderi.review'), /isn't Review 0\.6\.0/)
+	},
+)

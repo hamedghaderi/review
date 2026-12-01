@@ -1,5 +1,8 @@
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { open, rename, rm } from 'node:fs/promises'
+import { mkdtemp, open, rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 import semver from 'semver'
 import type { ReleaseNote } from '../shared/types.ts'
 
@@ -124,3 +127,39 @@ export async function download(
 	await fh.close()
 	await rename(part, file)
 }
+
+const run = promisify(execFile)
+
+/**
+ * Copies Review.app out of a downloaded disk image into `workDir` and checks it is Review at `version`. The app
+ * downloaded the image itself, so it carries no quarantine flag and the copy opens without Gatekeeper's warning.
+ */
+export async function extractMacApp(dmg: string, workDir: string, version: string, bundleId: string): Promise<string> {
+	const mount = await mkdtemp(join(workDir, 'mount-'))
+	const next = join(workDir, 'Review.app')
+	await rm(next, { recursive: true, force: true })
+	await run('/usr/bin/hdiutil', ['attach', dmg, '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mount])
+	try {
+		await run('/usr/bin/ditto', [join(mount, 'Review.app'), next])
+	} finally {
+		await run('/usr/bin/hdiutil', ['detach', mount, '-force']).catch(() => {})
+		await rm(mount, { recursive: true, force: true }).catch(() => {})
+	}
+	const plist = join(next, 'Contents/Info.plist')
+	const read = async (key: string): Promise<string> => (await run('/usr/bin/plutil', ['-extract', key, 'raw', plist])).stdout.trim()
+	if ((await read('CFBundleIdentifier')) !== bundleId || (await read('CFBundleShortVersionString')) !== version)
+		throw new Error(`The download isn't Review ${version}. Download it from GitHub instead.`)
+	return next
+}
+
+/**
+ * Run detached as `sh -c SWAP_SCRIPT sh <pid> <installed .app> <new .app> <work dir>`: waits for Review to quit, puts
+ * the new app in place (the old one comes back if that fails), cleans up and reopens Review.
+ */
+export const SWAP_SCRIPT = [
+	'n=0; while kill -0 "$1" 2>/dev/null; do n=$((n+1)); [ "$n" -gt 2000 ] && exit 1; sleep 0.3; done', // ~10 min
+	'rm -rf "$2.previous"',
+	'if mv "$2" "$2.previous"; then if mv "$3" "$2"; then rm -rf "$2.previous"; else mv "$2.previous" "$2"; fi; fi',
+	'rm -rf "$4"',
+	'open "$2"',
+].join('\n')

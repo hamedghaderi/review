@@ -1,8 +1,9 @@
 import { access, mkdir, realpath } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
 import type { MergeFixInput } from './ai/mergeFix.ts'
-import { existsSync } from 'node:fs'
+import { constants, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
 	app,
@@ -52,7 +53,7 @@ import { ReviewStore } from './store.ts'
 import { parseKeymap, resolveKeymap, toAccelerator, type KeymapOverrides } from '../shared/keymap.ts'
 import { APPEARANCES, DEFAULT_THEME, nextScale, parseTheme, THEMES, themeBackground, type ThemeSettings } from '../shared/theme.ts'
 import { LINK_SCHEME, linkInArgs, parsePrLink, type PrLink } from '../shared/link.ts'
-import { download, newerRelease, releaseNotes, RELEASES_URL, type Release } from './update.ts'
+import { download, extractMacApp, newerRelease, releaseNotes, RELEASES_URL, SWAP_SCRIPT, type Release } from './update.ts'
 import { whatsNewOnStart, type NotesRange } from '../shared/releases.ts'
 import { MEDIA_SCHEME, ReleaseMedia } from './releaseMedia.ts'
 import {
@@ -1073,8 +1074,9 @@ async function checkForUpdate(): Promise<void> {
 }
 
 /**
- * Downloads this system's installer and hands over to it. macOS opens the disk image (drag Review to Applications) and
- * Windows runs the setup, then the app quits so it can be replaced. A Linux AppImage replaces itself and restarts.
+ * Downloads this system's installer and hands over to it. On a Mac Review replaces itself and reopens (or, when it can't,
+ * opens the disk image to drag across); Windows runs the setup, then the app quits so it can be replaced. A Linux
+ * AppImage replaces itself and restarts.
  */
 function installUpdate(): Promise<void> {
 	installing ??= (async () => {
@@ -1095,6 +1097,24 @@ function installUpdate(): Promise<void> {
 		await mkdir(dir, { recursive: true })
 		const file = join(dir, asset.name)
 		await download(asset, file, progress)
+		// Mac: put the new app in place ourselves, so there's no disk image to drag and no Gatekeeper warning. Needs a
+		// checksum to trust the download, and a folder we can write (not translocated, not read-only); otherwise open the image.
+		const bundle = resolve(process.execPath, '../../..')
+		const canSwap =
+			process.platform === 'darwin' &&
+			app.isPackaged &&
+			!!asset.sha256 &&
+			bundle.endsWith('.app') &&
+			(await access(dirname(bundle), constants.W_OK).then(
+				() => true,
+				() => false,
+			))
+		if (canSwap) {
+			const next = await extractMacApp(file, dir, newest!.version, 'com.hamedghaderi.review')
+			spawn('/bin/sh', ['-c', SWAP_SCRIPT, 'sh', String(process.pid), bundle, next, dir], { detached: true, stdio: 'ignore' }).unref()
+			app.quit()
+			return
+		}
 		const error = await shell.openPath(file)
 		if (error) throw new Error(`The installer was downloaded to ${file} but could not be opened: ${error}`)
 		app.quit()
