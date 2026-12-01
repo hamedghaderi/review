@@ -5,6 +5,7 @@ import {
 	CATEGORY_LABEL,
 	checkedBySameModel,
 	droppedFindings,
+	findingsMarkdown,
 	findingState,
 	unreadSummary,
 	unreadText,
@@ -52,6 +53,7 @@ import { publicRepo, screenFinding } from '../../shared/screen.ts'
 import { discussedAt } from './discussed.ts'
 import { AlreadyDiscussed, RaisedBeforeNote } from './Discussion.tsx'
 import { BlockMark } from './BlockMark.tsx'
+import { CopyAll } from './CopyAll.tsx'
 import { AskBox, FindingThread } from './FindingAsk.tsx'
 import { EmptyFigure } from './EmptyFigure.tsx'
 import { useStored } from './useStored.ts'
@@ -227,6 +229,7 @@ export function FindingsPanel({
 	const sinceOptions = run?.history ? ((filter === 'gone' ? ['fixed', 'not-seen'] : ['new', 'present']) as Array<SinceState>) : []
 	const shown = filter === 'gone' ? [] : filtered.filter((it) => it.state === filter && (since === 'all' || sinceOf(it.f) === since))
 	const goneShown = filter === 'gone' ? goneFiltered.filter((g) => since === 'all' || g.state === since) : []
+	const copyList = filter === 'gone' ? goneShown.map((g) => g.finding) : shown.map((it) => it.f)
 	const narrowed = level !== 'all' || rule !== 'all' || since !== 'all' || words.length > 0
 	const pickTab = (k: Filter): void => {
 		setFilter(k)
@@ -453,6 +456,11 @@ export function FindingsPanel({
 							))}
 						</select>
 					)}
+					<CopyAll
+						what={`${copyList.length} finding${copyList.length === 1 ? '' : 's'}`}
+						markdown={() => findingsMarkdown(copyList)}
+						disabled={!copyList.length}
+					/>
 				</div>
 			)}
 			<RefLinksProvider value={links}>

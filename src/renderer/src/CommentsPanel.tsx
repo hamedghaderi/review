@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { LEVEL_META } from '../../shared/findings.ts'
+import { commentsMarkdown, LEVEL_META } from '../../shared/findings.ts'
 import type { Anchor, ChangedFile, CommentDraft, ReviewComment, Severity } from '../../shared/types.ts'
 import { anchorPath } from './Comment.tsx'
+import { CopyAll } from './CopyAll.tsx'
 import { rangeLabel } from './diffModel.ts'
 import { COMMENT_FILTERS, matchesComment, type CommentFilter } from './reviewOps.ts'
 import { RichText } from './RichText.tsx'
@@ -100,6 +101,11 @@ export function CommentsPanel({ comments: all, drafts: allDrafts, files, unsent,
 							</button>
 						))}
 					</div>
+					<CopyAll
+						what={`${sorted.length} comment${sorted.length === 1 ? '' : 's'}`}
+						markdown={() => commentsMarkdown(sorted)}
+						disabled={!sorted.length}
+					/>
 				</div>
 			)}
 			<div className="comments-list">
