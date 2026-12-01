@@ -19,6 +19,7 @@ import {
 	shell,
 	type IpcMainInvokeEvent,
 } from 'electron'
+import { reviewName } from '../shared/findings.ts'
 import { storedSounds, type SoundEvent, type SoundPrefs } from '../shared/sounds.ts'
 import {
 	IPC,
@@ -885,7 +886,7 @@ app.whenReady().then(async () => {
 		store,
 		(selection) => connections.runConfig(selection),
 		(run) => {
-			if (win && !win.isDestroyed()) win.webContents.send(IPC.aiRunUpdate, run)
+			if (win && !win.isDestroyed()) win.webContents.send(IPC.aiRunUpdate, run, runName(run))
 			const before = runStatus.get(run.id)
 			if (run.status === 'running') runStatus.set(run.id, run.status)
 			else runStatus.delete(run.id)
@@ -1271,8 +1272,7 @@ function reviewChanged(repoId: string, reviewId: string): void {
 }
 
 function runName(run: AiRun): string {
-	const r = store.read().repos[run.repoId]?.reviews[run.reviewId]
-	return r?.pr ? `${r.pr.repo.split('/')[1]}#${r.pr.number}` : (r?.headRef ?? 'your branch')
+	return reviewName(store.read().repos[run.repoId]?.reviews[run.reviewId])
 }
 
 /** The members a finished run didn't wait for are done: what they added, unless they were stopped. */

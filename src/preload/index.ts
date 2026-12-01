@@ -208,7 +208,7 @@ const api: ReviewApi = {
 	cancelAiReview: (runId) => ipcRenderer.invoke(IPC.aiCancel, runId),
 	retryAiRules: (reviewId, runId, rules) => ipcRenderer.invoke(IPC.aiRetryRules, reviewId, runId, rules),
 	onAiRunUpdate: (handler) => {
-		const listener = (_e: Electron.IpcRendererEvent, run: AiRun): void => handler(run)
+		const listener = (_e: Electron.IpcRendererEvent, run: AiRun, name: string): void => handler(run, name)
 		ipcRenderer.on(IPC.aiRunUpdate, listener)
 		return () => ipcRenderer.removeListener(IPC.aiRunUpdate, listener)
 	},

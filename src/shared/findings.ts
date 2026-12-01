@@ -17,6 +17,11 @@ import type {
 
 export type FindingState = 'open' | 'accepted' | 'dismissed'
 
+/** A review's short name, as notifications and the sidebar show it: "app#12", or the branch it reviews. */
+export function reviewName(r: Pick<Review, 'pr' | 'headRef'> | undefined): string {
+	return r?.pr ? `${r.pr.repo.split('/')[1]}#${r.pr.number}` : (r?.headRef ?? 'your branch')
+}
+
 /** Maps every finding id to the id of the earliest equivalent finding (following `repeatOf`). */
 export function findingRoots(runs: Array<AiRun>): Map<string, string> {
 	const byId = new Map<string, Finding>()
