@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cyclePane, pane } from './panes.ts'
-import { blockingSummary, findingRoots, lateMembersDone, lateUnread, preparedLine } from '../../shared/findings.ts'
+import { blockingSummary, findingRoots, lateUnread, preparedLine } from '../../shared/findings.ts'
 import { maskLeaks } from '../../shared/leaks.ts'
 import { agentShareDetail, type AgentShare } from '../../shared/agentCommits.ts'
 import { showsMedia, uiFiles } from '../../shared/uiChange.ts'
@@ -33,7 +33,6 @@ import type {
 	DiscussionThread,
 	GoneFinding,
 	Finding,
-	FindingLevel,
 	ChangeConclusion,
 	ChangeExplanation,
 	GitHubStatus,
@@ -326,12 +325,15 @@ export function App() {
 	const comparisonIdRef = useRef<string | null>(null)
 	const runsRef = useRef<Array<AiRun>>([])
 	runsRef.current = aiRuns
-	const autoAddRef = useRef<Array<FindingLevel>>([])
-	autoAddRef.current = aiSettings?.levels.autoAdd ?? []
+	// Your runs that finished while another review was on screen: their conclusion is written when you open the review.
+	const finishedAwayRef = useRef(new Set<string>())
 	useEffect(
 		() =>
 			window.review.onAiRunUpdate((run) => {
-				if (run.reviewId !== comparisonIdRef.current) return
+				if (run.reviewId !== comparisonIdRef.current) {
+					if (!run.auto && (run.status === 'completed' || run.status === 'partial')) finishedAwayRef.current.add(run.id)
+					return
+				}
 				const runs = runsRef.current
 				const i = runs.findIndex((r) => r.id === run.id)
 				const next = i < 0 ? [...runs, run] : runs.map((r) => (r.id === run.id ? run : r))
@@ -339,25 +341,10 @@ export function App() {
 				setAiRuns(next)
 				const said = runAnnouncement(runs[i], run)
 				if (said) announce(said.text, said.kind)
-				// When a run finishes, its findings at the chosen levels go into the code as comments. An automatic review's
-				// run is the main process's to add and publish; its comments arrive through onReviewChanged.
-				const finished = runs[i]?.status === 'running' && (run.status === 'completed' || run.status === 'partial')
-				// The members the run didn't wait for are done: their findings go in the same way, and only theirs, so a comment
-				// you deleted since the run finished doesn't come back.
-				const lateIn = !finished && lateMembersDone(runs[i], run)
-				if ((!finished && !lateIn) || run.auto || !autoAddRef.current.length) return
-				const current = reviewRef.current
-				if (!current || current.id !== run.reviewId) return
-				const from = lateIn ? { ...run, findings: run.findings.filter((f) => f.late) } : run
-				const { review: withDrafts, added } = ops.autoAddFindings(current, from, next, findingRoots(next), autoAddRef.current)
-				if (!added) return
-				reviewRef.current = withDrafts
-				change(() => withDrafts)
-				setNotice(
-					`Added ${added} ${lateIn ? 'late ' : ''}finding${added === 1 ? '' : 's'} to the code as comments. Nothing is posted until you publish.`,
-				)
+				// Its findings at the chosen levels go into the code as comments in the main process; they arrive through
+				// onReviewChanged.
 			}),
-		[change],
+		[],
 	)
 
 	// An automatic review added comments to the review on screen: merge in the ones this window doesn't have, keeping its own edits.
@@ -377,7 +364,13 @@ export function App() {
 				const next = { ...current, comments: [...current.comments, ...add], findingDecisions, prepared }
 				reviewRef.current = next
 				change(() => next)
+				// Comments for findings of a run you started: they wait for you to publish.
+				const yours = add.filter((c) => c.findingId && runsRef.current.some((r) => !r.auto && r.findings.some((f) => f.id === c.findingId)))
 				if (fresh) setNotice(`The automatic review prepared this review: ${preparedLine(prepared!)}. Nothing is on GitHub yet.`)
+				else if (yours.length)
+					setNotice(
+						`Added ${yours.length} finding${yours.length === 1 ? '' : 's'} to the code as comments. Nothing is posted until you publish.`,
+					)
 				else if (!prepared)
 					setNotice(
 						`The automatic review added ${add.length} comment${add.length === 1 ? '' : 's'} and is posting ${add.length === 1 ? 'it' : 'them'} to GitHub.`,
@@ -1660,18 +1653,18 @@ export function App() {
 		return window.review.onReviewingChanged(setReviewing)
 	}, [])
 	// Settings › Reviewing › Write the conclusion after each AI review: when a run finishes on the review on screen and no
-	// other run is still going, the conclusion is written and shown in place of the code. Only runs that finish while the
-	// review is open count: opening a review whose run finished earlier writes nothing, so nothing is spent unseen.
+	// other run is still going, the conclusion is written and shown in place of the code. A run of yours that finished
+	// while another review was on screen gets it when you open its review; any other run that finished earlier gets none,
+	// so nothing is spent unseen.
 	const concludedRunRef = useRef<{ reviewId: string | null; runId: string | null }>({ reviewId: null, runId: null })
 	useEffect(() => {
 		const reviewId = comparison?.id ?? null
 		const runId = lastFinished?.id ?? null
 		const seen = concludedRunRef.current
 		if (seen.reviewId !== reviewId) {
-			concludedRunRef.current = { reviewId, runId } // just opened: what already finished is not new
-			return
-		}
-		if (activeRun || !runId || runId === seen.runId) return
+			concludedRunRef.current = { reviewId, runId } // just opened: what already finished is not new, unless it finished away
+			if (activeRun || !runId || !finishedAwayRef.current.delete(runId)) return
+		} else if (activeRun || !runId || runId === seen.runId) return
 		concludedRunRef.current = { reviewId, runId }
 		if (!reviewing.autoConclusion || concludeDisabled || conclusion?.runId === runId) return
 		void conclude(null).then((ok) => {
