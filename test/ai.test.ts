@@ -744,42 +744,50 @@ test('runs, findings and decisions are restored after a restart; interrupted run
 	assert.ok(!readFileSync(join(dir, 'review-store.json'), 'utf8').includes('OPENAI_API_KEY'))
 })
 
-test('switching comparisons cancels the active run; its results stay with the original review', async () => {
+test('runs on different reviews go at once, up to three; the next waits as queued, in order', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'review-ai-'))
 	const s = sources()
 	const store = ReviewStore.in(dir)
 	await store.load()
 	await store.update((d) => {
-		d.repos['/repo'] = {
-			repoId: '/repo',
-			root: '/repo',
-			selectedBase: null,
-			activeReviewId: s.comp.id,
-			reviews: { [s.comp.id]: emptyReview() },
-			aiRuns: {},
-		}
+		d.repos['/repo'] = { repoId: '/repo', root: '/repo', selectedBase: null, activeReviewId: null, reviews: {}, aiRuns: {} }
 	})
-	// Long enough that the run is still going after start() persists it on a slow CI disk; cancelling ends the wait.
+	// Long enough that every run is still going until it is cancelled; cancelling ends the wait.
 	const provider = createFakeProvider({ delayMs: 10_000, script: () => out([finding()]) })
-	const seen: Array<AiRun> = []
-	const controller = new AiController(store, fixedConfig(provider), (r) => seen.push(r))
+	const controller = new AiController(store, fixedConfig(provider), () => {})
 	const access = {
 		comparison: s.comp,
 		loadPatch: async (k: string) => s.srcs.find((x) => x.file.key === k)!.patch,
 		loadFileLines: async (k: string) => s.srcs.find((x) => x.file.key === k)!.fullText ?? { kind: 'text' as const, lines: [] },
 	}
-	const run = await controller.start(access, s.comp.id, { kind: 'all' }, SEL)
-	controller.cancelUnless(`${'c'.repeat(40)}..${'d'.repeat(40)}`)
-	await new Promise((r) => setTimeout(r, 250))
-	await store.flush()
-	const stored = controller.runsFor('/repo', s.comp.id).find((r) => r.id === run.id)!
-	assert.equal(stored.status, 'cancelled')
-	assert.equal(stored.findings.length, 0)
-	assert.ok(seen.every((r) => r.reviewId === s.comp.id))
-	assert.deepEqual(store.read().repos['/repo'].aiRuns[`${'c'.repeat(40)}..${'d'.repeat(40)}`], undefined)
+	const ids = ['a', 'b', 'c', 'd', 'e'].map((x) => `${x.repeat(40)}..${'f'.repeat(40)}`)
+	const runs: Array<AiRun> = []
+	for (const id of ids) runs.push(await controller.start(access, id, { kind: 'all' }, SEL))
+	assert.deepEqual(
+		runs.map((r) => !!r.queued),
+		[false, false, false, true, true],
+	)
+	await assert.rejects(controller.start(access, ids[0], { kind: 'all' }, SEL), { code: 'ai-busy' }, 'one run per review')
+	const queued = (i: number) => controller.runsFor('/repo', ids[i]).find((r) => r.id === runs[i].id)!.queued === true
+	const settle = async (ok: () => boolean) => {
+		for (let t = 0; t < 100 && !ok(); t++) await new Promise((r) => setTimeout(r, 20))
+		assert.ok(ok())
+	}
+
+	// A queued run cancelled before its turn frees no slot.
+	const fourth = controller.whenDone(runs[3].id)!
+	controller.cancel(runs[3].id)
+	assert.equal((await fourth).status, 'cancelled')
+	await new Promise((r) => setTimeout(r, 50))
+	assert.ok(queued(4), 'still waiting: three runs hold the slots')
+	// One of the three ends: the next in line starts.
+	controller.cancel(runs[0].id)
+	await settle(() => !queued(4))
+	await controller.flush()
+	assert.ok(runs.every((r) => controller.runsFor('/repo', r.reviewId).find((x) => x.id === r.id)!.status === 'cancelled'))
 })
 
-test('an automatic review keeps running when you open other reviews, is marked auto, and blocks your runs with its name', async () => {
+test('an automatic review is marked auto and blocks your runs on its change with its name', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'review-ai-'))
 	const s = sources()
 	const store = ReviewStore.in(dir)
@@ -804,9 +812,7 @@ test('an automatic review keeps running when you open other reviews, is marked a
 	}
 	const run = await controller.start(access, s.comp.id, { kind: 'all' }, SEL, { background: 'octo/app#7' })
 	assert.equal(run.auto, true)
-	controller.cancelUnless(null)
-	controller.cancelUnless(`${'c'.repeat(40)}..${'d'.repeat(40)}`)
-	assert.ok(controller.busy, 'opening another review or repository does not cancel it')
+	assert.ok(controller.busy(s.comp.id))
 	await assert.rejects(controller.start(access, s.comp.id, { kind: 'all' }, SEL), /automatic review of octo\/app#7 is running/)
 	const done = controller.whenDone(run.id)!
 	assert.ok(controller.cancel(run.id), 'it can still be cancelled from its own review')

@@ -154,6 +154,8 @@ export interface RunInput {
 	comparison: Comparison
 	scope: AiScope
 	loadSources: () => Promise<Array<FileSource>>
+	/** Set when other runs hold every slot: resolves once this run may start, rejects when it is cancelled first. */
+	queue?: (signal: AbortSignal) => Promise<void>
 	/** Definitions and uses of the change's names elsewhere in the repository (skipped when the limits turn it off). */
 	loadRelated?: (sources: Array<FileSource>, signal: AbortSignal) => Promise<RelatedResult>
 	/**
@@ -432,6 +434,13 @@ export function startRun(
 
 	const done = (async (): Promise<AiRun> => {
 		try {
+			if (input.queue) {
+				run.queued = true
+				await input.queue(controller.signal).catch(() => {}) // it rejects only when cancelled
+				delete run.queued
+				if (controller.signal.aborted) return finish(null)
+				emit()
+			}
 			const sources = await input.loadSources()
 			if (controller.signal.aborted) return finish(null)
 			stage('sources', `${sources.length} changed file${sources.length === 1 ? '' : 's'} read`)

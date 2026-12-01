@@ -250,18 +250,22 @@ test('a run that fails posts nothing; turning it off before posting posts nothin
 	assert.equal(off.records[0].outcome, 'skipped')
 })
 
-test('waits for an AI review you are running, including one started between the check and the start', async () => {
+test('waits for an AI review you are running on the same change, including one started between the check and the start', async () => {
 	let busyStarts = 1
 	const s = await setup()
 	const start = s.auto['d'].start
 	s.auto['d'].start = async (...a) => {
-		if (busyStarts-- > 0) throw new AppFail('ai-busy', 'An AI review is already running.')
+		if (busyStarts-- > 0) throw new AppFail('ai-busy', 'An AI review of this change is already running.')
 		return start(...a)
 	}
+	const asked: Array<string> = []
+	const busy = s.auto['d'].busy
+	s.auto['d'].busy = (reviewId) => (asked.push(reviewId), busy(reviewId))
 	s.set.busy(true)
 	s.auto.take([event()])
 	await new Promise((r) => setTimeout(r, 10))
-	assert.deepEqual(s.calls, [], 'nothing starts while your run is going')
+	assert.deepEqual(s.calls, ['open'], 'nothing starts while your run is going')
+	assert.ok(asked.length && asked.every((id) => id === 'b..h1'), 'only a run on its own change holds it back')
 	s.set.busy(false)
 	await s.auto.idle()
 	assert.equal(s.records[0].outcome, 'changes-requested')

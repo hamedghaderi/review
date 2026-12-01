@@ -1032,7 +1032,6 @@ export class ReviewService {
 		const root = await findRoot(dir)
 		const repo = await readRepo(root)
 		this.repos.set(repo.id, repo)
-		this.ai?.cancelUnless(null)
 		// Switching repositories abandons network work that belongs to the previous one.
 		this.cancelOpen()
 		for (const c of this.searching.values()) c.abort()
@@ -1145,6 +1144,7 @@ export class ReviewService {
 		if (await exists(root)) await trash(root)
 		// Its worktrees can't work without it; they go to the Trash too, with anything you changed in them.
 		if (await exists(this.worktreesOf(root))) await trash(this.worktreesOf(root))
+		this.ai?.cancelRepo(repoId)
 		this.repos.delete(repoId)
 		await this.store.update((d) => {
 			delete d.repos[repoId]
@@ -1261,7 +1261,6 @@ export class ReviewService {
 		if (gen !== this.loadGen || ctl.signal.aborted) throw new AppFail('cancelled', 'A newer review was opened.')
 		const c = data.comparison
 		this.comparisons.set(c.id, data)
-		this.ai?.cancelUnless(c.id)
 		const carry = target.kind === 'target' ? await this.carry(repoId, data, target.from ?? null) : null
 		const context = target.kind === 'target' ? this.carriedContext(repoId, c, target.from ?? null) : null
 		const viewed = target.kind === 'target' ? await this.viewedToCarry(repoId, data, target.from ?? null) : null
@@ -1320,6 +1319,10 @@ export class ReviewService {
 	 * Adds a finished automatic run's findings at `levels` to the stored review as comments and returns their ids. They
 	 * are kept through the window's saves until it has seen them, so a review open on screen can't drop them. Carried
 	 * findings are left out: the earlier review already posted them, or left them for a person on purpose.
+	 *
+	 * `yours`: a run you started, on screen or not. Its comments wait for you to read and publish, so nothing is held
+	 * back or marked; `late` adds only the findings of the members the run didn't wait for, so a comment you deleted since
+	 * the run finished doesn't come back.
 	 */
 	async addAutoFindings(
 		repoId: string,
@@ -1327,6 +1330,7 @@ export class ReviewService {
 		runId: string,
 		levels: ReadonlyArray<FindingLevel>,
 		prepared = false,
+		yours: { late: boolean } | null = null,
 	): Promise<Array<string>> {
 		let ids: Array<string> = []
 		await this.store.update((d) => {
@@ -1335,17 +1339,19 @@ export class ReviewService {
 			const runs = repo?.aiRuns[reviewId] ?? []
 			const run = runs.find((x) => x.id === runId)
 			if (!r || !run) return
-			// Nobody reads these before they go out: a finding whose text needs a person stays in the app.
-			const res = autoAddFindings(
-				r,
-				run,
-				runs,
-				findingRoots(runs),
-				levels,
-				(f) => !!f.carried || screenFinding(f, r.pr?.repo ?? null, publicRepo(r.pr)).length > 0,
-				// The model that raised it: in a team, its member's.
-				(f) => autoMark(run.team?.members.find((m) => m.id === f.memberId)?.model ?? run.model, prepared),
-			)
+			const res = yours
+				? autoAddFindings(r, yours.late ? { ...run, findings: run.findings.filter((f) => f.late) } : run, runs, findingRoots(runs), levels)
+				: autoAddFindings(
+						r,
+						run,
+						runs,
+						findingRoots(runs),
+						levels,
+						// Nobody reads these before they go out: a finding whose text needs a person stays in the app.
+						(f) => !!f.carried || screenFinding(f, r.pr?.repo ?? null, publicRepo(r.pr)).length > 0,
+						// The model that raised it: in a team, its member's.
+						(f) => autoMark(run.team?.members.find((m) => m.id === f.memberId)?.model ?? run.model, prepared),
+					)
 			if (!res.added) return
 			r.comments = res.review.comments
 			r.findingDecisions = res.review.findingDecisions

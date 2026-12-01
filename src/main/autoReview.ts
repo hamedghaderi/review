@@ -251,7 +251,7 @@ export interface AutoReviewDeps {
 	/** The model or team the next run uses, as picked in the AI settings, with a name for the review body. */
 	reviewer(): { choice: ReviewerChoice; label: string }
 	levels(): ReadonlyArray<FindingLevel>
-	busy(): boolean
+	busy(reviewId: string): boolean
 	runsFor(repoId: string, reviewId: string): Array<AiRun>
 	whenDone(runId: string): Promise<AiRun> | null
 	open(repoId: string, pr: { repo: string; number: number }, signal: AbortSignal): Promise<Comparison>
@@ -439,7 +439,7 @@ export class AutoReviewer {
 			if (!(paused && before?.outcome === 'paused') && !(outcome === 'quiet' && !stop)) this.d.finished(e, r)
 		}
 		try {
-			if (!(await this.turn())) return
+			if (!this.d.enabled()) return
 			// Checked before the pull request is fetched, so a paused review costs nothing while it waits.
 			const reached = this.d.budgetReached?.() ?? null
 			if (reached) return record('paused', paused(label, reached))
@@ -462,7 +462,7 @@ export class AutoReviewer {
 			const { choice, label: reviewer } = this.d.reviewer()
 			let run: AiRun | null = null
 			while (!run) {
-				if (!(await this.turn())) return
+				if (!(await this.turn(c.id))) return
 				try {
 					if (!commits) run = await this.d.start(c.id, choice, label)
 					else {
@@ -592,9 +592,12 @@ export class AutoReviewer {
 		}
 	}
 
-	/** Waits until no AI review is running. False when automatic review was turned off meanwhile. */
-	private async turn(): Promise<boolean> {
-		while (this.d.busy()) {
+	/**
+	 * Waits until no AI review of this review is running (runs on other reviews only share the slots). False when automatic
+	 * review was turned off meanwhile.
+	 */
+	private async turn(reviewId: string): Promise<boolean> {
+		while (this.d.busy(reviewId)) {
 			if (!this.d.enabled()) return false
 			await new Promise((r) => setTimeout(r, this.d.waitMs ?? 30_000))
 		}

@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import {
 	BUGS_ONLY_RULES,
 	DEFAULT_TEAM_ROLES,
+	MAX_PARALLEL_RUNS,
 	type AiRun,
 	type ChangeConclusion,
 	type MergeScorePart,
@@ -99,6 +100,7 @@ import type { ProviderRequest, RequestImage } from './provider.ts'
 import type { UsageLog } from './usage.ts'
 import type { BudgetCheck } from './budget.ts'
 import { buildNoteDraftRequest, parseNoteDraft, type DraftGroup, type DraftInput } from './noteDraft.ts'
+import { Slots } from './cliGate.ts'
 import { answeredRequests, defaultBackoff, settlesBy, startRun, type RunHandle, type RunInput, type RunnerOptions } from './runner.ts'
 import { recordAiText } from './aiText.ts'
 
@@ -163,24 +165,26 @@ export interface ComparisonAccess {
 const MAX_RUNS_PER_REVIEW = 50
 const MAX_EARLIER_CHECKS = 5 // checks a finding keeps after Verify replaces them
 
+type Active = { handle: RunHandle; repoId: string; reviewId: string; connectionIds: Array<string> }
+
 /**
- * Owns the single active AI run. Every update is persisted against the run's own review, so results can never
- * land in a different comparison; switching comparisons cancels the run.
+ * Owns the AI runs: one per review, up to MAX_PARALLEL_RUNS at once, the rest queued. Every update is persisted against
+ * the run's own review, so results can never land in a different comparison. Opening other reviews leaves runs going.
  */
 export class AiController {
-	// `background`: an automatic review's label ("owner/name#12"); opening other reviews does not cancel it.
-	private active: { handle: RunHandle; repoId: string; reviewId: string; connectionIds: Array<string>; background: string | null } | null =
-		null
-	// A finished run whose members it did not wait for are still reviewing. It doesn't hold the next run back: starting one
-	// stops them, since a new run is usually on newer commits.
-	private lingering: { handle: RunHandle; reviewId: string; connectionIds: Array<string> } | null = null
+	// By review id. `background`: an automatic review's label ("owner/name#12").
+	private active = new Map<string, Active & { background: string | null }>()
+	// By review id: a finished run whose members it did not wait for are still reviewing. It doesn't hold the next run on
+	// its review back: starting one stops them, since a new run is usually on newer commits.
+	private lingering = new Map<string, Active>()
+	private slots = new Slots(MAX_PARALLEL_RUNS)
 	private teams: TeamSource | null = null
 	private levels: (() => Array<FindingLevel>) | null = null
 	private usage: UsageLog | null = null
 	private models: ModelSource | null = null
 	private budget: BudgetSource | null = null
 	private onDemandBusy = new Set<string>() // "verify:", "test:" and "check:<finding id>" requests under way
-	private starting = false
+	private starting = new Set<string>() // review ids
 	private store: ReviewStore
 	private resolveRun: RunConfigSource
 	private concurrency: number
@@ -208,6 +212,7 @@ export class AiController {
 					for (const run of runs) {
 						if (run.status !== 'running') continue
 						run.status = 'cancelled'
+						delete run.queued
 						run.finishedAt ??= new Date().toISOString()
 						run.errors.push('Interrupted: the app closed while this review was running')
 						for (const f of run.coverage.files) {
@@ -359,23 +364,29 @@ export class AiController {
 		return this.store.read().repos[repoId]?.aiRuns?.[reviewId] ?? []
 	}
 
-	/** Whether a run is starting or running, so an automatic review can wait for its turn. */
-	get busy(): boolean {
-		return !!this.active || this.starting
+	/** Whether a run on this review is starting or running, so an automatic review can wait for its turn. */
+	busy(reviewId: string): boolean {
+		return this.active.has(reviewId) || this.starting.has(reviewId)
 	}
 
-	private assertIdle(): void {
-		if (this.active?.background)
+	private assertIdle(reviewId: string): void {
+		const background = this.active.get(reviewId)?.background
+		if (background)
 			throw new AppFail(
 				'ai-busy',
-				`An automatic review of ${this.active.background} is running. Try again when it finishes, or cancel it from that review.`,
+				`An automatic review of ${background} is running. Try again when it finishes, or cancel it from that review.`,
 			)
-		if (this.active || this.starting) throw new AppFail('ai-busy', 'An AI review is already running.')
+		if (this.busy(reviewId)) throw new AppFail('ai-busy', 'An AI review of this change is already running.')
 	}
 
-	/** The finished run, once the active run with this id ends; null when it is not the active run. */
+	private byRun(runId: string): RunHandle | null {
+		for (const a of [...this.active.values(), ...this.lingering.values()]) if (a.handle.run.id === runId) return a.handle
+		return null
+	}
+
+	/** The finished run, once the running run with this id ends; null when it is not running. */
 	whenDone(runId: string): Promise<AiRun> | null {
-		return this.active?.handle.run.id === runId ? this.active.handle.done : null
+		return [...this.active.values()].find((a) => a.handle.run.id === runId)?.handle.done ?? null
 	}
 
 	async start(
@@ -386,8 +397,8 @@ export class AiController {
 		// overBudget: you were told a daily or monthly budget is reached and chose to start anyway.
 		options: { background?: string; carried?: RunInput['carried']; overBudget?: boolean; commitOf?: RunInput['commitOf'] } = {},
 	): Promise<AiRun> {
-		this.assertIdle()
-		this.starting = true
+		this.assertIdle(reviewId)
+		this.starting.add(reviewId)
 		const reviewer: ReviewerChoice = 'kind' in choice ? choice : { kind: 'model', selection: choice }
 		let config: RunConfig
 		let team: {
@@ -443,14 +454,14 @@ export class AiController {
 				config = members[0].config
 			}
 		} catch (e) {
-			this.starting = false
+			this.starting.delete(reviewId)
 			if (e instanceof AppFail) throw e
 			throw new AppFail('ai-unavailable', e instanceof Error ? e.message : String(e))
 		}
 		const used = team ? team.members.map((m) => m.config) : [config]
 		const budget = this.budget?.check(connectionsOf(used), options.overBudget === true) ?? null
 		if (budget?.over.length && !options.overBudget) {
-			this.starting = false
+			this.starting.delete(reviewId)
 			throw new AppFail('over-budget', budget.over.join(' '))
 		}
 		return this.launch(
@@ -492,7 +503,7 @@ export class AiController {
 	 * it (same connection and model). The answers merge into the same run.
 	 */
 	async retryRules(access: ComparisonAccess, reviewId: string, runId: string, rules: Array<ReviewRule>): Promise<AiRun> {
-		this.assertIdle()
+		this.assertIdle(reviewId)
 		const { comparison } = access
 		const runs = this.runsFor(comparison.repoId, reviewId)
 		const at = runs.findIndex((r) => r.id === runId)
@@ -542,7 +553,7 @@ export class AiController {
 			for (const [id, selection] of mine) owners.set(id, selection)
 		}
 		if (!wanted.length) throw skipped!
-		this.starting = true
+		this.starting.add(reviewId)
 		const configs = new Map<string | null, RunConfig>()
 		try {
 			for (const [id, selection] of owners) {
@@ -555,7 +566,7 @@ export class AiController {
 				}
 			}
 		} catch (e) {
-			this.starting = false
+			this.starting.delete(reviewId)
 			throw e
 		}
 		const first = configs.values().next().value!
@@ -1685,10 +1696,19 @@ export class AiController {
 						console.warn('The earlier snapshot could not be compared:', e)
 						return null
 					})
-		this.lingering?.handle.cancel('a new run started')
+		this.lingering.get(reviewId)?.handle.cancel('a new run started')
+		// With every slot held by runs on other reviews, this one waits its turn.
+		let held = this.slots.tryTake()
+		const queue = held
+			? undefined
+			: async (signal: AbortSignal): Promise<void> => {
+					await this.slots.acquire(signal)
+					held = true
+				}
 		const handle = startRun(
 			{
 				...input,
+				queue,
 				history,
 				reviewId,
 				comparison,
@@ -1710,20 +1730,22 @@ export class AiController {
 			(run) => void this.persist(repoId, background ? { ...run, auto: true } : run),
 			this.notifyBeat,
 		)
-		this.active = { handle, repoId, reviewId, connectionIds, background }
-		this.starting = false
+		this.active.set(reviewId, { handle, repoId, reviewId, connectionIds, background })
+		this.starting.delete(reviewId)
 		void handle.done.finally(() => {
-			if (this.active?.handle === handle) this.active = null
+			if (this.active.get(reviewId)?.handle === handle) this.active.delete(reviewId)
+			if (held) this.slots.release()
 		})
 		// Members the run did not wait for keep its tools (MCP servers) until they are done too.
 		void handle.done.then(
 			(r) => {
-				if (r.team?.members.some((m) => m.late && m.status === 'running')) this.lingering = { handle, reviewId, connectionIds }
+				if (r.team?.members.some((m) => m.late && m.status === 'running'))
+					this.lingering.set(reviewId, { handle, repoId, reviewId, connectionIds })
 			},
 			() => {},
 		)
 		void handle.settled.finally(() => {
-			if (this.lingering?.handle === handle) this.lingering = null
+			if (this.lingering.get(reviewId)?.handle === handle) this.lingering.delete(reviewId)
 			void external?.close()
 		})
 		if (background) handle.run.auto = true
@@ -1731,32 +1753,28 @@ export class AiController {
 		return handle.run
 	}
 
-	/** Cancels the active run if it uses this connection (disconnected, endpoint changed or key replaced). */
+	/** Cancels the runs that use this connection (disconnected, endpoint changed or key replaced). */
 	cancelForConnection(connectionId: string): void {
-		if (this.active?.connectionIds.includes(connectionId)) this.active.handle.cancel()
-		if (this.lingering?.connectionIds.includes(connectionId)) this.lingering.handle.cancel('its connection changed')
+		for (const a of this.active.values()) if (a.connectionIds.includes(connectionId)) a.handle.cancel()
+		for (const a of this.lingering.values()) if (a.connectionIds.includes(connectionId)) a.handle.cancel('its connection changed')
+	}
+
+	/** Cancels the runs in a repository whose folder is going away. */
+	cancelRepo(repoId: string): void {
+		for (const a of this.active.values()) if (a.repoId === repoId) a.handle.cancel()
+		for (const a of this.lingering.values()) if (a.repoId === repoId) a.handle.cancel('its repository was removed')
 	}
 
 	/** Cancels the run, or, once it has finished, stops the members it did not wait for. */
 	cancel(runId: string): boolean {
-		const h =
-			this.active?.handle.run.id === runId ? this.active.handle : this.lingering?.handle.run.id === runId ? this.lingering.handle : null
+		const h = this.byRun(runId)
 		if (!h) return false
 		h.cancel()
 		return true
 	}
 
-	/**
-	 * Cancels the active run unless it belongs to `reviewId`. Called whenever a repository or comparison is opened. An
-	 * automatic review runs in the background, so it keeps going; cancel it from its own review.
-	 */
-	cancelUnless(reviewId: string | null): void {
-		if (this.active && !this.active.background && this.active.reviewId !== reviewId) this.active.handle.cancel()
-		if (this.lingering && this.lingering.reviewId !== reviewId) this.lingering.handle.cancel('another review was opened')
-	}
-
 	async flush(): Promise<void> {
-		const handles = [this.active?.handle, this.lingering?.handle].filter((h): h is RunHandle => !!h)
+		const handles = [...this.active.values(), ...this.lingering.values()].map((a) => a.handle)
 		if (!handles.length) return
 		for (const h of handles) h.cancel('Review is quitting')
 		await Promise.all(handles.map((h) => h.settled.catch(() => {})))

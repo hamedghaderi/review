@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
 	CLI_CONCURRENCY,
+	MAX_PARALLEL_RUNS,
 	sharedLogins,
 	type AiRun,
 	type AiSettingsView,
@@ -166,7 +167,11 @@ export function AiRunControl({
 		return (
 			<span
 				className="ai-progress"
-				title={`${activeRun.team ? activeRun.team.name : 'AI review'} running. The Findings tab shows each reviewer's progress.`}
+				title={
+					activeRun.queued
+						? `Waiting for one of the AI reviews running on other changes to finish (${MAX_PARALLEL_RUNS} run at once).`
+						: `${activeRun.team ? activeRun.team.name : 'AI review'} running. The Findings tab shows each reviewer's progress.`
+				}
 			>
 				{/* Before the first request the app gathers related code and CI results; then the model reviews. */}
 				<BlockMark activity={c.batchesTotal ? 'reasoning' : 'searching'} size={16} />
@@ -175,7 +180,9 @@ export function AiRunControl({
 						? `Checking ${checking.done + checking.failed + 1}/${checking.total}`
 						: c.batchesTotal
 							? `${finished}/${c.batchesTotal}`
-							: 'Preparing…'}
+							: activeRun.queued
+								? 'Queued…'
+								: 'Preparing…'}
 					{activeRun.findings.length ? ` · ${activeRun.findings.length} found` : ''}
 				</span>
 				<button className="btn small ghost" onClick={onCancel} title="Stop this run. Answers that already arrived are kept.">

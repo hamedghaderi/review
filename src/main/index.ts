@@ -897,6 +897,15 @@ app.whenReady().then(async () => {
 			if (late.length) lateMembers.set(run.id, late)
 			else lateMembers.delete(run.id)
 			if (wasLate?.length && !late.length && !run.auto) lateFinished(run, wasLate)
+			// Your run's findings go into the code as comments, whether or not its review is on screen; the window merges them
+			// in through reviewChanged. An automatic review adds its own.
+			const finished = before === 'running' && (run.status === 'completed' || run.status === 'partial')
+			const levels = connections.view().levels.autoAdd
+			if (!run.auto && levels.length && (finished || (wasLate?.length && !late.length)))
+				void service
+					.addAutoFindings(run.repoId, run.reviewId, run.id, levels, false, { late: !finished })
+					.then((ids) => ids.length && reviewChanged(run.repoId, run.reviewId))
+					.catch((e) => console.warn('Findings could not be added as comments:', e))
 			// Threads you started from findings this run found gone are double-checked, so the review can offer to resolve them.
 			if (before === 'running' && (run.status === 'completed' || run.status === 'partial') && run.history?.gone.length)
 				void service
@@ -957,7 +966,7 @@ app.whenReady().then(async () => {
 			return { choice: r, label }
 		},
 		levels: () => connections.view().levels.autoAdd,
-		busy: () => ai.busy,
+		busy: (reviewId) => ai.busy(reviewId),
 		runsFor: (repoId, reviewId) => ai.runsFor(repoId, reviewId),
 		whenDone: (runId) => ai.whenDone(runId),
 		open: (repoId, pr, signal) => service.openInBackground(repoId, pr, signal),
@@ -992,10 +1001,7 @@ app.whenReady().then(async () => {
 		discussion: (repoId, reviewId) => service.prDiscussion(repoId, reviewId),
 		judgeReplies: (repoId, reviewId, threads, author) =>
 			service.judgeAuthorReplies(repoId, reviewId, threads, author, connections.view().questionModel),
-		reviewChanged: (repoId, reviewId) => {
-			const r = store.read().repos[repoId]?.reviews[reviewId]
-			if (r && win && !win.isDestroyed()) win.webContents.send(IPC.reviewChanged, r)
-		},
+		reviewChanged,
 		finished: (e, record) => {
 			// The app acted as you, so this is shown even with review-request notifications off.
 			void present(
@@ -1258,6 +1264,12 @@ function releaseRun(reviewId: string, conclusion: 'ready' | 'failed' | null): vo
 }
 
 /** "app#12", or the branch, for a run's notification. */
+/** Sends the stored review to the window, which merges in the comments it doesn't have. */
+function reviewChanged(repoId: string, reviewId: string): void {
+	const r = store.read().repos[repoId]?.reviews[reviewId]
+	if (r && win && !win.isDestroyed()) win.webContents.send(IPC.reviewChanged, r)
+}
+
 function runName(run: AiRun): string {
 	const r = store.read().repos[run.repoId]?.reviews[run.reviewId]
 	return r?.pr ? `${r.pr.repo.split('/')[1]}#${r.pr.number}` : (r?.headRef ?? 'your branch')

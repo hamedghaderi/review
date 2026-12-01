@@ -10,14 +10,12 @@ const UNKNOWN_RESET_MS = 5 * 60_000
  * the login fails at once with the same message until the limit resets, instead of each spending its own attempt.
  */
 export class CliGate {
-	private active = 0
-	private waiting: Array<() => void> = []
+	private slots: Slots
 	private blocked: { until: number; error: ProviderError } | null = null
-	private limit: number
 	private now: () => number
 
 	constructor(limit = CLI_CONCURRENCY, now: () => number = Date.now) {
-		this.limit = limit
+		this.slots = new Slots(limit)
 		this.now = now
 	}
 
@@ -32,7 +30,7 @@ export class CliGate {
 
 	private async run<T>(send: () => Promise<T>, signal: AbortSignal): Promise<T> {
 		this.check()
-		await this.acquire(signal)
+		await this.slots.acquire(signal)
 		try {
 			this.check() // another request may have reached the limit while this one waited
 			return await send()
@@ -41,7 +39,7 @@ export class CliGate {
 				this.blocked = { until: this.now() + (e.retryAfterMs ?? UNKNOWN_RESET_MS), error: e }
 			throw e
 		} finally {
-			this.release()
+			this.slots.release()
 		}
 	}
 
@@ -50,8 +48,26 @@ export class CliGate {
 		if (this.now() >= this.blocked.until) this.blocked = null
 		else throw new ProviderError('quota', this.blocked.error.message, this.blocked.until - this.now())
 	}
+}
 
-	private acquire(signal: AbortSignal): Promise<void> {
+/** At most `limit` holders at once; the rest wait in order until one releases, or their signal aborts. */
+export class Slots {
+	private active = 0
+	private waiting: Array<() => void> = []
+	private limit: number
+
+	constructor(limit: number) {
+		this.limit = limit
+	}
+
+	/** Takes a slot if one is free now; false when the caller would have to wait. */
+	tryTake(): boolean {
+		if (this.active >= this.limit) return false
+		this.active++
+		return true
+	}
+
+	acquire(signal: AbortSignal): Promise<void> {
 		if (signal.aborted) return Promise.reject(new ProviderError('cancelled', 'Request cancelled'))
 		if (this.active < this.limit) {
 			this.active++
@@ -72,7 +88,7 @@ export class CliGate {
 		})
 	}
 
-	private release(): void {
+	release(): void {
 		this.active--
 		this.waiting.shift()?.()
 	}

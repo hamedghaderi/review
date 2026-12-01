@@ -2292,6 +2292,7 @@ export interface AiRun {
 	botChecks?: Array<BotThreadCheck> // open threads AI review bots started, checked against the code (with double-check on)
 	merged?: { groups: number; findings: number } | null // findings folded under another as the same problem
 	retrying?: Array<ReviewRule> | null // the rules a running retry asks about; the run's other rules are not being checked
+	queued?: boolean // waiting for a slot: other reviews hold all MAX_PARALLEL_RUNS
 	auto?: boolean // started by automatic review: its findings are added and published by the main process, not the window
 	carriedFrom?: CarriedRun | null // an incremental run: the earlier run whose results it carries for unchanged files
 	rechecked?: Array<RecheckedFile> // an incremental run: unchanged files it reviewed again, and why
@@ -2340,6 +2341,8 @@ export interface ProviderDescriptor {
 
 /** Requests at once on one CLI login: its plan's limits are shared by every reviewer, pass and run that uses it. */
 export const CLI_CONCURRENCY = 2
+/** AI reviews running at once, each on its own review; more wait their turn, in the order they were started. */
+export const MAX_PARALLEL_RUNS = 3
 
 /**
  * Team members on the same CLI login, by connection, when more than one shares it: they share its plan's usage limits
