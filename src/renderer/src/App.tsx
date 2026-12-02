@@ -3058,7 +3058,9 @@ function TargetLabel({ comparison: c, author }: { comparison: Comparison; author
 					>
 						#{c.pr.number} ↗
 					</a>
-					<span className="ellipsis target-title">{c.pr.title}</span>
+					<span className="ellipsis target-title" title={c.pr.title}>
+						{c.pr.title}
+					</span>
 					{author && (
 						<span className="pr-author nowrap" title={`Opened by @${author}`}>
 							by @{author}
