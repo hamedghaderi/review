@@ -429,7 +429,21 @@ export function PublishDialog({
 
 	return (
 		<div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !running && onClose()}>
-			<div className="modal publish" role="dialog" aria-modal="true" aria-labelledby="publish-title" tabIndex={-1} ref={dialog}>
+			<div
+				className="modal publish"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="publish-title"
+				tabIndex={-1}
+				ref={dialog}
+				onKeyDown={(e) => {
+					// The main button; a risky approval's "Approve anyway" still takes a click.
+					if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSubmit && leaksOk && !confirmSubmit) {
+						e.preventDefault()
+						void send()
+					}
+				}}
+			>
 				<div className="modal-head publish-head">
 					<div className="publish-titles">
 						<h2 id="publish-title">Publish review</h2>
