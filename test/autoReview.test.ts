@@ -762,6 +762,74 @@ test('Prepare mode: the findings stay in the app and the verdict waits in the re
 	assert.equal(p.records[0].message, 'Prepared Octo/App#7: would request changes, with 1 comment. Open it to check and submit.')
 })
 
+test('Submit mode: the replies the run suggests are posted before the verdict, and the ones held back are counted (issue #356)', async () => {
+	const asked: Array<string> = []
+	const s = await setup({
+		postReplies: async (_r, _id, runId) => {
+			asked.push(runId)
+			s.calls.push('replies')
+			return { posted: 2, held: 1 }
+		},
+	})
+	s.auto.take([event()])
+	await s.auto.idle()
+	assert.deepEqual(s.calls.slice(-2), ['replies', 'submit REQUEST_CHANGES'])
+	assert.deepEqual(asked, ['run1'])
+	assert.equal(
+		s.records[0].message,
+		'Requested changes with 1 comment on Octo/App#7, automatically. Replied in 2 threads. 1 suggested reply held for you to check in the app.',
+	)
+
+	// Posting failed altogether: the review still goes out, and nothing is said about replies.
+	const failing = await setup({ postReplies: async () => Promise.reject(new Error('GitHub is down')) })
+	failing.auto.take([event()])
+	await failing.auto.idle()
+	assert.equal(failing.records[0].message, 'Requested changes with 1 comment on Octo/App#7, automatically.')
+})
+
+test('a quiet follow-up still answers in threads, without a new review', async () => {
+	const quiet = await followedUp(
+		1,
+		'commented',
+		{ checks: async () => ciWith({ failed: [{ name: 'unit', at: 't' }] }), postReplies: async () => ({ posted: 1, held: 0 }) },
+		[],
+	)
+	quiet.auto.take([event({ head: 'h2', reviewed: true }, 'updated')])
+	await settle()
+	await quiet.auto.idle()
+	assert.ok(!quiet.calls.some((c) => c.startsWith('submit')))
+	const r = quiet.store.read().autoReviews!['octo/app#7']
+	assert.equal(r.outcome, 'quiet')
+	assert.match(r.message, /so no review was posted\. Replied in 1 thread\.$/)
+})
+
+test('Prepare mode: suggested replies are never posted; the record says they wait in the app', async () => {
+	let posted = false
+	const p = await setup({
+		submits: () => false,
+		prepare: async () => {},
+		postReplies: async () => {
+			posted = true
+			return { posted: 1, held: 0 }
+		},
+	})
+	const withReplies = {
+		...run([finding('f1', { severity: 'blocking' })]),
+		replies: [
+			{ threadId: 'T1', newest: 'n1', stance: 'open', reply: 'Not yet.', model: 'm', connectionId: 'c' },
+			{ threadId: 'T2', newest: 'n2', stance: 'none', reply: '', model: 'm', connectionId: 'c' },
+		],
+	} as AiRun
+	p.auto['d'].start = async () => {
+		await p.store.update((d) => void (d.repos.r.aiRuns['b..h1'] = [withReplies]))
+		return run([], 'running')
+	}
+	p.auto.take([event()])
+	await p.auto.idle()
+	assert.equal(posted, false)
+	assert.match(p.records[0].message, /Open it to check and submit\. 1 suggested reply in threads waits there too\.$/)
+})
+
 /** A pull request automatic review already followed up `rounds` times, last with `outcome`. */
 async function followedUp(
 	rounds: number,
@@ -801,7 +869,7 @@ test('a follow-up with nothing new and the same verdict posts nothing and says n
 	assert.deepEqual(quiet.records, [], 'no notification for a quiet round')
 	const r = quiet.store.read().autoReviews!['octo/app#7']
 	assert.deepEqual([r.outcome, r.rounds, r.history?.length], ['quiet', 2, 3])
-	assert.match(r.message, /^Nothing new on Octo\/App#7 \(round 2\); the earlier review still stands, so nothing was posted\.$/)
+	assert.match(r.message, /^Nothing new on Octo\/App#7 \(round 2\); the earlier review still stands, so no review was posted\.$/)
 
 	const approved = await followedUp(1, 'approved', {}, [])
 	approved.auto.take([event({ head: 'h2', reviewed: true }, 'updated')])

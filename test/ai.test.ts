@@ -3671,9 +3671,17 @@ test('replies: the run ends with one request about the open threads where someon
 	assert.ok(failed.replies!.every((r) => r.stance === 'none' && /did not match the expected format/.test(r.error ?? '')))
 	assert.equal(failed.status, 'completed', 'the review itself is fine')
 
-	asked.length = 0
+	answer = { replies: [{ thread: 'R1', stance: 'open', reply: 'Not yet.' }] }
 	const auto = await runWith(script, {}, s, { ...background, automatic: true }).handle.done
-	assert.equal(auto.replies, undefined, 'not on automatic reviews yet')
+	assert.equal(auto.replies![0].reply, 'Not yet.', 'automatic reviews too: Submit posts them, Prepare offers them')
+	assert.match(asked.at(-1)!.instructions, /Most threads need nothing/)
+	const someFiles = { kind: 'files' as const, fileKeys: ['src/app.ts'] }
+	const files = await runWith(script, {}, s, { ...background, scope: someFiles }).handle.done
+	assert.equal(files.replies, undefined, 'not on a run of some files: it sees only part of the change')
+	const from = { runId: 'r0', reviewId: s.comp.id, headSha: 'h0' }
+	const followUp = await runWith(script, {}, s, { ...background, scope: someFiles, carried: { from, files: [], findings: [] } }).handle.done
+	assert.equal(followUp.replies![0].reply, 'Not yet.', 'an incremental run carries the rest, so it covers the whole change')
+	asked.length = 0
 	const own = await runWith(script, {}, s, {
 		...background,
 		loadBackground: async () => ({ issues: [], discussion: { ...discussion, viewer: null }, notes: [] }),
@@ -3720,6 +3728,10 @@ test('replies: each one with something to say is counted for Outcomes once, when
 	assert.equal(stored[3].textId, 'earlier')
 	await controller.addRun('/repo', structuredClone(store.read().repos['/repo'].aiRuns[s.comp.id][0]))
 	assert.equal(texts().length, 1, 'stored again, still counted once')
+
+	// An automatic review's replies may go out unread, which says nothing about how you edit them: not counted.
+	await controller.addRun('/repo', { ...run, id: 'auto-run', auto: true, replies: [{ ...run.replies[0], textId: undefined }] })
+	assert.equal(texts().length, 1)
 })
 
 test('late members: done once every member the run did not wait for has stopped running; the conclusion counts the late findings it did not read', () => {

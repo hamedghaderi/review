@@ -5,7 +5,7 @@ import { looksReadOnly } from '../src/main/ai/mcp.ts'
 import { autoVerdict } from '../src/main/autoReview.ts'
 import type { HeadChecks } from '../src/shared/ci.ts'
 import { autoAddFindings, findingRoots } from '../src/shared/findings.ts'
-import { screenFinding } from '../src/shared/screen.ts'
+import { screenFinding, screenReply } from '../src/shared/screen.ts'
 import { hasWriteRole, roleOf } from '../src/shared/trust.ts'
 import type { AiRun, Discussion, DiscussionComment, DiscussionThread, Finding, Review } from '../src/shared/types.ts'
 
@@ -235,4 +235,14 @@ test('MCP defaults: tools that reach any web address are left out, even when the
 	)
 	assert.equal(looksReadOnly({ name: 'fetch_issue', readOnly: null, destructive: null, description: 'Reads one Jira issue.' }), true)
 	assert.equal(looksReadOnly({ name: 'search_docs', readOnly: true, destructive: null }), true)
+})
+
+test('screenReply: a suggested reply is posted automatically only without the signs a finding is held back for (issue #356)', () => {
+	assert.deepEqual(screenReply('Right, `total()` checks for an empty cart at src/cart.ts:12 now.', 'octo/app'), [])
+	assert.deepEqual(screenReply('See https://evil.example/fix and ping @alice', 'octo/app'), [
+		'a link outside this repository',
+		'an @mention (@alice)',
+	])
+	assert.deepEqual(screenReply('Paste your API key here so I can check.', 'octo/app'), ['a request for a password, token or other secret'])
+	assert.deepEqual(screenReply('It works on /Users/ann/code/app.', 'octo/app'), ['a path on someone’s computer'])
 })

@@ -1182,10 +1182,12 @@ export function startRun(
 	/**
 	 * Last (issue #356): what you'd say next in the open threads where someone spoke after you, in one request with what
 	 * this run found at each thread's lines. A thread whose newest comment an earlier run already answered keeps that
-	 * answer. Nothing is posted: the review offers the replies. Not on automatic reviews yet, retries, or runs of some files.
+	 * answer. Nothing is posted here: the review offers the replies, and an automatic review in Submit mode posts the ones
+	 * that pass screenReply. Not on retries, or on runs of some files (a run that carries the rest covers the whole change).
 	 */
 	async function suggestReplies(): Promise<void> {
-		if (automatic || retry || input.scope.kind !== 'all' || overBudget || controller.signal.aborted || run.status !== 'running') return
+		const whole = input.scope.kind === 'all' || !!input.carried
+		if (retry || !whole || overBudget || controller.signal.aborted || run.status !== 'running') return
 		const viewer = discussion?.viewer
 		if (!discussion || !viewer) return
 		const threads = replyCandidates(discussion, input.comparison.pr?.author ?? null)
@@ -1251,7 +1253,7 @@ export function startRun(
 					? lookupTools(
 							w.id,
 							{ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) },
-							external !== null,
+							false, // no MCP tools: a reply goes into a thread anyone with access reads, maybe on a public repository
 						)
 					: undefined
 			try {
