@@ -1,5 +1,8 @@
 import { useState } from 'react'
 
+/** Width a drag always leaves the code pane, however wide the panel's own max is. */
+const MIN_CENTER = 360
+
 /** Persisted panel width with a drag handle. `dir` is +1 when dragging right grows the panel. */
 export function usePanelWidth(key: string, initial: number, min: number, max: number) {
 	const [w, setW] = useState(() => {
@@ -11,8 +14,10 @@ export function usePanelWidth(key: string, initial: number, min: number, max: nu
 		const x0 = e.clientX
 		const w0 = w
 		let last = w0
+		const center = e.currentTarget.parentElement?.querySelector<HTMLElement>(':scope > .center')
+		const top = center ? Math.min(max, w0 + Math.max(0, center.offsetWidth - MIN_CENTER)) : max
 		const move = (ev: PointerEvent): void => {
-			last = Math.min(max, Math.max(min, w0 + dir * (ev.clientX - x0)))
+			last = Math.min(top, Math.max(min, w0 + dir * (ev.clientX - x0)))
 			setW(last)
 		}
 		const up = (): void => {
