@@ -5697,6 +5697,7 @@ textarea.style-edit {
 /* Review view: what is under review gets its own row below the header, so the actions never squeeze the title away. */
 .target-bar {
 	display: flex;
+	flex-wrap: wrap; /* the history chips (issue #357) go to a second line rather than off the edge */
 	align-items: center;
 	gap: 6px 12px;
 	min-width: 0;
@@ -7108,11 +7109,12 @@ textarea.style-edit {
 }
 
 /* Backported commits matched with their originals (issue #275). */
-.backport-toggle {
+/* A fact about the branch's history in the target bar that opens its details below (issues #275, #357). */
+.fact-toggle {
 	color: var(--text-2);
 	font-weight: 400;
 }
-.backport-toggle.on {
+.fact-toggle.on {
 	color: var(--text);
 }
 

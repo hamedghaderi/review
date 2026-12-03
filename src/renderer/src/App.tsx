@@ -5,7 +5,7 @@ import { maskLeaks } from '../../shared/leaks.ts'
 import { agentShareDetail, type AgentShare } from '../../shared/agentCommits.ts'
 import { showsMedia, uiFiles } from '../../shared/uiChange.ts'
 import type { SinceReview } from '../../shared/rangeDiff.ts'
-import { SinceReviewBanner } from './SinceReview.tsx'
+import { SinceReviewLabel, SinceReviewList } from './SinceReview.tsx'
 import { BackportLabel, BackportList, backportTag } from './Backports.tsx'
 import { isBackport, type Backports } from '../../shared/backports.ts'
 import { announce, runAnnouncement } from './announce.ts'
@@ -2199,6 +2199,14 @@ export function App() {
 									{backportsHere && (
 										<BackportLabel backports={backportsHere} open={backportsOpen} onToggle={() => setBackportsOpen((x) => !x)} />
 									)}
+									{since?.reviewId === comparison.id && (
+										<SinceReviewLabel since={since.value} open={sinceOpen} onToggle={() => setSinceOpen((x) => !x)} />
+									)}
+									{drift?.reviewId === comparison.id && (
+										<DriftLabel drift={drift.value} open={driftOpen} onToggle={() => setDriftOpen((x) => !x)} />
+									)}
+									{takeover?.reviewId === comparison.id && !takeover.value.uncredited?.length && <TakeoverLabel info={takeover.value} />}
+									{comparison.pr && autoRecord?.rounds ? <FollowUpLabel record={autoRecord} /> : null}
 									{comparison.pr && (
 										<button
 											className="btn small ghost"
@@ -2395,21 +2403,16 @@ export function App() {
 									</button>
 								</div>
 							)}
-							{view === 'review' && comparison && drift?.reviewId === comparison.id && (
-								<DriftBanner drift={drift.value} open={driftOpen} onToggle={() => setDriftOpen((x) => !x)} />
-							)}
-							{view === 'review' && comparison && since?.reviewId === comparison.id && (
-								<SinceReviewBanner
-									since={since.value}
-									repoUrl={comparison.pr ? `https://github.com/${comparison.pr.repo}` : null}
-									open={sinceOpen}
-									onToggle={() => setSinceOpen((x) => !x)}
-								/>
+							{view === 'review' && comparison && driftOpen && drift?.reviewId === comparison.id && <DriftList drift={drift.value} />}
+							{view === 'review' && comparison && sinceOpen && since?.reviewId === comparison.id && (
+								<SinceReviewList since={since.value} repoUrl={comparison.pr ? `https://github.com/${comparison.pr.repo}` : null} />
 							)}
 							{view === 'review' && comparison && backportsHere && backportsOpen && !backportsHere.error && (
 								<BackportList backports={backportsHere} repoUrl={comparison.pr ? `https://github.com/${comparison.pr.repo}` : null} />
 							)}
-							{view === 'review' && comparison && takeover?.reviewId === comparison.id && <TakeoverBanner info={takeover.value} />}
+							{view === 'review' && comparison && takeover?.reviewId === comparison.id && takeover.value.uncredited?.length ? (
+								<TakeoverBanner info={takeover.value} />
+							) : null}
 							{view === 'review' && comparison?.pr && offerFixed && lastFinished && (
 								<RepliesBanner
 									fixed={fixedConfirmed}
@@ -2418,7 +2421,6 @@ export function App() {
 									onDismiss={() => setFixedDismissed((d) => new Set(d).add(lastFinished.id))}
 								/>
 							)}
-							{view === 'review' && comparison?.pr && autoRecord?.rounds ? <FollowUpBanner record={autoRecord} /> : null}
 							{view === 'review' && session && <NoteSuggestionBanner repoId={session.repo.id} onOpenNotes={() => openSettings('notes')} />}
 							{offerWalk && comparison && (
 								<div className="banner" role="status">
@@ -3139,21 +3141,35 @@ function ErrorState({ error, onOpen, onRetry, openLabel }: { error: AppError; on
 }
 
 /**
- * What landed on the base branch since the pull request branched off, when any of it touches the pull request's files
- * (issue #165). Facts only: which commits, and which of its files they touch. Git conflicts only on the same lines, so
- * these are where it can merge cleanly and still not fit.
+ * "main: 2 new commits touch its files" in the target bar (issue #165), opening the list below. Git conflicts only on the
+ * same lines, so these are where it can merge cleanly and still not fit. Quiet until you look (issue #357).
  */
-function DriftBanner({ drift: d, open, onToggle }: { drift: BaseDrift; open: boolean; onToggle(): void }) {
+function DriftLabel({ drift: d, open, onToggle }: { drift: BaseDrift; open: boolean; onToggle(): void }) {
 	if (d.error && d.tip)
 		return (
-			<div className="banner" role="status">
-				<span className="muted">{d.error}</span>
-			</div>
+			<span className="agent-share nowrap" title={d.error}>
+				{d.baseRef}: not checked
+			</span>
 		)
 	if (!d.touching || d.behind === null) return null
+	return (
+		<button
+			className={`btn small ghost fact-toggle${open ? ' on' : ''}`}
+			aria-expanded={open}
+			onClick={onToggle}
+			title={`${d.baseRef} has ${d.behind} new commit${d.behind === 1 ? '' : 's'} since this pull request branched off, and ${d.touching} touch${d.touching === 1 ? 'es' : ''} its files. Git only conflicts on the same lines, so check that it still fits. CI on this pull request may not have run with them.`}
+		>
+			{d.baseRef}: {d.touching} new commit{d.touching === 1 ? '' : 's'} touch{d.touching === 1 ? 'es' : ''} its files
+		</button>
+	)
+}
+
+/** The base branch's commits that touch the pull request's files: which commits, and which of its files they touch. */
+function DriftList({ drift: d }: { drift: BaseDrift }) {
+	if ((d.error && d.tip) || !d.touching || d.behind === null) return null
 	const more = d.touching - d.commits.length
 	return (
-		<div className="banner drift-banner" role="status">
+		<div className="banner drift-banner" role="region" aria-label={`New commits on ${d.baseRef}`}>
 			<div className="drift-head">
 				<span>
 					<strong>{d.baseRef}</strong> has {d.behind} new commit{d.behind === 1 ? '' : 's'} since this pull request branched off;{' '}
@@ -3162,27 +3178,21 @@ function DriftBanner({ drift: d, open, onToggle }: { drift: BaseDrift; open: boo
 					</strong>
 					. Git only conflicts on the same lines, so check that it still fits. CI on this pull request may not have run with them.
 				</span>
-				<span className="spacer" />
-				<button className="btn small" onClick={onToggle} aria-expanded={open}>
-					{open ? 'Hide' : 'Show'}
-				</button>
 			</div>
-			{open && (
-				<ul className="drift-list small">
-					{d.commits.map((c) => (
-						<li key={c.sha}>
-							<a className="mono" href={d.url ? `${d.url}/commit/${c.sha}` : undefined} target="_blank" rel="noreferrer">
-								{c.sha.slice(0, 7)}
-							</a>{' '}
-							{c.subject}{' '}
-							<span className="muted">
-								· {c.author}, {c.at.slice(0, 10)} · {c.files.join(', ')}
-							</span>
-						</li>
-					))}
-					{more > 0 && <li className="muted">and {more} more</li>}
-				</ul>
-			)}
+			<ul className="drift-list small">
+				{d.commits.map((c) => (
+					<li key={c.sha}>
+						<a className="mono" href={d.url ? `${d.url}/commit/${c.sha}` : undefined} target="_blank" rel="noreferrer">
+							{c.sha.slice(0, 7)}
+						</a>{' '}
+						{c.subject}{' '}
+						<span className="muted">
+							· {c.author}, {c.at.slice(0, 10)} · {c.files.join(', ')}
+						</span>
+					</li>
+				))}
+				{more > 0 && <li className="muted">and {more} more</li>}
+			</ul>
 		</div>
 	)
 }
@@ -3237,9 +3247,28 @@ function AgentShareLabel({ share: s }: { share: AgentShare }) {
 }
 
 /**
- * "Takes over #12: Refunds", and the original's commit authors this pull request doesn't credit, as GitHub reports their
- * logins (no @, so nothing reads as a mention). A fact for you, never posted.
+ * "Takes over #12" in the target bar, and the original's commit authors this pull request doesn't credit, as GitHub reports
+ * their logins (no @, so nothing reads as a mention). A fact for you, never posted. Uncredited authors keep it a banner
+ * (issue #357): that is the part you'd act on.
  */
+function TakeoverLabel({ info: t }: { info: TakeoverInfo }) {
+	const detail = [
+		`Takes over #${t.number}${t.title ? `: ${t.title}` : ''}.`,
+		t.how === 'commits' ? 'Mentioned in the description, and it carries that pull request’s commits.' : '',
+		t.unreadable ? `It couldn’t be read: ${t.unreadable}` : '',
+	]
+		.filter(Boolean)
+		.join(' ')
+	return (
+		<span className="agent-share nowrap">
+			Takes over{' '}
+			<a className="link" href={t.url} target="_blank" rel="noreferrer" title={`Open on GitHub. ${detail}`}>
+				#{t.number} ↗
+			</a>
+		</span>
+	)
+}
+
 function TakeoverBanner({ info: t }: { info: TakeoverInfo }) {
 	return (
 		<div className="banner" role="status">
@@ -3252,14 +3281,9 @@ function TakeoverBanner({ info: t }: { info: TakeoverInfo }) {
 				{t.how === 'commits' ? (
 					<span className="muted"> (mentioned in the description, and it carries that pull request's commits)</span>
 				) : null}
-				{t.unreadable ? <span className="muted">. It couldn’t be read: {t.unreadable}</span> : '.'}
-				{t.uncredited?.length ? (
-					<>
-						{' '}
-						<strong>Original authors not credited: {t.uncredited.join(', ')}.</strong>{' '}
-						<span className="muted">Neither a commit here nor a Co-authored-by line names them.</span>
-					</>
-				) : null}
+				{t.unreadable ? <span className="muted">. It couldn’t be read: {t.unreadable}</span> : '.'}{' '}
+				<strong>Original authors not credited: {t.uncredited?.join(', ')}.</strong>{' '}
+				<span className="muted">Neither a commit here nor a Co-authored-by line names them.</span>
 			</span>
 		</div>
 	)
@@ -3281,27 +3305,23 @@ function roundLine(r: AutoRound): string {
 }
 
 /**
- * Automatic review following a pull request's new commits (issue #166): which round it is on, how the last went and
- * what each cost, or that it stopped after its limit.
+ * "Automatic review: round 2 of 3" in the target bar (issue #166), each round's outcome and cost in its tooltip, or that
+ * it stopped after its limit. Quiet until you look (issue #357).
  */
-function FollowUpBanner({ record: r }: { record: AutoReviewRecord }) {
-	const last = r.history?.at(-1)
+function FollowUpLabel({ record: r }: { record: AutoReviewRecord }) {
 	const history = (r.history ?? [])
 		.map((h, i) => `${i === 0 ? 'Review' : `Round ${i}`} (${h.head.slice(0, 7)}): ${roundLine(h)}`)
 		.join('\n')
-	return (
-		<div className="banner" role="status" title={history}>
-			{r.stopped ? (
-				<span>
-					<strong>Automatic review stopped following this pull request</strong> after {r.rounds} round{r.rounds === 1 ? '' : 's'} of new
-					commits. New commits are yours to review; ask for a review again to start over.
-				</span>
-			) : (
-				<span>
-					Automatic review is following new commits here: round {r.rounds} of {r.followLimit ?? 3}
-					{last ? `. Last: ${roundLine(last)}` : ''}.
-				</span>
-			)}
-		</div>
+	return r.stopped ? (
+		<span
+			className="agent-share nowrap"
+			title={`Automatic review stopped following this pull request after ${r.rounds} round${r.rounds === 1 ? '' : 's'} of new commits. New commits are yours to review; ask for a review again to start over.${history ? `\n\n${history}` : ''}`}
+		>
+			Automatic review stopped
+		</span>
+	) : (
+		<span className="agent-share nowrap" title={`Automatic review is following new commits here.${history ? `\n\n${history}` : ''}`}>
+			Automatic review: round {r.rounds} of {r.followLimit ?? 3}
+		</span>
 	)
 }

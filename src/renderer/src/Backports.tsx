@@ -11,7 +11,7 @@ export function BackportLabel({ backports: b, open, onToggle }: { backports: Bac
 		)
 	return (
 		<button
-			className={`btn small ghost backport-toggle${open ? ' on' : ''}`}
+			className={`btn small ghost fact-toggle${open ? ' on' : ''}`}
 			aria-expanded={open}
 			onClick={onToggle}
 			title={`This pull request's commits, matched with their originals on ${b.defaultBranch}. A commit that differs from its original is where the backport needs a look.`}
