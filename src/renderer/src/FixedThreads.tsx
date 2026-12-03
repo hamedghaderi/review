@@ -5,44 +5,26 @@ import { FixedPatchDetails } from './FixedPatch.tsx'
 
 /**
  * Replies after a run, offered and never sent for you: your threads that a newer run found fixed (issue #193), and what
- * the AI would say in open threads where someone spoke after you (issue #356). A banner says how many; nothing changes on
+ * the AI would say in open threads where someone spoke after you (issue #356). The action queue says how many; nothing changes on
  * GitHub until you send a row in the dialog. A row you skip isn't offered again until someone writes in its thread.
  */
 
 const short = (sha: string): string => sha.slice(0, 7)
 const LAST_CHARS = 400
 
-export function RepliesBanner({
-	fixed,
-	replies,
-	onOpen,
-	onDismiss,
-}: {
-	fixed: number // threads confirmed fixed
-	replies: number // suggested replies
-	onOpen(): void
-	onDismiss(): void
-}) {
+/** The action queue's line for replies after a run (issue #357): how many threads, and why. */
+export function RepliesText({ fixed, replies }: { fixed: number; replies: number }) {
 	const n = fixed + replies
 	return (
-		<div className="banner" role="status">
-			<span>
-				<strong>
-					{n} {n === 1 ? 'thread could use a reply' : 'threads could use a reply'}.
-				</strong>{' '}
-				{fixed > 0 &&
-					`${fixed === n ? (n === 1 ? 'It looks' : 'They look') : `${fixed} of them ${fixed === 1 ? 'looks' : 'look'}`} fixed: the latest run no longer finds the problem, and a double-check agrees. `}
-				{replies > 0 && `The AI drafted what it would say${fixed > 0 ? ' in the others' : ''}. `}
-				Nothing is posted until you send it.
-			</span>
-			<span className="spacer" />
-			<button className="btn small primary" onClick={onOpen}>
-				Review replies…
-			</button>
-			<button className="btn small ghost" onClick={onDismiss} aria-label="Not now" title="Not now">
-				✕
-			</button>
-		</div>
+		<>
+			<strong>
+				{n} {n === 1 ? 'thread could use a reply' : 'threads could use a reply'}.
+			</strong>{' '}
+			{fixed > 0 &&
+				`${fixed === n ? (n === 1 ? 'It looks' : 'They look') : `${fixed} of them ${fixed === 1 ? 'looks' : 'look'}`} fixed: the latest run no longer finds the problem, and a double-check agrees. `}
+			{replies > 0 && `The AI drafted what it would say${fixed > 0 ? ' in the others' : ''}. `}
+			Nothing is posted until you send it.
+		</>
 	)
 }
 
