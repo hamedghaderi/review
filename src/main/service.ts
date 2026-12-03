@@ -180,7 +180,7 @@ import {
 	worstFix,
 	type MergeFactors,
 } from '../shared/mergeScore.ts'
-import { publicRepo, screenFinding } from '../shared/screen.ts'
+import { publicRepo, screenFinding, screenReply } from '../shared/screen.ts'
 import {
 	canMarkSeen,
 	inboxStatus,
@@ -409,6 +409,36 @@ export class ReviewService {
 		const d = await this.prDiscussion(repoId, reviewId)
 		if (d.status === 'unavailable') return []
 		return replyRows(run, d, this.store.read().repos[repoId]?.reviews[reviewId]?.skippedReplies)
+	}
+
+	/**
+	 * Posts the replies automatic review run `runId` suggests (issue #356, Submit mode), each under the AI mark, one at a
+	 * time; an agreeing reply in a thread you started resolves it. A reply with a sign screenReply looks for, or one GitHub
+	 * refuses, isn't posted: it stays offered in the review for you. Only replies still current are posted (see replyRows).
+	 */
+	async postAutoReplies(repoId: string, reviewId: string, runId: string): Promise<{ posted: number; held: number }> {
+		const run = this.store.read().repos[repoId]?.aiRuns[reviewId]?.find((r) => r.id === runId)
+		const review = this.store.read().repos[repoId]?.reviews[reviewId]
+		const out = { posted: 0, held: 0 }
+		if (!run?.replies?.some((r) => r.stance !== 'none') || !review?.pr) return out
+		const d = await this.prDiscussion(repoId, reviewId)
+		if (d.status === 'unavailable') return out
+		const { repo, number } = review.pr
+		for (const r of replyRows(run, d, review.skippedReplies)) {
+			if (screenReply(r.reply, repo).length) {
+				out.held++
+				continue
+			}
+			try {
+				const body = `${autoMark(r.model ?? run.model)}\n\n${r.reply}`
+				await this.requireGitHub().replyToThread(repo, number, r.threadId, body, r.yours && r.stance === 'settled')
+				out.posted++
+			} catch (e) {
+				console.warn('A suggested reply could not be posted:', e)
+				out.held++
+			}
+		}
+		return out
 	}
 
 	/** You skipped the reply offered in `threadId` at comment `newest`: not offered again until someone writes there. */

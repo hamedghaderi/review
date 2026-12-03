@@ -19,6 +19,23 @@ export function screenFinding(
 	const raw = [f.title, f.body ?? [f.problem, f.consequence, f.suggestion].filter(Boolean).join('\n'), f.disproof, f.background]
 		.filter(Boolean)
 		.join('\n')
+	const out = screenText(raw, repo)
+	// What an MCP tool returned (a ticket, a chat thread) may be private; anyone can read a public repository.
+	if (isPublic !== undefined && isPublic !== false && f.external?.length)
+		out.push(`what it read through MCP (${f.external.join(', ')}) on a ${isPublic ? 'public' : 'possibly public'} repository`)
+	if (!aboutTheCode(f, raw)) out.push('nothing that names the code it cites')
+	return out
+}
+
+/**
+ * The same signs in a reply the AI suggested in a thread (issue #356): automatic review posts only a reply with none.
+ * Replies are asked without MCP tools, so there is nothing private from them to check for.
+ */
+export function screenReply(text: string, repo: string | null): Array<string> {
+	return screenText(text, repo)
+}
+
+function screenText(raw: string, repo: string | null): Array<string> {
 	// Code isn't rendered as links, mentions or HTML on GitHub, so those checks skip it.
 	const prose = raw.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/`[^`\n]*`/g, ' ')
 	const out: Array<string> = []
@@ -48,10 +65,6 @@ export function screenFinding(
 	const leaks = findLeaks(raw)
 	if (leaks.some((l) => l.kind === 'credential')) out.push('what looks like a key or token')
 	if (leaks.some((l) => l.kind === 'path')) out.push('a path on someone’s computer')
-	// What an MCP tool returned (a ticket, a chat thread) may be private; anyone can read a public repository.
-	if (isPublic !== undefined && isPublic !== false && f.external?.length)
-		out.push(`what it read through MCP (${f.external.join(', ')}) on a ${isPublic ? 'public' : 'possibly public'} repository`)
-	if (!aboutTheCode(f, raw)) out.push('nothing that names the code it cites')
 	return out
 }
 

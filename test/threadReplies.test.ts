@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { ReviewService } from '../src/main/service.ts'
+import { ReviewStore } from '../src/main/store.ts'
 import { MAX_REPLY_CHECKS, replyCandidates, replyRows } from '../src/main/threadReplies.ts'
-import type { DiscussionComment, DiscussionThread, SuggestedReply } from '../src/shared/types.ts'
+import type { AiRun, Discussion, DiscussionComment, DiscussionThread, Review, SuggestedReply } from '../src/shared/types.ts'
 
 const c = (id: string, author: string | null, at: string, over: Partial<DiscussionComment> = {}): DiscussionComment => ({
 	id,
@@ -99,4 +104,65 @@ test('rows: suggestions with something to say, in threads nobody wrote in since,
 	assert.equal(rows[0].stance, 'settled')
 	assert.deepEqual(replyRows({ replies }, { threads, viewer: 'me' }, { mine: 'm1' })[0].threadId, 'mine', 'skipped at an older comment')
 	assert.deepEqual(replyRows({}, { threads, viewer: 'me' }), [])
+})
+
+test('automatic replies (Submit): under the AI mark, resolving only your threads it agrees on; screened or refused ones stay for you', async () => {
+	const store = ReviewStore.in(mkdtempSync(join(tmpdir(), 'replies-')))
+	await store.load()
+	const s = (threadId: string, newest: string, stance: SuggestedReply['stance'], reply: string): SuggestedReply => ({
+		threadId,
+		newest,
+		stance,
+		reply,
+		model: 'claude-sonnet-5-5',
+		connectionId: 'c',
+	})
+	const run = {
+		id: 'run1',
+		status: 'completed',
+		model: 'm',
+		findings: [],
+		replies: [
+			s('mine', 'm2', 'settled', 'Right, `total()` checks it now.'),
+			s('theirs', 't2', 'settled', 'Agreed, `total()` covers it.'), // not yours: never resolved for them
+			s('open', 'o2', 'open', 'Not yet: `total()` still skips it.'),
+			s('linky', 'l2', 'open', 'See https://evil.example for why.'), // held back
+			s('refused', 'r2', 'open', 'GitHub refuses this one.'),
+			s('quiet', 'q2', 'none', ''),
+		],
+	} as unknown as AiRun
+	await store.update((d) => {
+		d.repos.r = {
+			repoId: 'r',
+			root: '/x',
+			selectedBase: null,
+			activeReviewId: null,
+			reviews: { rv: { pr: { repo: 'octo/app', number: 7 }, comments: [] } as unknown as Review },
+			aiRuns: { rv: [run] },
+		}
+	})
+	const posted: Array<[string, string, boolean]> = []
+	const gh = {
+		replyToThread: async (repo: string, n: number, threadId: string, body: string, resolve: boolean) => {
+			assert.deepEqual([repo, n], ['octo/app', 7])
+			if (threadId === 'refused') throw new Error('Not allowed')
+			posted.push([threadId, body, resolve])
+		},
+	}
+	const svc = new ReviewService(store, gh as never)
+	const threads = [
+		thread('mine', [c('m1', 'me', '1'), c('m2', 'author', '2')]),
+		thread('theirs', [c('t1', 'ann', '1'), c('t2', 'author', '2')]),
+		thread('open', [c('o1', 'me', '1'), c('o2', 'author', '2')]),
+		thread('linky', [c('l1', 'me', '1'), c('l2', 'author', '2')]),
+		thread('refused', [c('r1', 'me', '1'), c('r2', 'author', '2')]),
+		thread('quiet', [c('q1', 'me', '1'), c('q2', 'author', '2')]),
+	]
+	svc.prDiscussion = async () => ({ status: 'complete', threads, viewer: 'me' }) as unknown as Discussion
+	assert.deepEqual(await svc.postAutoReplies('r', 'rv', 'run1'), { posted: 3, held: 2 })
+	assert.deepEqual(posted, [
+		['mine', '🤖 Written by AI (claude-sonnet-5-5) and posted automatically.\n\nRight, `total()` checks it now.', true],
+		['theirs', '🤖 Written by AI (claude-sonnet-5-5) and posted automatically.\n\nAgreed, `total()` covers it.', false],
+		['open', '🤖 Written by AI (claude-sonnet-5-5) and posted automatically.\n\nNot yet: `total()` still skips it.', false],
+	])
 })

@@ -258,6 +258,11 @@ export interface AutoReviewDeps {
 	start(reviewId: string, choice: ReviewerChoice, label: string): Promise<AiRun>
 	/** Starts a run on only the files whose diff changed since the newest finished run, or says why it can't. */
 	startIncremental(reviewId: string, choice: ReviewerChoice, label: string): Promise<AiRun | { refused: string }>
+	/**
+	 * Posts the replies the run suggests in open threads (issue #356), Submit mode only; the ones it holds back stay in the
+	 * app for you. Absent: replies are never posted automatically.
+	 */
+	postReplies?(repoId: string, reviewId: string, runId: string): Promise<{ posted: number; held: number }>
 	/** The daily or monthly budget the next run would go over, in words; null when none is reached or none is set. */
 	budgetReached?(): string | null
 	addFindings(
@@ -546,8 +551,18 @@ export class AutoReviewer {
 				}
 				await this.d.prepare?.(e.repoId, c.id, prepared)
 				this.d.reviewChanged(e.repoId, c.id)
-				return record('prepared', `Prepared ${label}: ${preparedLine(prepared)}. Open it to check and submit.`)
+				const waiting = final.replies?.filter((r) => r.stance !== 'none').length ?? 0
+				const more = waiting
+					? ` ${plural(waiting, 'suggested reply', 'suggested replies')} in threads ${waiting === 1 ? 'waits' : 'wait'} there too.`
+					: ''
+				return record('prepared', `Prepared ${label}: ${preparedLine(prepared)}. Open it to check and submit.${more}`)
 			}
+			// Replies in threads go out before the verdict, so a quiet round can still answer what was said since. One that
+			// fails to post stays in the app, like one held back.
+			const answered = (await this.d.postReplies?.(e.repoId, c.id, final.id).catch(() => null)) ?? { posted: 0, held: 0 }
+			const repliesLine =
+				(answered.posted ? ` Replied in ${plural(answered.posted, 'thread')}.` : '') +
+				(answered.held ? ` ${plural(answered.held, 'suggested reply', 'suggested replies')} held for you to check in the app.` : '')
 			// A follow-up round (issue #166): the last one allowed says it stops; one with nothing new posts nothing.
 			const usd = final.cost?.usd ?? null
 			let round: { posted: number; usd: number | null; limit?: number; stop?: boolean } = { posted, usd }
@@ -570,7 +585,7 @@ export class AutoReviewer {
 				if (!posted && last && last === OUTCOME[verdict.event] && verdict.event !== 'APPROVE')
 					return record(
 						'quiet',
-						`Nothing new on ${label} (round ${n}); the earlier review still stands, so nothing was posted.${stopLine}`,
+						`Nothing new on ${label} (round ${n}); the earlier review still stands, so no review was posted.${repliesLine}${stopLine}`,
 						null,
 						round,
 					)
@@ -582,7 +597,7 @@ export class AutoReviewer {
 					: verdict.event === 'REQUEST_CHANGES'
 						? `Requested changes with ${plural(posted, 'comment')}`
 						: `Commented${posted ? ` with ${plural(posted, 'comment')}` : ''}`
-			await record(OUTCOME[verdict.event], `${said} on ${label}, automatically.${stopLine}`, done.url, round)
+			await record(OUTCOME[verdict.event], `${said} on ${label}, automatically.${repliesLine}${stopLine}`, done.url, round)
 		} catch (err) {
 			const why = err instanceof Error ? err.message : String(err)
 			const sent = posted

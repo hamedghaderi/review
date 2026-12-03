@@ -1784,8 +1784,9 @@ export class AiController {
 			.update((d) => {
 				const repo = d.repos[repoId]
 				if (!repo) return
-				// A reply the run suggests is counted for Outcomes once, when first stored; a reused one keeps its record.
-				for (const r of run.replies ?? [])
+				// A reply the run suggests is counted for Outcomes once, when first stored; a reused one keeps its record. Not an
+				// automatic review's: those may go out unread, which says nothing about how you edit them.
+				for (const r of run.auto ? [] : (run.replies ?? []))
 					if (r.stance !== 'none' && !r.textId && !r.error && r.connectionId)
 						r.textId = recordAiText(repo, {
 							feature: 'suggested-reply',

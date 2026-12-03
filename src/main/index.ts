@@ -980,6 +980,7 @@ app.whenReady().then(async () => {
 		open: (repoId, pr, signal) => service.openInBackground(repoId, pr, signal),
 		start: (reviewId, choice, label) => service.startAutoAi(reviewId, choice, label),
 		startIncremental: (reviewId, choice, label) => service.startAutoIncremental(reviewId, choice, label),
+		postReplies: (repoId, reviewId, runId) => service.postAutoReplies(repoId, reviewId, runId),
 		budgetReached: () => {
 			// Only when you set a budget; a reviewer that can't be resolved is left to the review to report, as before.
 			if (!hasBudgets(connections.budgets())) return null
