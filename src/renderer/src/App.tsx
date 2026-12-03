@@ -85,7 +85,8 @@ import { ContextPanel } from './ContextPanel.tsx'
 import type { PostedState } from './Comment.tsx'
 import { discussedAt, hasReply, ownThread } from './discussed.ts'
 import { NoteSuggestionBanner } from './NoteSuggestions.tsx'
-import { RepliesBanner, RepliesDialog } from './FixedThreads.tsx'
+import { RepliesDialog, RepliesText } from './FixedThreads.tsx'
+import { ActionQueue } from './ActionQueue.tsx'
 import { DiscussionPanel } from './Discussion.tsx'
 import { FindingsPanel } from './FindingsPanel.tsx'
 import { AskModel, ModelPicker } from './ModelPicker.tsx'
@@ -1873,6 +1874,8 @@ export function App() {
 		await showCommit(null)
 		setRightTab('findings')
 	}
+	// Comments in your pending GitHub review of this snapshot, waiting to be submitted.
+	const pendingHere = pendingReview && pendingReview.reviewId === comparison?.id && pendingReview.comments > 0 ? pendingReview : null
 	const offerWalk =
 		reviewing.offerWalk &&
 		steppable &&
@@ -2289,12 +2292,13 @@ export function App() {
 										</label>
 									)}
 									{steppable && commitsHere.length > 0 && !walking && (
+										// Settings › Reviewing › Offer a walkthrough: the offer is this button, highlighted, not a banner (issue #357).
 										<button
-											className="btn small"
+											className={`btn small${offerWalk ? ' primary' : ''}`}
 											onClick={() => startWalk(null)}
 											title="Go through the commits oldest first, file by file, and say when to move on to the next commit"
 										>
-											Walk through
+											{offerWalk ? `Walk through ${commitsHere.length} commits` : 'Walk through'}
 										</button>
 									)}
 									{comparison.files.length > 0 && (
@@ -2334,17 +2338,82 @@ export function App() {
 								</div>
 							)}
 
-							{view === 'review' && update && comparison && (
-								<div className="banner" role="status">
-									<span>
-										Update available: {update.summary}. Your comments carry over to the update, and those whose lines changed are marked
-										outdated. This snapshot ({short(comparison.baseSha)}…{short(comparison.headSha)}) keeps its own comments, findings and
-										viewed files.
-									</span>
-									<button className="btn small primary" onClick={() => void loadLatest()} disabled={!!busy}>
-										{comparison.pr ? 'Fetch and review update' : 'Review update'}
-									</button>
-								</div>
+							{view === 'review' && comparison && (
+								<ActionQueue
+									key={comparison.id}
+									items={[
+										!!update && {
+											key: 'update',
+											text: (
+												<>
+													Update available: {update.summary}. Your comments carry over to the update, and those whose lines changed are
+													marked outdated. This snapshot ({short(comparison.baseSha)}…{short(comparison.headSha)}) keeps its own comments,
+													findings and viewed files.
+												</>
+											),
+											actions: (
+												<button className="btn small primary" onClick={() => void loadLatest()} disabled={!!busy}>
+													{comparison.pr ? 'Fetch and review update' : 'Review update'}
+												</button>
+											),
+										},
+										!!comparison.pr &&
+											!publishOpen &&
+											(!!pendingHere || !!review?.prepared) && {
+												key: 'submit',
+												text: (
+													<>
+														{review?.prepared && (
+															<>
+																<strong>Automatic review prepared</strong> by {review.prepared.reviewer} {ago(review.prepared.at)}:{' '}
+																{preparedLine(review.prepared)}. Nothing is on GitHub until you submit it.{' '}
+															</>
+														)}
+														{pendingHere && (
+															<>
+																Your review on GitHub is <strong>still pending</strong>: {pendingHere.comments} comment
+																{pendingHere.comments === 1 ? '' : 's'} only you can see. Submit it to share{' '}
+																{pendingHere.comments === 1 ? 'it' : 'them'} with the author.
+															</>
+														)}
+													</>
+												),
+												actions: (
+													<>
+														<button className="btn small primary" onClick={() => setPublishOpen(true)}>
+															{review?.prepared ? 'Check and submit…' : 'Submit review…'}
+														</button>
+														{!review?.prepared && (
+															<button className="btn small ghost" onClick={() => setPendingReview(null)} aria-label="Dismiss">
+																✕
+															</button>
+														)}
+													</>
+												),
+											},
+										!!comparison.pr &&
+											offerFixed &&
+											!!lastFinished && {
+												key: 'replies',
+												text: <RepliesText fixed={fixedConfirmed} replies={replyRows.length} />,
+												actions: (
+													<>
+														<button className="btn small primary" onClick={() => setFixedOpen(true)}>
+															Review replies…
+														</button>
+														<button
+															className="btn small ghost"
+															onClick={() => setFixedDismissed((d) => new Set(d).add(lastFinished.id))}
+															aria-label="Not now"
+															title="Not now"
+														>
+															✕
+														</button>
+													</>
+												),
+											},
+									]}
+								/>
 							)}
 							{view === 'review' && comparison && !comparison.pr && branchPr.error && (
 								<div className="banner" role="status">
@@ -2371,38 +2440,6 @@ export function App() {
 									<BranchPrHint data={branchPr.data} error={null} opening={!!busy} onOpen={openBranchPr} />
 								</div>
 							)}
-							{view === 'review' &&
-								comparison?.pr &&
-								!publishOpen &&
-								pendingReview?.reviewId === comparison.id &&
-								pendingReview.comments > 0 && (
-									<div className="banner" role="status">
-										<span>
-											Your review on GitHub is <strong>still pending</strong>: {pendingReview.comments} comment
-											{pendingReview.comments === 1 ? '' : 's'} only you can see. Submit it to share{' '}
-											{pendingReview.comments === 1 ? 'it' : 'them'} with the author.
-										</span>
-										<span className="spacer" />
-										<button className="btn small primary" onClick={() => setPublishOpen(true)}>
-											Submit review…
-										</button>
-										<button className="btn small ghost" onClick={() => setPendingReview(null)} aria-label="Dismiss">
-											✕
-										</button>
-									</div>
-								)}
-							{view === 'review' && comparison?.pr && !publishOpen && review?.prepared && (
-								<div className="banner" role="status">
-									<span>
-										<strong>Automatic review prepared</strong> by {review.prepared.reviewer} {ago(review.prepared.at)}:{' '}
-										{preparedLine(review.prepared)}. Nothing is on GitHub until you submit it.
-									</span>
-									<span className="spacer" />
-									<button className="btn small primary" onClick={() => setPublishOpen(true)}>
-										Check and submit…
-									</button>
-								</div>
-							)}
 							{view === 'review' && comparison && driftOpen && drift?.reviewId === comparison.id && <DriftList drift={drift.value} />}
 							{view === 'review' && comparison && since?.reviewId === comparison.id && <SinceRewrittenBanner since={since.value} />}
 							{view === 'review' && comparison && sinceOpen && since?.reviewId === comparison.id && (
@@ -2414,30 +2451,6 @@ export function App() {
 							{view === 'review' && comparison && takeover?.reviewId === comparison.id && takeover.value.uncredited?.length ? (
 								<TakeoverBanner info={takeover.value} />
 							) : null}
-							{view === 'review' && comparison?.pr && offerFixed && lastFinished && (
-								<RepliesBanner
-									fixed={fixedConfirmed}
-									replies={replyRows.length}
-									onOpen={() => setFixedOpen(true)}
-									onDismiss={() => setFixedDismissed((d) => new Set(d).add(lastFinished.id))}
-								/>
-							)}
-							{view === 'review' && session && <NoteSuggestionBanner repoId={session.repo.id} onOpenNotes={() => openSettings('notes')} />}
-							{offerWalk && comparison && (
-								<div className="banner" role="status">
-									<span>
-										{comparison.pr ? 'This pull request' : 'This branch'} has {commitsHere.length} commits. Walk through them one at a time,
-										oldest first? You go file by file, and it asks before each next commit.
-									</span>
-									<span className="spacer" />
-									<button className="btn small primary" onClick={() => startWalk(null)}>
-										Walk through {commitsHere.length} commits
-									</button>
-									<button className="btn small ghost" onClick={() => setWalkOffered((s) => new Set(s).add(comparison.id))}>
-										See all changes
-									</button>
-								</div>
-							)}
 							{view === 'review' && notice && (
 								<button className="banner notice-banner" onClick={() => setNotice(null)} title="Dismiss">
 									{notice} ✕
@@ -2837,48 +2850,51 @@ export function App() {
 													onOpen={openItem}
 												/>
 											) : (
-												<FindingsPanel
-													runs={aiRuns}
-													review={review}
-													roots={roots}
-													files={files}
-													aiProblem={aiProblem}
-													threads={threads}
-													selectedFindingId={selectedFinding?.id ?? null}
-													onRetryRules={activeRun ? null : (run, rules) => void retryRules(run, rules)}
-													onStop={(run) => void window.review.cancelAiReview(run.id)}
-													onOpen={openFinding}
-													onOpenRef={openRef}
-													onAccept={acceptFinding}
-													onAsk={askFinding}
-													onVerify={verifyFinding}
-													onWriteTest={writeFindingTest}
-													onCheckFixed={checkFixed}
-													loadFixedPatch={(run, g) => window.review.fixedPatch(session.repo.id, comparison.id, run.id, g.finding.id)}
-													goneThread={(g) => {
-														// The comment made from it came along as a plain comment, keeping where it was published.
-														const c = g.comment ? review.comments.find((x) => (x.carried?.originId ?? x.id) === g.comment) : undefined
-														return c ? ownThread(threads, ownIds(c.id)) : null
-													}}
-													onResolveThread={
-														comparison.pr
-															? async (threadId) => {
-																	const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, '', true)
-																	if (!r.ok) return r.error.message
-																	loadDiscussion(session.repo.id, comparison.id)
-																	return null
-																}
-															: undefined
-													}
-													askModelPicker={askModelPicker}
-													onDismiss={(f, reason) => {
-														change((r) => ops.setFindingDecision(r, f.id, 'dismissed', { reason }))
-														if (selectedFinding?.id === f.id) setSelectedFinding(null)
-													}}
-													onNote={(f, note) => change((r) => ops.setDismissNote(r, f.id, note))}
-													onRestore={(f) => change((r) => ops.setFindingDecision(r, f.id, 'open'))}
-													onOpenNotes={() => openSettings('notes')}
-												/>
+												<>
+													<NoteSuggestionBanner repoId={session.repo.id} onOpenNotes={() => openSettings('notes')} />
+													<FindingsPanel
+														runs={aiRuns}
+														review={review}
+														roots={roots}
+														files={files}
+														aiProblem={aiProblem}
+														threads={threads}
+														selectedFindingId={selectedFinding?.id ?? null}
+														onRetryRules={activeRun ? null : (run, rules) => void retryRules(run, rules)}
+														onStop={(run) => void window.review.cancelAiReview(run.id)}
+														onOpen={openFinding}
+														onOpenRef={openRef}
+														onAccept={acceptFinding}
+														onAsk={askFinding}
+														onVerify={verifyFinding}
+														onWriteTest={writeFindingTest}
+														onCheckFixed={checkFixed}
+														loadFixedPatch={(run, g) => window.review.fixedPatch(session.repo.id, comparison.id, run.id, g.finding.id)}
+														goneThread={(g) => {
+															// The comment made from it came along as a plain comment, keeping where it was published.
+															const c = g.comment ? review.comments.find((x) => (x.carried?.originId ?? x.id) === g.comment) : undefined
+															return c ? ownThread(threads, ownIds(c.id)) : null
+														}}
+														onResolveThread={
+															comparison.pr
+																? async (threadId) => {
+																		const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, '', true)
+																		if (!r.ok) return r.error.message
+																		loadDiscussion(session.repo.id, comparison.id)
+																		return null
+																	}
+																: undefined
+														}
+														askModelPicker={askModelPicker}
+														onDismiss={(f, reason) => {
+															change((r) => ops.setFindingDecision(r, f.id, 'dismissed', { reason }))
+															if (selectedFinding?.id === f.id) setSelectedFinding(null)
+														}}
+														onNote={(f, note) => change((r) => ops.setDismissNote(r, f.id, note))}
+														onRestore={(f) => change((r) => ops.setFindingDecision(r, f.id, 'open'))}
+														onOpenNotes={() => openSettings('notes')}
+													/>
+												</>
 											)}
 										</PanelBoundary>
 									</aside>

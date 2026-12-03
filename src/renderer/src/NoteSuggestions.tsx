@@ -202,7 +202,8 @@ export function NoteSuggestionDialog({
 }
 
 /**
- * The banner over a review when a note is suggested for its repository. It reads the suggestions itself and follows
+ * At the top of the Findings panel when a note is suggested for the review's repository (issue #357: it acts on the
+ * reviewer, not this pull request, so it isn't a banner over the diff). It reads the suggestions itself and follows
  * them as they change, so it shows up shortly after the dismissal that completed a pattern.
  */
 export function NoteSuggestionBanner({ repoId, onOpenNotes }: { repoId: string; onOpenNotes(): void }) {
@@ -234,7 +235,7 @@ export function NoteSuggestionBanner({ repoId, onOpenNotes }: { repoId: string; 
 	const first = pending[0]
 	if (added && !first)
 		return (
-			<div className="banner" role="status">
+			<div className="banner panel-banner" role="status">
 				<span>Note added. Later reviews of this repository get it.</span>
 				<span className="spacer" />
 				<button className="btn small" onClick={onOpenNotes}>
@@ -248,7 +249,7 @@ export function NoteSuggestionBanner({ repoId, onOpenNotes }: { repoId: string; 
 	if (!key || !first) return null
 	return (
 		<>
-			<div className="banner" role="status">
+			<div className="banner panel-banner" role="status">
 				<span>
 					<strong>{evidenceLine(first)}</strong> The reviewer may be missing something about this repository. A note could tell it.
 					{pending.length > 1 ? ` (${pending.length - 1} more suggestion${pending.length === 2 ? '' : 's'} waiting.)` : ''}

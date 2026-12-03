@@ -48,9 +48,9 @@ export function ReviewingSettings() {
 				<span>
 					Offer a walkthrough when a review opens
 					<span className="muted block">
-						When a review has two or more commits, it asks whether to walk through them. The walkthrough goes file by file through each
-						commit, oldest first, and asks before moving on to the next commit. Without this, the Walk through button next to the commit
-						picker starts one.
+						When a review has two or more commits, the Walk through button next to the commit picker is highlighted and says how many, until
+						you start one. The walkthrough goes file by file through each commit, oldest first, and asks before moving on to the next
+						commit. Without this, the button is there but quiet.
 					</span>
 				</span>
 			</label>

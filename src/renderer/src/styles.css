@@ -3129,6 +3129,11 @@ input.search.big {
 	background: var(--bg);
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
+/* A banner at the top of a side panel: the panel is narrow, so its buttons wrap under the text. */
+.panel-banner {
+	flex-wrap: wrap;
+	gap: 6px 12px;
+}
 .error-banner {
 	background: var(--del-bg);
 	border-bottom-color: var(--del-num);
