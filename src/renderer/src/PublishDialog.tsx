@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { fixupWarning } from '../../shared/fixups.ts'
 import { MergeScore } from './MergeScore.tsx'
 import { describeLeaks, findLeaks, maskLeaks } from '../../shared/leaks.ts'
@@ -292,7 +292,78 @@ export function PublishDialog({
 		]
 			.filter(Boolean)
 			.join(' ')
-	const approveWarning = warningFor(ci)
+	const stillReviewingText = stillReviewing?.length
+		? `${stillReviewing.join(' and ')} ${stillReviewing.length === 1 ? 'is' : 'are'} still reviewing this change. Anything ${stillReviewing.length === 1 ? 'it finds' : 'they find'} after you submit won't be part of this review.`
+		: null
+	const openBlockingText = blocking?.open
+		? `${blocking.open} blocking finding${blocking.open === 1 ? ' is' : 's are'} not decided yet${
+				blocking.openHolds || blocking.openWrong
+					? ` (double-check: ${[
+							blocking.openHolds ? `${blocking.openHolds} not disproved` : null,
+							blocking.openWrong ? `${blocking.openWrong} likely wrong` : null,
+						]
+							.filter(Boolean)
+							.join(', ')})`
+					: ''
+			}. Add or dismiss ${blocking.open === 1 ? 'it' : 'them'} in the Findings panel first, or submit without them.`
+		: null
+	// Everything an approval would go out over, as one list under the verdict (issue #357). With another verdict, the
+	// blocking and still-reviewing notes show above it on their own.
+	const beforeApproving: Array<{ key: string; title?: string; body: ReactNode }> =
+		event !== 'APPROVE'
+			? []
+			: [
+					blocking?.added
+						? {
+								key: 'added',
+								body: `You are approving while your comments include ${blocking.added} blocking finding${blocking.added === 1 ? '' : 's'}.`,
+							}
+						: null,
+					openBlockingText ? { key: 'open', body: openBlockingText } : null,
+					ci && (ci.failed.length > 0 || ci.pending.length > 0)
+						? {
+								key: 'ci',
+								title: [...ci.failed.map((f) => failedLine(f, ci)), ...ci.pending.map((n) => `◌ ${n}`)].join('\n'),
+								body: (
+									<>
+										CI: {ciWarning(ci)}{' '}
+										<button className="link" disabled={!!running} onClick={() => void loadCi()}>
+											Refresh
+										</button>
+									</>
+								),
+							}
+						: null,
+					hidden.length
+						? {
+								key: 'hidden',
+								title: hidden.map((l) => `${l.path}:${l.line}: ${l.found.map((h) => h.name).join('; ')}`).join('\n'),
+								body: `${hiddenWarning(hidden)} They change how the code looks, not what it does, so check them in the diff.`,
+							}
+						: null,
+					unviewed.length
+						? {
+								key: 'unviewed',
+								title: unviewed.map((f) => f.path).join('\n'),
+								body: (
+									<>
+										{unviewedWarning(unviewed, toView.length)}{' '}
+										<button className="link" disabled={!!running} onClick={() => onGoToFile(unviewed[0].key)}>
+											Go to {unviewed.length === 1 ? 'it' : 'the first'}
+										</button>
+									</>
+								),
+							}
+						: null,
+					fixups.length
+						? {
+								key: 'fixups',
+								title: fixups.map((f) => `${f.sha.slice(0, 7)} ${f.subject}`).join('\n'),
+								body: `${fixupWarning(fixups)} Unless the pull request is squash-merged, they’d land on the base branch as they are.`,
+							}
+						: null,
+					stillReviewingText ? { key: 'still', body: stillReviewingText } : null,
+				].filter((x) => x !== null)
 
 	useEffect(() => {
 		dialog.current?.focus()
@@ -687,13 +758,8 @@ export function PublishDialog({
 										)}
 									</div>
 								)}
-								{!!stillReviewing?.length && (
-									<p className="small warn-text">
-										{stillReviewing.join(' and ')} {stillReviewing.length === 1 ? 'is' : 'are'} still reviewing this change. Anything{' '}
-										{stillReviewing.length === 1 ? 'it finds' : 'they find'} after you submit won't be part of this review.
-									</p>
-								)}
-								{blocking && (blocking.added > 0 || blocking.open > 0) && (
+								{event !== 'APPROVE' && stillReviewingText && <p className="small warn-text">{stillReviewingText}</p>}
+								{event !== 'APPROVE' && blocking && (blocking.added > 0 || blocking.open > 0) && (
 									<div className="blocking-summary small">
 										{blocking.added > 0 && (
 											<p>
@@ -701,50 +767,11 @@ export function PublishDialog({
 												<b>Request changes</b> is selected.
 											</p>
 										)}
-										{blocking.open > 0 && (
-											<p className="warn-text">
-												{blocking.open} blocking finding{blocking.open === 1 ? ' is' : 's are'} not decided yet
-												{blocking.openHolds || blocking.openWrong
-													? ` (double-check: ${[
-															blocking.openHolds ? `${blocking.openHolds} not disproved` : null,
-															blocking.openWrong ? `${blocking.openWrong} likely wrong` : null,
-														]
-															.filter(Boolean)
-															.join(', ')})`
-													: ''}
-												. Add or dismiss {blocking.open === 1 ? 'it' : 'them'} in the Findings panel first, or submit without them.
-											</p>
-										)}
-										{event === 'APPROVE' && blocking.added > 0 && (
-											<p className="warn-text">
-												You are approving while your comments include {blocking.added} blocking finding{blocking.added === 1 ? '' : 's'}.
-											</p>
-										)}
+										{openBlockingText && <p className="warn-text">{openBlockingText}</p>}
 									</div>
 								)}
 								<MergeScore repoId={repoId} reviewId={reviewId} refresh={ci?.readAt} />
-								<CiLine ci={ci} error={ciError} approving={event === 'APPROVE'} onRefresh={() => void loadCi()} />
-								{event === 'APPROVE' && hidden.length > 0 && (
-									<p
-										className="small warn-text"
-										title={hidden.map((l) => `${l.path}:${l.line}: ${l.found.map((h) => h.name).join('; ')}`).join('\n')}
-									>
-										{hiddenWarning(hidden)} They change how the code looks, not what it does, so check them in the diff before approving.
-									</p>
-								)}
-								{event === 'APPROVE' && unviewed.length > 0 && (
-									<p className="small warn-text" title={unviewed.map((f) => f.path).join('\n')}>
-										{unviewedWarning(unviewed, toView.length)}{' '}
-										<button className="link" disabled={!!running} onClick={() => onGoToFile(unviewed[0].key)}>
-											Go to {unviewed.length === 1 ? 'it' : 'the first'}
-										</button>
-									</p>
-								)}
-								{event === 'APPROVE' && fixups.length > 0 && (
-									<p className="small warn-text" title={fixups.map((f) => `${f.sha.slice(0, 7)} ${f.subject}`).join('\n')}>
-										{fixupWarning(fixups)} Unless the pull request is squash-merged, they’d land on the base branch as they are.
-									</p>
-								)}
+								<CiLine ci={ci} error={ciError} onRefresh={() => void loadCi()} />
 								<div className="seg verdict" role="radiogroup" aria-label="Review verdict">
 									{EVENTS.map(([k, label, hint]) => (
 										<button
@@ -754,12 +781,29 @@ export function PublishDialog({
 											className={`${event === k ? 'on' : ''} ${k.toLowerCase()}`}
 											title={hint}
 											disabled={!!running}
-											onClick={() => setEvent(k)}
+											onClick={() => {
+												setEvent(k)
+												setConfirmSubmit(false) // the confirm counts what is under Before approving, which only Approve shows
+											}}
 										>
 											{label}
 										</button>
 									))}
 								</div>
+								{beforeApproving.length > 0 && (
+									<section className="before-approving small" aria-labelledby="before-approving-title">
+										<h4 id="before-approving-title">
+											Before approving: {beforeApproving.length} thing{beforeApproving.length === 1 ? '' : 's'}
+										</h4>
+										<ul>
+											{beforeApproving.map((r) => (
+												<li key={r.key} title={r.title}>
+													{r.body}
+												</li>
+											))}
+										</ul>
+									</section>
+								)}
 								<div className="gif-anchor summary-box">
 									<textarea
 										ref={summaryRef}
@@ -830,7 +874,11 @@ export function PublishDialog({
 							</span>
 						) : confirmSubmit ? (
 							<span className="small warn-text" role="alert">
-								<strong>{approveWarning}</strong> Approve anyway? Everyone on the pull request will see it, and it can’t be unsent.
+								<strong>
+									{beforeApproving.length} thing{beforeApproving.length === 1 ? '' : 's'} under Before approving{' '}
+									{beforeApproving.length === 1 ? 'is' : 'are'} still open.
+								</strong>{' '}
+								Approve anyway? Everyone on the pull request will see it, and it can’t be unsent.
 							</span>
 						) : (
 							<span className="publish-footer-alt small">
@@ -955,17 +1003,7 @@ function failedLine(f: HeadChecks['failed'][number], ci: HeadChecks): string {
 }
 
 /** What CI says about the snapshot's head commit, next to the verdict. */
-function CiLine({
-	ci,
-	error,
-	approving,
-	onRefresh,
-}: {
-	ci: HeadChecks | null
-	error: string | null
-	approving: boolean
-	onRefresh(): void
-}) {
+function CiLine({ ci, error, onRefresh }: { ci: HeadChecks | null; error: string | null; onRefresh(): void }) {
 	if (error)
 		return (
 			<p className="small muted">
@@ -977,12 +1015,8 @@ function CiLine({
 		)
 	if (!ci) return <p className="small muted">Reading CI…</p>
 	const total = ci.failed.length + ci.pending.length + ci.passed
-	const warn = approving && (ci.failed.length > 0 || ci.pending.length > 0)
 	return (
-		<p
-			className={`small ci-line ${warn ? 'warn-text' : 'muted'}`}
-			title={[...ci.failed.map((f) => failedLine(f, ci)), ...ci.pending.map((n) => `◌ ${n}`)].join('\n')}
-		>
+		<p className="small ci-line muted" title={[...ci.failed.map((f) => failedLine(f, ci)), ...ci.pending.map((n) => `◌ ${n}`)].join('\n')}>
 			CI on <span className="mono">{ci.sha.slice(0, 7)}</span>:{' '}
 			{total === 0
 				? 'no checks reported'
@@ -992,8 +1026,8 @@ function CiLine({
 						ci.passed ? `✓ ${ci.passed} passed` : null,
 					]
 						.filter(Boolean)
-						.join(' · ')}
-			{warn && ` — ${ciWarning(ci)}`} · read {ago(ci.readAt)}{' '}
+						.join(' · ')}{' '}
+			· read {ago(ci.readAt)}{' '}
 			<button className="link" onClick={onRefresh}>
 				Refresh
 			</button>

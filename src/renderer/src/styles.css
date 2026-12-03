@@ -6755,6 +6755,25 @@ textarea.style-edit {
 	margin: 4px 0 6px;
 	padding-left: 18px;
 }
+/* What an approval would go out over, in one list under the verdict (issue #357). */
+.before-approving {
+	margin: 8px 0;
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--warn-bg);
+	color: var(--warn-fg);
+}
+.before-approving h4 {
+	margin: 0 0 4px;
+	font-size: inherit;
+}
+.before-approving ul {
+	margin: 0;
+	padding-left: 18px;
+}
+.before-approving li + li {
+	margin-top: 4px;
+}
 /* What landed on the base branch since the pull request branched off (issue #165). */
 .drift-banner {
 	flex-direction: column;
