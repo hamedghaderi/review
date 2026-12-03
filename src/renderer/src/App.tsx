@@ -234,7 +234,7 @@ export function App() {
 	const [discussion, setDiscussion] = useState<{ reviewId: string; value: Discussion | null; loading: boolean } | null>(null)
 	const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null)
 	const left = usePanelWidth('panel.left', 280, 180, 600)
-	const right = usePanelWidth('panel.right', 320, 220, 640)
+	const right = usePanelWidth('panel.right', 320, 220, 1400)
 
 	const reviewRef = useRef<Review | null>(null)
 	reviewRef.current = review
