@@ -2,52 +2,68 @@ import { rangeSummary, type RangeCommit, type SinceReview } from '../../shared/r
 
 const STATE_LABEL: Record<RangeCommit['state'], string> = { changed: 'Changed', new: 'New', dropped: 'Dropped', same: 'Unchanged' }
 
+const WHOLE: Record<RangeCommit['state'], string> = { same: 'same change', changed: 'changed', new: 'rewritten', dropped: 'rewritten' }
+
 /**
- * What the author changed since your review when the branch was force-pushed (issue #274): each commit before and after,
- * lined up, with the base branch's commits left out. A changed commit opens its diff of the diff. Facts only, never posted.
+ * "Force-pushed since your review: 2 changed, 1 new" in the target bar (issue #274), opening the list below. A fact about
+ * the branch's history, so it stays quiet until you look (issue #357). Never posted.
  */
-export function SinceReviewBanner({
-	since: s,
-	repoUrl,
-	open,
-	onToggle,
-}: {
-	since: SinceReview
-	repoUrl: string | null
-	open: boolean
-	onToggle(): void
-}) {
+export function SinceReviewLabel({ since: s, open, onToggle }: { since: SinceReview; open: boolean; onToggle(): void }) {
 	if (!s.rewritten) return null
+	const range = `${s.from.slice(0, 7)} → ${s.to.slice(0, 7)}`
+	if (s.error)
+		return (
+			<span className="agent-share nowrap" title={`${range}: ${s.error}`}>
+				Force-pushed since your review
+			</span>
+		)
+	if (!s.commits.length) return null
+	const whole = s.squashed ? s.commits[0] : null
+	if (whole && whole.state !== 'changed')
+		return (
+			<span
+				className="agent-share nowrap"
+				title={`${range}. The commits were squashed, so they can't be lined up. ${
+					whole.state === 'same'
+						? 'The whole change is the same as when you reviewed it.'
+						: 'It was rewritten too much to pair with what you reviewed, so review it again in full.'
+				}`}
+			>
+				Squashed since your review: {WHOLE[whole.state]}
+			</span>
+		)
+	return (
+		<button
+			className={`btn small ghost fact-toggle${open ? ' on' : ''}`}
+			aria-expanded={open}
+			onClick={onToggle}
+			title={`The branch was force-pushed since your review (${range}). Show what changed, without the base branch's commits.`}
+		>
+			{whole ? 'Squashed since your review: changed' : `Force-pushed since your review: ${rangeSummary(s.commits)}`}
+		</button>
+	)
+}
+
+/** What the author changed since your review, each commit before and after lined up; a changed one opens its diff of the diff. */
+export function SinceReviewList({ since: s, repoUrl }: { since: SinceReview; repoUrl: string | null }) {
+	if (!s.rewritten || s.error || !s.commits.length) return null
 	const range = (
 		<span className="mono">
 			{s.from.slice(0, 7)} → {s.to.slice(0, 7)}
 		</span>
 	)
-	if (s.error)
-		return (
-			<div className="banner" role="status">
-				<span>
-					<strong>Force-pushed since your review</strong> ({range}). <span className="muted">{s.error}</span>
-				</span>
-			</div>
-		)
-	if (!s.commits.length) return null
 	const same = s.commits.filter((c) => c.state === 'same')
 	const rest = s.commits.filter((c) => c.state !== 'same')
 	const whole = s.squashed ? s.commits[0] : null
+	if (whole && whole.state !== 'changed') return null
 	return (
-		<div className="banner drift-banner since-review" role="status">
+		<div className="banner drift-banner since-review" role="region" aria-label="Changes since your review">
 			<div className="drift-head">
 				<span>
 					{whole ? (
 						<>
-							<strong>Squashed and force-pushed since your review</strong> ({range}), so the commits can’t be lined up. Comparing the whole
-							change instead, without what came from the base branch:{' '}
-							{whole.state === 'same'
-								? 'it is the same as when you reviewed it.'
-								: whole.state === 'changed'
-									? 'it changed.'
-									: 'it was rewritten too much to pair with what you reviewed, so review it again in full.'}
+							<strong>Squashed and force-pushed since your review</strong> ({range}), so the commits can’t be lined up. The whole change,
+							without what came from the base branch, changed:
 						</>
 					) : (
 						<>
@@ -56,15 +72,9 @@ export function SinceReviewBanner({
 						</>
 					)}
 				</span>
-				<span className="spacer" />
-				{(whole ? whole.state === 'changed' : s.commits.length > 0) && (
-					<button className="btn small" onClick={onToggle} aria-expanded={open}>
-						{open ? 'Hide' : 'Show'}
-					</button>
-				)}
 			</div>
-			{open && whole?.state === 'changed' && <InterDiff lines={whole.diff} />}
-			{open && !whole && (
+			{whole && <InterDiff lines={whole.diff} />}
+			{!whole && (
 				<ul className="since-list small">
 					{rest.map((c) => (
 						<li key={`${c.old ?? ''}:${c.new ?? ''}`}>
