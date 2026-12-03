@@ -2,8 +2,6 @@ import { rangeSummary, type RangeCommit, type SinceReview } from '../../shared/r
 
 const STATE_LABEL: Record<RangeCommit['state'], string> = { changed: 'Changed', new: 'New', dropped: 'Dropped', same: 'Unchanged' }
 
-const WHOLE: Record<RangeCommit['state'], string> = { same: 'same change', changed: 'changed', new: 'rewritten', dropped: 'rewritten' }
-
 /**
  * "Force-pushed since your review: 2 changed, 1 new" in the target bar (issue #274), opening the list below. A fact about
  * the branch's history, so it stays quiet until you look (issue #357). Never posted.
@@ -19,19 +17,16 @@ export function SinceReviewLabel({ since: s, open, onToggle }: { since: SinceRev
 		)
 	if (!s.commits.length) return null
 	const whole = s.squashed ? s.commits[0] : null
-	if (whole && whole.state !== 'changed')
+	if (whole?.state === 'same')
 		return (
 			<span
 				className="agent-share nowrap"
-				title={`${range}. The commits were squashed, so they can't be lined up. ${
-					whole.state === 'same'
-						? 'The whole change is the same as when you reviewed it.'
-						: 'It was rewritten too much to pair with what you reviewed, so review it again in full.'
-				}`}
+				title={`${range}. The commits were squashed, so they can't be lined up. The whole change is the same as when you reviewed it.`}
 			>
-				Squashed since your review: {WHOLE[whole.state]}
+				Squashed since your review: same change
 			</span>
 		)
+	if (whole && whole.state !== 'changed') return null // SinceRewrittenBanner says it: you need to act on it
 	return (
 		<button
 			className={`btn small ghost fact-toggle${open ? ' on' : ''}`}
@@ -41,6 +36,26 @@ export function SinceReviewLabel({ since: s, open, onToggle }: { since: SinceRev
 		>
 			{whole ? 'Squashed since your review: changed' : `Force-pushed since your review: ${rangeSummary(s.commits)}`}
 		</button>
+	)
+}
+
+/**
+ * Squashed and rewritten too much to pair with what you reviewed: you have to review it again in full, so this one stays a
+ * banner rather than a chip (issue #357).
+ */
+export function SinceRewrittenBanner({ since: s }: { since: SinceReview }) {
+	const whole = s.rewritten && !s.error && s.squashed ? s.commits[0] : null
+	if (!whole || whole.state === 'same' || whole.state === 'changed') return null
+	return (
+		<div className="banner" role="status">
+			<span>
+				<strong>Squashed and force-pushed since your review</strong> (
+				<span className="mono">
+					{s.from.slice(0, 7)} → {s.to.slice(0, 7)}
+				</span>
+				), and rewritten too much to pair with what you reviewed, so review it again in full.
+			</span>
+		</div>
 	)
 }
 

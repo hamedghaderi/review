@@ -5,7 +5,7 @@ import { maskLeaks } from '../../shared/leaks.ts'
 import { agentShareDetail, type AgentShare } from '../../shared/agentCommits.ts'
 import { showsMedia, uiFiles } from '../../shared/uiChange.ts'
 import type { SinceReview } from '../../shared/rangeDiff.ts'
-import { SinceReviewLabel, SinceReviewList } from './SinceReview.tsx'
+import { SinceReviewLabel, SinceReviewList, SinceRewrittenBanner } from './SinceReview.tsx'
 import { BackportLabel, BackportList, backportTag } from './Backports.tsx'
 import { isBackport, type Backports } from '../../shared/backports.ts'
 import { announce, runAnnouncement } from './announce.ts'
@@ -2404,6 +2404,7 @@ export function App() {
 								</div>
 							)}
 							{view === 'review' && comparison && driftOpen && drift?.reviewId === comparison.id && <DriftList drift={drift.value} />}
+							{view === 'review' && comparison && since?.reviewId === comparison.id && <SinceRewrittenBanner since={since.value} />}
 							{view === 'review' && comparison && sinceOpen && since?.reviewId === comparison.id && (
 								<SinceReviewList since={since.value} repoUrl={comparison.pr ? `https://github.com/${comparison.pr.repo}` : null} />
 							)}
