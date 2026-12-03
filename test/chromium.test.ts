@@ -318,10 +318,11 @@ test(
 				const view = () => {
 					const root = document.createElement('div')
 					document.body.append(root)
-					for (const text of ${JSON.stringify(diagrams)}) {
+					for (const [i, text] of ${JSON.stringify(diagrams)}.entries()) {
 						const pre = document.createElement('pre')
-						const code = Object.assign(document.createElement('code'), { className: 'language-mermaid', textContent: text })
-						pre.append(code)
+						// The first as GitHub's HTML has it (a description, a comment); the rest as a Markdown file's.
+						if (i === 0) Object.assign(pre, { lang: 'mermaid', textContent: text })
+						else pre.append(Object.assign(document.createElement('code'), { className: 'language-mermaid', textContent: text }))
 						root.append(pre)
 					}
 					return root
