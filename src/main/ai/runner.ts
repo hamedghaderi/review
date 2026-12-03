@@ -837,6 +837,8 @@ export function startRun(
 			if (!run.reaches.some((x) => x.fileKey === r.fileKey && x.line === r.line && x.direction === r.direction)) run.reaches.push(r)
 		run.outdatedDocs ??= []
 		for (const d of value.outdatedDocs) if (!run.outdatedDocs.some((x) => x.path === d.path && x.line === d.line)) run.outdatedDocs.push(d)
+		run.outdatedNotes ??= []
+		for (const n of value.outdatedNotes) if (!run.outdatedNotes.some((x) => x.noteId === n.noteId)) run.outdatedNotes.push(n)
 		// Only a place in a file the original changed: "reported only with a concrete place in #N that did it".
 		if (run.takeover && takeoverFiles.size)
 			for (const d of value.dropped) {

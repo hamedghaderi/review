@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { FileSource } from '../src/main/ai/context.ts'
 import { createFakeProvider, emptyEvaluation } from '../src/main/ai/fake.ts'
+import { validateBatchOutput } from '../src/main/ai/findings.ts'
 import { noteFacts } from '../src/main/ai/notes.ts'
 import { REVIEWER_INSTRUCTIONS } from '../src/main/ai/prompt.ts'
 import { startRun } from '../src/main/ai/runner.ts'
 import { ReviewService } from '../src/main/service.ts'
 import { migrate, notesKeyOf, ReviewStore, STORE_VERSION, type RepoState } from '../src/main/store.ts'
 import { notesKey, reviewerNoteEdit } from '../src/main/validate.ts'
-import { noteCovers, notesMarkdown, pathPattern } from '../src/shared/notes.ts'
+import { noteCovers, noteNames, notesMarkdown, pathPattern } from '../src/shared/notes.ts'
 import type { ChangedFile, Comparison, ReviewerNote } from '../src/shared/types.ts'
 
 const BASE = 'a'.repeat(40)
@@ -109,6 +110,53 @@ test('notes reach the requests with the files they cover, labelled once for the 
 			text: '- N2 (rule any; the whole repository): Feature flags are read once at boot.',
 			fileKeys: null,
 		},
+	])
+})
+
+test('a note also goes with a changed file its text names in full, so a change there can say the note is now false', () => {
+	assert.ok(noteNames('Checked in `src/view.ts`.', 'src/view.ts'))
+	assert.ok(noteNames('see src/view.ts, then', 'src/view.ts'))
+	assert.ok(!noteNames('see app/src/view.ts', 'src/view.ts'), 'part of a longer path')
+	assert.ok(!noteNames('see src/view.tsx', 'src/view.ts'))
+	assert.ok(!noteNames('see src/view.ts.bak', 'src/view.ts'))
+	assert.ok(!noteNames('see srcXview.ts', 'src/view.ts'), 'dots are literal')
+	const { facts, labels } = noteFacts(
+		[
+			note({ id: 'named', text: 'Auth for routes is checked in `src/view.ts`.', paths: ['routes/**'] }),
+			note({ id: 'other', paths: ['routes/**'] }),
+		],
+		SOURCES,
+	)
+	assert.deepEqual(
+		[...labels.values()].map((n) => n.id),
+		['named'],
+		'a note on no changed file that names none is not sent',
+	)
+	assert.deepEqual(facts[0].fileKeys, ['src/view.ts'])
+	assert.match(facts[0].text, /files "routes\/\*\*"/, 'its scope is still its own paths')
+
+	const batch = { index: 0, excerpts: [], references: [], facts: [], fileKeys: [], overview: '', chars: 0 }
+	const base = { findings: [], evaluation: emptyEvaluation(), unexplained_files: [], limitations: [] }
+	assert.deepEqual(validateBatchOutput(base, batch, {} as never, 'r', undefined, undefined, undefined, labels).outdatedNotes, [])
+	const r = validateBatchOutput(
+		{
+			...base,
+			outdated_notes: [
+				{ note_id: 'N1', why: 'The check in view.ts is removed.' },
+				{ note_id: 'N7', why: 'never sent' },
+				{ note_id: 'N1', why: '  ' },
+			],
+		},
+		batch,
+		{} as never,
+		'r',
+		undefined,
+		undefined,
+		undefined,
+		labels,
+	)
+	assert.deepEqual(r.outdatedNotes, [
+		{ noteId: 'named', text: 'Auth for routes is checked in `src/view.ts`.', why: 'The check in view.ts is removed.' },
 	])
 })
 

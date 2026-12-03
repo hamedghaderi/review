@@ -148,6 +148,24 @@ test('a note shows what was raised of its kind before and since it, and warns on
 	assert.deepEqual([wide.acceptedUnder, wide.reverted, wide.changed], [[], [], []])
 })
 
+test('a run saying its change makes a note false warns on the note, newest per pull request, until the note is edited', () => {
+	const s = shop()
+	const said = (id: string, at: string, why: string, text = NOTE.text) =>
+		run(id, at, [], [], { outdatedNotes: [{ noteId: 'n1', text, why }] })
+	s.aiRuns.rev.push(
+		said('f1', '2026-10-23T00:00:00Z', 'Older.'),
+		said('f2', '2026-10-24T00:00:00Z', 'Messages are now long.'),
+		said('f3', '2026-10-25T00:00:00Z', 'About an older wording.', 'Old text.'),
+	)
+	const [c] = noteChecks([s], { 'owner/shop': [NOTE] })
+	assert.deepEqual(
+		c.madeFalse.map((r) => [r.target, r.why, r.reviewId]),
+		[['#7', 'Messages are now long.', 'rev']],
+	)
+	const [edited] = noteChecks([s], { 'owner/shop': [{ ...NOTE, text: 'Error messages are short.' }] })
+	assert.deepEqual(edited.madeFalse, [])
+})
+
 test('Outcomes carries the notes of the repositories it shows', () => {
 	const notes = { 'owner/shop': [NOTE], 'other/repo': [{ ...NOTE, id: 'n9' }] }
 	const all = summarizeOutcomes([shop()], ALL, new Date('2026-11-23T00:00:00Z'), notes)

@@ -34,9 +34,22 @@ export function NotePeriods({ check: c }: { check: NoteCheck }) {
 export function NoteWarnings({ check: c, actions }: { check: NoteCheck; actions?: React.ReactNode }) {
 	const github = c.key.startsWith('local:') ? null : c.key
 	const accepted = c.acceptedUnder.length >= NOTE_ACCEPTED_WARN
-	if (!accepted && !c.reverted.length && !c.changed.length) return null
+	if (!accepted && !c.reverted.length && !c.changed.length && !c.madeFalse.length) return null
 	return (
 		<div className="note-warnings small">
+			{c.madeFalse.length > 0 && (
+				<div className="discussed-note raised-note rejected">
+					<b>{c.madeFalse.map((r) => r.target).join(', ')} would make this note false.</b> The reviewer will go on reading it as true until
+					you edit it.
+					<ul className="dismissal-list">
+						{c.madeFalse.map((r) => (
+							<li key={`${r.repoId}:${r.reviewId}`}>
+								<span className="mono">{r.target}</span> · {when(r.at)} · {r.why}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
 			{accepted && (
 				<div className="discussed-note raised-note rejected">
 					<b>You accepted {c.acceptedUnder.length} findings the reviewer said this note covers.</b> The note may be wrong or too broad for
@@ -54,7 +67,7 @@ export function NoteWarnings({ check: c, actions }: { check: NoteCheck; actions?
 					<RefList refs={c.reverted} github={github} />
 				</div>
 			)}
-			{(accepted || c.reverted.length > 0) && actions}
+			{(accepted || c.reverted.length > 0 || c.madeFalse.length > 0) && actions}
 			{c.changed.length > 0 && (
 				<details>
 					<summary className="muted">
@@ -102,5 +115,5 @@ function RefList({ refs, github }: { refs: Array<NoteFindingRef>; github: string
 
 /** True when a note has a warning: what Outcomes and the notes page draw attention to. */
 export function noteWarned(c: NoteCheck): boolean {
-	return c.acceptedUnder.length >= NOTE_ACCEPTED_WARN || c.reverted.length > 0
+	return c.acceptedUnder.length >= NOTE_ACCEPTED_WARN || c.reverted.length > 0 || c.madeFalse.length > 0
 }

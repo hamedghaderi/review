@@ -132,6 +132,10 @@ export const reviewOutputSchema = z.object({
 		.describe(
 			'Project docs (.review/*.md, or the notes for AI agents sent as project context) that this change makes wrong without updating them. Empty if none.',
 		),
+	outdated_notes: z
+		.array(z.object({ note_id: z.string().describe('The label, e.g. "N2".'), why: z.string() }))
+		.default([])
+		.describe('Reviewer notes sent with this request that this change makes false. Empty if none.'),
 	reaches_outside: z
 		.array(
 			z.object({

@@ -35,6 +35,15 @@ export function noteCovers(note: Pick<ReviewerNote, 'paths'>, path: string): boo
 	return !patterns.length || patterns.some((p) => p.test(path))
 }
 
+/**
+ * True when the note's text names this repository path in full (issue #359): "checked in `middleware/auth.ts`". Such a
+ * note is also sent with that file, so a change that removes what it describes can say the note is now false.
+ */
+export function noteNames(text: string, path: string): boolean {
+	const p = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+	return new RegExp(`(?<![\\w./-])${p}(?![\\w/-]|\\.\\w)`).test(text)
+}
+
 /** Where a note applies, in words: its rule and its paths. */
 export function noteScope(note: Pick<ReviewerNote, 'rule' | 'paths'>): string {
 	const rule = note.rule ? `${CATEGORY_LABEL[note.rule]} findings` : 'Any finding'

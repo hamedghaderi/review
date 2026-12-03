@@ -10,6 +10,7 @@ import {
 	type FindingVerification,
 	type NearMiss,
 	type OutdatedDoc,
+	type OutdatedNote,
 	type OutsideReach,
 	type RaisedBefore,
 	type RejectedFinding,
@@ -49,6 +50,7 @@ export interface ValidatedBatch {
 	evaluation: Array<{ rule: ReviewRule; nearMisses: Array<NearMiss>; why: string }>
 	unexplained: Array<{ fileKey: string; why: string }>
 	outdatedDocs: Array<OutdatedDoc>
+	outdatedNotes: Array<OutdatedNote>
 	reaches: Array<OutsideReach>
 	dropped: Array<{ path: string; line: number; what: string }> // checked against the original's files by the runner
 	// How the answer closed the suspicions noted during the request, by the ids note_suspicion gave (issue #299). A finding
@@ -159,6 +161,11 @@ export function validateBatchOutput(
 		.filter((d) => isProjectDocPath(d.doc_path) && d.why.trim())
 		.slice(0, 10)
 		.map((d) => ({ path: d.doc_path, line: d.line, why: clip(d.why.trim(), TEXT_LIMITS.note) }))
+	// A label that was never sent marks nothing, as with "reviewer_note".
+	const outdatedNotes = parsed.data.outdated_notes.flatMap((o) => {
+		const note = notes.get(o.note_id.trim())
+		return note && o.why.trim() ? [{ noteId: note.id, text: note.text.trim(), why: clip(o.why.trim(), TEXT_LIMITS.note) }] : []
+	})
 	// Only added lines in this request: the list is what the change adds, so a line it did not add is dropped.
 	const added = new Set(batch.excerpts.flatMap((e) => e.lines.filter((l) => l.kind === 'add').map((l) => `${e.file.key}:${l.newNo}`)))
 	const reaches = (parsed.data.reaches_outside ?? [])
@@ -181,7 +188,18 @@ export function validateBatchOutput(
 			},
 		]
 	})
-	return { findings, rejected, limitations, evaluation, unexplained, outdatedDocs, reaches, dropped, suspicions: suspicions.slice(0, 20) }
+	return {
+		findings,
+		rejected,
+		limitations,
+		evaluation,
+		unexplained,
+		outdatedDocs,
+		outdatedNotes,
+		reaches,
+		dropped,
+		suspicions: suspicions.slice(0, 20),
+	}
 }
 
 /**
