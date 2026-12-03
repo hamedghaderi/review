@@ -15,6 +15,7 @@ import type {
 	DiscussionThread,
 	FixedPatch,
 	FixedThread,
+	ThreadReply,
 	CarriedRun,
 	FileCoverage,
 	Finding,
@@ -208,6 +209,7 @@ import {
 import { findingBaseline, type Baseline } from './ai/history.ts'
 import { loadFixedPatch } from './fixedPatch.ts'
 import { fixedThread, fixedThreadCandidates, MAX_FIXED_CHECKS } from './fixedThreads.ts'
+import { replyCandidates, replyRows } from './threadReplies.ts'
 import { newestComment, othersConcerns } from './autoReview.ts'
 import type { ContextFact, FileSource } from './ai/context.ts'
 
@@ -395,7 +397,48 @@ export class ReviewService {
 			}
 			rows.push(fixedThread(run.id, c, commit, from))
 		}
-		return rows
+		const skipped = review.skippedReplies ?? {}
+		return rows.filter((r) => skipped[r.threadId] !== r.newest)
+	}
+
+	/**
+	 * After run `runId` (issue #356): asks what you'd say next in the open threads where someone spoke after you, at most
+	 * MAX_REPLY_CHECKS, by `selection`'s model (else the run's). Threads offered as fixed are left to that offer. Nothing is
+	 * posted; the suggestions are saved on the run for threadReplies.
+	 */
+	async suggestReplies(repoId: string, reviewId: string, runId: string, selection: ModelSelection | null): Promise<void> {
+		const run = this.newestFinished(repoId, reviewId)
+		const review = this.store.read().repos[repoId]?.reviews[reviewId]
+		if (run?.id !== runId || !review?.pr) return
+		const picked = selection ?? (run.connectionId ? { connectionId: run.connectionId, modelId: run.model } : null)
+		if (!picked) return
+		const d = await this.prDiscussion(repoId, reviewId)
+		if (d.status === 'unavailable') return
+		const fixed = new Set((await this.fixedThreads(repoId, reviewId)).filter((r) => r.state === 'confirmed').map((r) => r.threadId))
+		const threads = replyCandidates(d, review.pr.author ?? null, fixed)
+		if (!threads.length) return
+		const { ai, access } = this.aiAccess(reviewId)
+		const items = threads.map((thread) => ({ thread, findingId: this.ownComment(repoId, reviewId, thread)?.findingId ?? null }))
+		await ai.suggestReplies(access, reviewId, runId, items, d.viewer ?? null, picked)
+	}
+
+	/** The replies the newest finished run suggests that are still worth sending (see replyRows). */
+	async threadReplies(repoId: string, reviewId: string): Promise<Array<ThreadReply>> {
+		this.repo(repoId)
+		const run = this.newestFinished(repoId, reviewId)
+		if (!run?.replies?.some((r) => r.stance !== 'none')) return []
+		const d = await this.prDiscussion(repoId, reviewId)
+		if (d.status === 'unavailable') return []
+		return replyRows(run, d, this.store.read().repos[repoId]?.reviews[reviewId]?.skippedReplies)
+	}
+
+	/** You skipped the reply offered in `threadId` at comment `newest`: not offered again until someone writes there. */
+	async skipThreadReply(repoId: string, reviewId: string, threadId: string, newest: string): Promise<void> {
+		this.repo(repoId)
+		await this.store.update((d) => {
+			const r = d.repos[repoId]?.reviews[reviewId]
+			if (r) r.skippedReplies = { ...(r.skippedReplies ?? {}), [threadId]: newest }
+		})
 	}
 
 	/**
@@ -2466,16 +2509,20 @@ export class ReviewService {
 		if (d.status === 'unavailable') throw new AppFail('github-failed', d.reason ?? 'The thread could not be read from GitHub.')
 		const thread = d.threads.find((t) => t.id === threadId)
 		if (!thread) throw new AppFail('not-found', 'That thread is no longer on this pull request.')
-		// Your comment that started it, to give the model the finding it came from.
+		const own = this.ownComment(repoId, reviewId, thread)
+		return ai.draftReply(access, reviewId, thread, d.viewer ?? null, own?.findingId ?? null, selection)
+	}
+
+	/** Your comment that started `thread`, when it was published from this review: gives the model the finding it came from. */
+	private ownComment(repoId: string, reviewId: string, thread: DiscussionThread): ReviewComment | undefined {
 		const first = thread.comments[0]
 		const stored = this.store.read().repos[repoId]?.reviews[reviewId]
-		const own = first
+		return first
 			? stored?.comments.find((c) => {
 					const pub = stored.publication?.comments[c.id]
 					return (pub && (pub.githubId === first.id || pub.url === first.url)) || (!!first.url && c.carried?.published?.url === first.url)
 				})
 			: undefined
-		return ai.draftReply(access, reviewId, thread, d.viewer ?? null, own?.findingId ?? null, selection)
 	}
 
 	/** A drafted reply went out (issue #289): `sent` is the part of the reply that came from the draft `draft`. */

@@ -314,6 +314,17 @@ export const replySchema = z.object({
 export const REPLY_SCHEMA_NAME = 'thread_reply'
 export const REPLY_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(replySchema, { target: 'draft-7' }))
 
+export const suggestReplySchema = z.object({
+	stance: z
+		.enum(['none', 'settled', 'open'])
+		.describe(
+			'none: a reviewer would not reply now. settled: the point the thread raised is dealt with (fixed, or the other person is right). open: it still stands, or the reply answers or adds something.',
+		),
+	reply: z.string().describe('Your next comment in the thread, in Markdown. Empty when stance is none.'),
+})
+export const SUGGEST_REPLY_SCHEMA_NAME = 'thread_reply_suggestion'
+export const SUGGEST_REPLY_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(suggestReplySchema, { target: 'draft-7' }))
+
 /** How you word review comments, written from your own comments (issue #135). */
 export const styleSchema = z.object({
 	style: z

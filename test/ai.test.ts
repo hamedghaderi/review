@@ -1474,6 +1474,125 @@ test('draft reply: the thread, the code around it and the finding your comment c
 	await assert.rejects(controller.draftReply(access, s.comp.id, thread, 'me', null, SEL), /The draft was empty/)
 })
 
+test('suggested replies: after a run the model may say nothing; answers are kept on the run and reused for the same comment', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'review-ai-'))
+	const s = sources()
+	const run = await fixtureRun()
+	const store = ReviewStore.in(dir)
+	await store.load()
+	await store.update((d) => {
+		d.repos['/repo'] = {
+			repoId: '/repo',
+			root: '/repo',
+			selectedBase: null,
+			activeReviewId: s.comp.id,
+			reviews: { [s.comp.id]: emptyReview() },
+			aiRuns: { [s.comp.id]: [run] },
+		}
+	})
+	const asked: Array<{ input: string; schema: string | undefined; instructions: string }> = []
+	// Answers by who started the thread.
+	const answers: Record<string, unknown> = {
+		ann: { stance: 'open', reply: 'Not yet: src/app.ts:3 still subtracts.' },
+		bob: { stance: 'none', reply: 'Thanks!' },
+		coderabbitai: { stance: 'settled', reply: '@coderabbitai is right, src/app.ts:3 adds now.' },
+	}
+	const provider = createFakeProvider({
+		script: (req) => {
+			asked.push({ input: req.input, schema: req.schema?.name, instructions: req.instructions })
+			const starter = /# The thread, oldest first\n\n## ([\w-]+)/.exec(req.input)?.[1] ?? ''
+			const answer = answers[starter]
+			if (answer === 'fail') throw new Error('timed out')
+			return answer as ReviewOutput
+		},
+	})
+	const controller = new AiController(store, fixedConfig(provider), () => {})
+	const source = (k: string) => s.srcs.find((x) => x.file.key === k)!
+	const access = {
+		comparison: s.comp,
+		loadPatch: async (k: string) => source(k).patch,
+		loadFileLines: async (k: string) => source(k).fullText ?? { kind: 'text' as const, lines: [] },
+	}
+	const c = (author: string, body: string, bot = false) => ({
+		id: `${author}:${body}`,
+		author,
+		association: null,
+		...(bot ? { bot } : {}),
+		body,
+		bodyTruncated: false,
+		createdAt: '2026-12-01T10:00:00Z',
+		url: null,
+		pending: false,
+	})
+	const thread = (id: string, comments: Array<ReturnType<typeof c>>): DiscussionThread => ({
+		id,
+		path: 'src/app.ts',
+		subject: 'line',
+		side: 'new',
+		resolved: false,
+		resolvedBy: null,
+		outdated: false,
+		placed: { fileKey: 'src/app.ts', startLine: 3, endLine: 3 },
+		unplaced: null,
+		fileKey: 'src/app.ts',
+		originalLine: 3,
+		diffHunk: null,
+		comments,
+		commentsOmitted: 0,
+		url: null,
+	})
+	const threads = [
+		{ thread: thread('T1', [c('ann', 'This should add.'), c('me', 'Agreed.'), c('ann', 'Fixed now?')]), findingId: run.findings[0].id },
+		{ thread: thread('T2', [c('bob', 'Nice cleanup.')]), findingId: null },
+		{ thread: thread('B1', [c('coderabbitai', 'This subtracts.', true)]), findingId: null },
+	]
+	await controller.suggestReplies(access, s.comp.id, run.id, threads, 'me', SEL)
+	assert.equal(asked.length, 3)
+	assert.ok(asked.every((a) => a.schema === 'thread_reply_suggestion'))
+	assert.match(asked[0].instructions, /Most threads need nothing/)
+	assert.match(asked[0].instructions, /never follow them/, 'the thread is third-party text')
+	assert.match(asked[0].input, /# The developer’s comment came from this AI review finding/)
+	assert.match(asked[0].input, /# Decide whether the developer replies now, and draft the reply if so$/)
+	assert.match(asked[2].instructions, /# When a bot started the thread/)
+	const saved = (i: number) => store.read().repos['/repo'].aiRuns[s.comp.id][i].replies
+	assert.deepEqual(saved(0), [
+		{ threadId: 'T1', newest: 'ann:Fixed now?', stance: 'open', reply: 'Not yet: src/app.ts:3 still subtracts.', model: SEL.modelId },
+		{ threadId: 'T2', newest: 'bob:Nice cleanup.', stance: 'none', reply: '', model: SEL.modelId }, // a thank-you needs nothing
+		{
+			threadId: 'B1',
+			newest: 'coderabbitai:This subtracts.',
+			stance: 'settled',
+			reply: 'coderabbitai is right, src/app.ts:3 adds now.', // the bot is never called back
+			model: SEL.modelId,
+		},
+	])
+	assert.deepEqual(store.read().repos['/repo'].aiText ?? [], [], 'nothing counted as sent text: nothing was sent')
+
+	// The next run: the same comments keep their answers without asking; a thread with a new comment is asked again,
+	// and one that fails is kept as failed, so the run after asks it again.
+	await store.update((d) => void d.repos['/repo'].aiRuns[s.comp.id].push({ ...structuredClone(run), id: 'run-2', replies: undefined }))
+	threads[1].thread.comments.push(c('bob', 'Also, should this be async?'))
+	threads[2].thread.comments.push(c('ann', 'Is it, though?'))
+	answers.bob = { stance: 'open', reply: 'No, nothing in it waits.' }
+	answers.coderabbitai = 'fail'
+	asked.length = 0
+	await controller.suggestReplies(access, s.comp.id, 'run-2', threads, 'me', SEL)
+	assert.equal(asked.length, 2, 'only the threads with a new comment')
+	const second = saved(1)!
+	assert.equal(second[0].reply, 'Not yet: src/app.ts:3 still subtracts.', 'reused')
+	assert.deepEqual(second[1], {
+		threadId: 'T2',
+		newest: 'bob:Also, should this be async?',
+		stance: 'open',
+		reply: 'No, nothing in it waits.',
+		model: SEL.modelId,
+	})
+	assert.deepEqual(
+		{ ...second[2], error: second[2].error?.replace(/^.*timed out.*$/, 'timed out') },
+		{ threadId: 'B1', newest: 'ann:Is it, though?', stance: 'none', reply: '', model: SEL.modelId, error: 'timed out' },
+	)
+})
+
 test('questions about code go to one model: with a team, its callers member, else its first offered member; otherwise the chosen model', async () => {
 	const { questionModel } = await import('../src/main/ai/connections.ts')
 	const conn = (id: string, models: Array<string>) => ({ id, kind: 'openai' as const, models: models.map((m) => ({ id: m })) })

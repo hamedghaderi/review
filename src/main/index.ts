@@ -509,6 +509,12 @@ function registerIpc(): void {
 		service.mentionable(str(repoId, 'repository'), comparisonId(reviewId), typeof query === 'string' ? query.slice(0, 39) : ''),
 	)
 	handle(IPC.fixedThreads, (repoId: unknown, reviewId: unknown) => service.fixedThreads(str(repoId, 'repository'), comparisonId(reviewId)))
+	handle(IPC.threadReplies, (repoId: unknown, reviewId: unknown) =>
+		service.threadReplies(str(repoId, 'repository'), comparisonId(reviewId)),
+	)
+	handle(IPC.skipThreadReply, (repoId: unknown, reviewId: unknown, threadId: unknown, newest: unknown) =>
+		service.skipThreadReply(str(repoId, 'repository'), comparisonId(reviewId), str(threadId, 'thread'), str(newest, 'comment')),
+	)
 	handle(IPC.fixedPatch, (repoId: unknown, reviewId: unknown, runId: unknown, findingId: unknown) =>
 		service.fixedPatch(str(repoId, 'repository'), comparisonId(reviewId), str(runId, 'run id', 64), str(findingId, 'finding id', 64)),
 	)
@@ -908,11 +914,20 @@ app.whenReady().then(async () => {
 					.addAutoFindings(run.repoId, run.reviewId, run.id, levels, false, { late: !finished })
 					.then((ids) => ids.length && reviewChanged(run.repoId, run.reviewId))
 					.catch((e) => console.warn('Findings could not be added as comments:', e))
-			// Threads you started from findings this run found gone are double-checked, so the review can offer to resolve them.
-			if (before === 'running' && (run.status === 'completed' || run.status === 'partial') && run.history?.gone.length)
-				void service
-					.checkFixedThreads(run.repoId, run.reviewId, run.id, connections.view().questionModel)
-					.catch((e) => console.warn('Fixed threads could not be checked:', e))
+			// Threads you started from findings this run found gone are double-checked, so the review can offer to resolve them;
+			// then, after a run you started, the AI suggests replies where someone spoke after you (issue #356). Automatic
+			// reviews don't yet.
+			if (finished) {
+				const q = connections.view().questionModel
+				void (async () => {
+					if (run.history?.gone.length)
+						await service
+							.checkFixedThreads(run.repoId, run.reviewId, run.id, q)
+							.catch((e) => console.warn('Fixed threads could not be checked:', e))
+					if (!run.auto)
+						await service.suggestReplies(run.repoId, run.reviewId, run.id, q).catch((e) => console.warn('No replies were suggested:', e))
+				})()
+			}
 			// Your edits to its findings come after a run, so this is when there may be enough new ones to update your style.
 			if (before === 'running' && run.status === 'completed') void service.refreshReviewStyle(connections.view().questionModel)
 		},

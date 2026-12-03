@@ -1,29 +1,43 @@
 import { useEffect, useState } from 'react'
 import { describeLeaks, findLeaks } from '../../shared/leaks.ts'
-import type { FixedPatch, FixedThread, Result } from '../../shared/types.ts'
+import type { FixedPatch, FixedThread, Result, ThreadReply } from '../../shared/types.ts'
 import { FixedPatchDetails } from './FixedPatch.tsx'
 
 /**
- * Resolving your threads that a newer run found fixed (issue #193). The review only offers: a banner says how many look
- * fixed, and nothing changes on GitHub until you pick threads in the dialog and press Resolve.
+ * Replies after a run, offered and never sent for you: your threads that a newer run found fixed (issue #193), and what
+ * the AI would say in open threads where someone spoke after you (issue #356). A banner says how many; nothing changes on
+ * GitHub until you send a row in the dialog. A row you skip isn't offered again until someone writes in its thread.
  */
 
 const short = (sha: string): string => sha.slice(0, 7)
+const LAST_CHARS = 400
 
-export function FixedThreadsBanner({ rows, onOpen, onDismiss }: { rows: Array<FixedThread>; onOpen(): void; onDismiss(): void }) {
-	const n = rows.filter((r) => r.state === 'confirmed').length
+export function RepliesBanner({
+	fixed,
+	replies,
+	onOpen,
+	onDismiss,
+}: {
+	fixed: number // threads confirmed fixed
+	replies: number // suggested replies
+	onOpen(): void
+	onDismiss(): void
+}) {
+	const n = fixed + replies
 	return (
 		<div className="banner" role="status">
 			<span>
 				<strong>
-					{n} of your threads {n === 1 ? 'looks' : 'look'} fixed.
+					{n} {n === 1 ? 'thread could use a reply' : 'threads could use a reply'}.
 				</strong>{' '}
-				The latest run no longer finds {n === 1 ? 'that problem' : 'those problems'}, and a double-check on the new code agrees. Nothing is
-				resolved until you choose.
+				{fixed > 0 &&
+					`${fixed === n ? (n === 1 ? 'It looks' : 'They look') : `${fixed} of them ${fixed === 1 ? 'looks' : 'look'}`} fixed: the latest run no longer finds the problem, and a double-check agrees. `}
+				{replies > 0 && `The AI drafted what it would say${fixed > 0 ? ' in the others' : ''}. `}
+				Nothing is posted until you send it.
 			</span>
 			<span className="spacer" />
 			<button className="btn small primary" onClick={onOpen}>
-				Review and resolve…
+				Review replies…
 			</button>
 			<button className="btn small ghost" onClick={onDismiss} aria-label="Not now" title="Not now">
 				✕
@@ -32,25 +46,48 @@ export function FixedThreadsBanner({ rows, onOpen, onDismiss }: { rows: Array<Fi
 	)
 }
 
-type RowStatus = 'resolving' | 'done' | { error: string }
+type RowStatus = 'sending' | 'sent' | 'skipped' | { error: string }
 
-export function ResolveFixedDialog({
-	rows,
-	onResolve,
+interface Row {
+	threadId: string
+	newest: string
+	url: string | null
+	place: string
+	fixed: FixedThread | null // a fixed thread: always resolved
+	reply: ThreadReply | null // a suggestion: resolved only when it's yours and you leave Resolve ticked
+}
+
+export function RepliesDialog({
+	fixed,
+	replies,
 	loadPatch,
+	onSend,
+	onSkip,
 	onClose,
 }: {
-	rows: Array<FixedThread>
-	/** What changed at the row's finding since it was raised, to check the verdict by eye (issue #215). */
+	fixed: Array<FixedThread>
+	replies: Array<ThreadReply>
+	/** What changed at a fixed row's finding since it was raised, to check the verdict by eye (issue #215). */
 	loadPatch(row: FixedThread): Promise<Result<FixedPatch>>
-	/** Replies with `body` (when not empty) and resolves; returns why it failed, or null. */
-	onResolve(threadId: string, body: string): Promise<string | null>
+	/** Replies with `body` (when not empty), then resolves when `resolve`; returns why it failed, or null. */
+	onSend(threadId: string, body: string, resolve: boolean): Promise<string | null>
+	/** Not offered again until someone writes after `newest`; returns why it failed, or null. */
+	onSkip(threadId: string, newest: string): Promise<string | null>
 	onClose(): void
 }) {
-	const offered = rows.filter((r) => r.state === 'confirmed')
-	const others = rows.filter((r) => r.state !== 'confirmed')
-	const [picked, setPicked] = useState(() => new Set(offered.map((r) => r.threadId)))
-	const [replies, setReplies] = useState(() => new Map(offered.map((r) => [r.threadId, `Fixed in ${short(r.commit)}.`])))
+	const [rows] = useState<Array<Row>>(() => [
+		...fixed
+			.filter((r) => r.state === 'confirmed')
+			.map((f) => ({ threadId: f.threadId, newest: f.newest, url: f.url, place: f.place, fixed: f, reply: null })),
+		...replies.map((r) => ({ threadId: r.threadId, newest: r.newest, url: r.url, place: r.place, fixed: null, reply: r })),
+	])
+	const others = fixed.filter((r) => r.state !== 'confirmed')
+	const [texts, setTexts] = useState(
+		() => new Map(rows.map((r) => [r.threadId, r.fixed ? `Fixed in ${short(r.fixed.commit)}.` : r.reply!.reply])),
+	)
+	const [resolves, setResolves] = useState(
+		() => new Set(rows.filter((r) => r.fixed || (r.reply!.yours && r.reply!.stance === 'settled')).map((r) => r.threadId)),
+	)
 	const [status, setStatus] = useState<Map<string, RowStatus>>(new Map())
 	const [busy, setBusy] = useState(false)
 
@@ -62,27 +99,37 @@ export function ResolveFixedDialog({
 		return () => window.removeEventListener('keydown', onKey)
 	}, [busy, onClose])
 
-	const pending = offered.filter((r) => picked.has(r.threadId) && status.get(r.threadId) !== 'done')
-	const allDone = offered.length > 0 && offered.every((r) => !picked.has(r.threadId) || status.get(r.threadId) === 'done')
+	const finished = (r: Row): boolean => {
+		const s = status.get(r.threadId)
+		return s === 'sent' || s === 'skipped'
+	}
+	const body = (r: Row): string => (texts.get(r.threadId) ?? '').trim()
+	// A row with nothing to post and nothing to resolve has nothing to send.
+	const sendable = (r: Row): boolean => !finished(r) && (!!body(r) || resolves.has(r.threadId))
+	const open = rows.filter(sendable)
 
-	const resolve = async (): Promise<void> => {
-		const leaks = pending.flatMap((r) => findLeaks(replies.get(r.threadId) ?? ''))
+	const send = async (list: Array<Row>): Promise<void> => {
+		const leaks = list.flatMap((r) => findLeaks(body(r)))
 		if (leaks.length && !window.confirm(`A reply has ${describeLeaks(leaks)}. Post it on GitHub anyway?`)) return
 		setBusy(true)
 		// One at a time, so GitHub isn't hit all at once; one that fails says why on its row and the rest go on.
-		for (const r of pending) {
-			setStatus((s) => new Map(s).set(r.threadId, 'resolving'))
-			const error = await onResolve(r.threadId, (replies.get(r.threadId) ?? '').trim())
-			setStatus((s) => new Map(s).set(r.threadId, error ? { error } : 'done'))
+		for (const r of list) {
+			setStatus((s) => new Map(s).set(r.threadId, 'sending'))
+			const error = await onSend(r.threadId, body(r), resolves.has(r.threadId))
+			setStatus((s) => new Map(s).set(r.threadId, error ? { error } : 'sent'))
 		}
 		setBusy(false)
+	}
+	const skip = async (r: Row): Promise<void> => {
+		const error = await onSkip(r.threadId, r.newest)
+		setStatus((s) => new Map(s).set(r.threadId, error ? { error } : 'skipped'))
 	}
 
 	return (
 		<div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
 			<div className="modal fixed-threads" role="dialog" aria-modal="true" aria-labelledby="fixed-threads-title">
 				<div className="modal-head">
-					<h2 id="fixed-threads-title">Resolve fixed threads</h2>
+					<h2 id="fixed-threads-title">Replies</h2>
 					<span className="spacer" />
 					<button className="btn small ghost" onClick={onClose} disabled={busy} aria-label="Close">
 						✕
@@ -90,32 +137,21 @@ export function ResolveFixedDialog({
 				</div>
 				<div className="fixed-body">
 					<p className="muted small">
-						These threads came from findings that the latest run no longer finds, and a double-check on the new code says the problem is
-						gone. Each one gets the reply below, then is resolved. Clear a reply to resolve without one.
+						What you could say in threads after the latest run. Edit a reply before sending it, or skip it: a skipped one comes back only
+						when someone writes in its thread. Only threads you started can be resolved.
 					</p>
 					<ul className="fixed-list">
-						{offered.map((r) => {
+						{rows.map((r) => {
 							const s = status.get(r.threadId)
-							const on = picked.has(r.threadId)
+							const done = finished(r)
+							const resolve = resolves.has(r.threadId)
+							const last = r.reply?.last
 							return (
-								<li key={r.threadId} className={`fixed-row${on ? '' : ' off'}`}>
+								<li key={r.threadId} className={`fixed-row${s === 'skipped' ? ' off' : ''}`}>
 									<div className="fixed-head">
-										<label className="check">
-											<input
-												type="checkbox"
-												checked={on}
-												disabled={busy || s === 'done'}
-												onChange={(e) =>
-													setPicked((p) => {
-														const n = new Set(p)
-														if (e.target.checked) n.add(r.threadId)
-														else n.delete(r.threadId)
-														return n
-													})
-												}
-											/>
-											<strong>{r.title}</strong>
-										</label>
+										<strong>
+											{r.fixed ? r.fixed.title : r.reply!.yours ? 'Your thread' : `Thread by ${r.reply!.startedBy ?? 'a deleted user'}`}
+										</strong>
 										<span className="mono muted small">{r.place}</span>
 										<span className="spacer" />
 										{r.url && (
@@ -124,19 +160,63 @@ export function ResolveFixedDialog({
 											</a>
 										)}
 									</div>
-									{r.reason && <p className="muted small fixed-reason">{r.reason}</p>}
-									<FixedPatchDetails since={r.since} load={() => loadPatch(r)} />
-									<input
+									{r.fixed?.reason && <p className="muted small fixed-reason">{r.fixed.reason}</p>}
+									{r.fixed && <FixedPatchDetails since={r.fixed.since} load={() => loadPatch(r.fixed!)} />}
+									{last && (
+										<p className="small fixed-last">
+											<span className="muted">
+												{last.author ?? 'A deleted user'}
+												{last.bot ? ' (bot)' : ''} wrote:
+											</span>{' '}
+											{last.body.length > LAST_CHARS ? `${last.body.slice(0, LAST_CHARS)}…` : last.body}
+										</p>
+									)}
+									<textarea
 										className="fixed-reply"
-										aria-label={`Reply to the thread on ${r.place}`}
-										value={replies.get(r.threadId) ?? ''}
-										placeholder="No reply: just resolve"
-										disabled={!on || busy || s === 'done'}
-										onChange={(e) => setReplies((m) => new Map(m).set(r.threadId, e.target.value))}
+										rows={r.fixed ? 1 : 3}
+										aria-label={`Reply in the thread on ${r.place}`}
+										value={texts.get(r.threadId) ?? ''}
+										placeholder={r.fixed ? 'No reply: just resolve' : 'No reply'}
+										disabled={busy || done}
+										onChange={(e) => setTexts((m) => new Map(m).set(r.threadId, e.target.value))}
 									/>
-									{s === 'resolving' && <p className="muted small">Resolving…</p>}
-									{s === 'done' && <p className="small ok-text">Resolved on GitHub.</p>}
-									{s && typeof s === 'object' && <p className="small error-text">Not resolved: {s.error}</p>}
+									<div className="fixed-head small">
+										{r.reply && (
+											<span className="muted">
+												Suggested by {r.reply.model ?? 'the AI'}
+												{r.reply.stance === 'settled' ? ': agrees the point is dealt with.' : '.'}
+											</span>
+										)}
+										<span className="spacer" />
+										{r.reply?.yours && (
+											<label className="check">
+												<input
+													type="checkbox"
+													checked={resolve}
+													disabled={busy || done}
+													onChange={(e) =>
+														setResolves((p) => {
+															const n = new Set(p)
+															if (e.target.checked) n.add(r.threadId)
+															else n.delete(r.threadId)
+															return n
+														})
+													}
+												/>
+												Resolve the thread
+											</label>
+										)}
+										<button className="btn small ghost" onClick={() => void skip(r)} disabled={busy || done}>
+											Skip
+										</button>
+										<button className="btn small" onClick={() => void send([r])} disabled={busy || !sendable(r)}>
+											{!body(r) ? 'Resolve' : resolve ? 'Send and resolve' : 'Send'}
+										</button>
+									</div>
+									{s === 'sending' && <p className="muted small">Sending…</p>}
+									{s === 'sent' && <p className="small ok-text">{resolve ? 'Done on GitHub, and resolved.' : 'Sent on GitHub.'}</p>}
+									{s === 'skipped' && <p className="muted small">Skipped.</p>}
+									{s && typeof s === 'object' && <p className="small error-text">Not done: {s.error}</p>}
 								</li>
 							)
 						})}
@@ -162,11 +242,11 @@ export function ResolveFixedDialog({
 				</div>
 				<div className="form-actions fixed-actions">
 					<button className="btn" onClick={onClose} disabled={busy}>
-						{allDone ? 'Done' : 'Not now'}
+						{open.length ? 'Not now' : 'Done'}
 					</button>
-					{!allDone && (
-						<button className="btn primary" onClick={() => void resolve()} disabled={busy || !pending.length}>
-							{busy ? 'Resolving…' : `Resolve ${pending.length} thread${pending.length === 1 ? '' : 's'}`}
+					{open.length > 1 && (
+						<button className="btn primary" onClick={() => void send(open)} disabled={busy}>
+							{busy ? 'Sending…' : `Send all ${open.length}`}
 						</button>
 					)}
 				</div>

@@ -18,6 +18,7 @@ import type {
 	BaseDrift,
 	TakeoverInfo,
 	FixedThread,
+	ThreadReply,
 	AiSettingsView,
 	AiStartScope,
 	IncrementalOffer,
@@ -84,7 +85,7 @@ import { ContextPanel } from './ContextPanel.tsx'
 import type { PostedState } from './Comment.tsx'
 import { discussedAt, hasReply, ownThread } from './discussed.ts'
 import { NoteSuggestionBanner } from './NoteSuggestions.tsx'
-import { FixedThreadsBanner, ResolveFixedDialog } from './FixedThreads.tsx'
+import { RepliesBanner, RepliesDialog } from './FixedThreads.tsx'
 import { DiscussionPanel } from './Discussion.tsx'
 import { FindingsPanel } from './FindingsPanel.tsx'
 import { AskModel, ModelPicker } from './ModelPicker.tsx'
@@ -1299,18 +1300,30 @@ export function App() {
 	const [fixedOpen, setFixedOpen] = useState(false)
 	const [fixedTick, setFixedTick] = useState(0)
 	const [fixedDismissed, setFixedDismissed] = useState<Set<string>>(new Set()) // run ids you said "not now" for
+	// And the replies the AI suggests in open threads after that run (issue #356), offered in the same banner and dialog.
+	const [suggested, setSuggested] = useState<{ reviewId: string; rows: Array<ThreadReply> } | null>(null)
 	const fixedKey = lastFinished
-		? `${lastFinished.id}:${(lastFinished.history?.gone ?? []).map((g) => g.check?.verdict ?? '-').join('')}`
+		? `${lastFinished.id}:${(lastFinished.history?.gone ?? []).map((g) => g.check?.verdict ?? '-').join('')}:${lastFinished.replies?.length ?? '-'}`
 		: ''
 	useEffect(() => {
-		if (!session || !comparison?.pr || !lastFinished?.history) return setFixed(null)
+		if (!session || !comparison?.pr || !lastFinished) {
+			setFixed(null)
+			return setSuggested(null)
+		}
 		const id = comparison.id
-		void window.review.fixedThreads(session.repo.id, id).then((r) => {
-			if (r.ok && comparisonIdRef.current === id) setFixed({ reviewId: id, rows: r.value })
+		if (lastFinished.history)
+			void window.review.fixedThreads(session.repo.id, id).then((r) => {
+				if (r.ok && comparisonIdRef.current === id) setFixed({ reviewId: id, rows: r.value })
+			})
+		else setFixed(null)
+		void window.review.threadReplies(session.repo.id, id).then((r) => {
+			if (r.ok && comparisonIdRef.current === id) setSuggested({ reviewId: id, rows: r.value })
 		})
 	}, [session?.repo.id, comparison?.id, fixedKey, fixedTick]) // eslint-disable-line react-hooks/exhaustive-deps
 	const fixedRows = comparison && fixed?.reviewId === comparison.id ? fixed.rows : []
-	const offerFixed = !!lastFinished && !fixedDismissed.has(lastFinished.id) && fixedRows.some((r) => r.state === 'confirmed')
+	const replyRows = comparison && suggested?.reviewId === comparison.id ? suggested.rows : []
+	const fixedConfirmed = fixedRows.filter((r) => r.state === 'confirmed').length
+	const offerFixed = !!lastFinished && !fixedDismissed.has(lastFinished.id) && fixedConfirmed + replyRows.length > 0
 	// Members the newest finished run didn't wait for: who is still reviewing, and the findings they added since the conclusion.
 	const stillReviewing = (lastFinished?.team?.members ?? []).filter((m) => m.late && m.status === 'running').map((m) => m.role)
 	const unreadLate = lateUnread(conclusion, lastFinished)
@@ -1385,7 +1398,7 @@ export function App() {
 		},
 		resolve: () => {
 			if (!comparison?.pr) return 'This review is not of a pull request.'
-			if (!fixedRows.some((x) => x.state === 'confirmed')) return 'None of your threads was found fixed by the newest run.'
+			if (!fixedConfirmed && !replyRows.length) return 'The newest run found no thread fixed and suggested no replies.'
 			setFixedOpen(true)
 			return null
 		},
@@ -2394,8 +2407,9 @@ export function App() {
 							)}
 							{view === 'review' && comparison && takeover?.reviewId === comparison.id && <TakeoverBanner info={takeover.value} />}
 							{view === 'review' && comparison?.pr && offerFixed && lastFinished && (
-								<FixedThreadsBanner
-									rows={fixedRows}
+								<RepliesBanner
+									fixed={fixedConfirmed}
+									replies={replyRows.length}
 									onOpen={() => setFixedOpen(true)}
 									onDismiss={() => setFixedDismissed((d) => new Set(d).add(lastFinished.id))}
 								/>
@@ -2893,11 +2907,16 @@ export function App() {
 					)}
 				</div>
 				{fixedOpen && session && comparison?.pr && (
-					<ResolveFixedDialog
-						rows={fixedRows}
+					<RepliesDialog
+						fixed={fixedRows}
+						replies={replyRows}
 						loadPatch={(r) => window.review.fixedPatch(session.repo.id, comparison.id, r.runId, r.findingId)}
-						onResolve={async (threadId, body) => {
-							const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, body, true)
+						onSend={async (threadId, body, resolve) => {
+							const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, body, resolve)
+							return r.ok ? null : r.error.message
+						}}
+						onSkip={async (threadId, newest) => {
+							const r = await window.review.skipThreadReply(session.repo.id, comparison.id, threadId, newest)
 							return r.ok ? null : r.error.message
 						}}
 						onClose={() => {

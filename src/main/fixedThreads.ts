@@ -57,5 +57,6 @@ export function fixedThread(runId: string, { gone, thread }: FixedCandidate, com
 		reason: check ? check.reason : null,
 		commit,
 		since,
+		newest: thread.comments.filter((c) => !c.pending).at(-1)?.id ?? thread.comments[0].id,
 	}
 }

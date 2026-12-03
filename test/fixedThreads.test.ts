@@ -111,6 +111,7 @@ test('rows: confirmed only when the double-check ran cleanly and says the proble
 		reason: 'said wrong',
 		commit: 'abc1234def',
 		since: 'old0000aaa',
+		newest: 'n', // skipping it lasts until someone writes after this
 	})
 	assert.equal(row(gone('a')).state, 'unchecked')
 	assert.equal(row(gone('a', { check: check('holds') })).state, 'not-confirmed')
