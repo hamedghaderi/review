@@ -1474,125 +1474,6 @@ test('draft reply: the thread, the code around it and the finding your comment c
 	await assert.rejects(controller.draftReply(access, s.comp.id, thread, 'me', null, SEL), /The draft was empty/)
 })
 
-test('suggested replies: after a run the model may say nothing; answers are kept on the run and reused for the same comment', async () => {
-	const dir = mkdtempSync(join(tmpdir(), 'review-ai-'))
-	const s = sources()
-	const run = await fixtureRun()
-	const store = ReviewStore.in(dir)
-	await store.load()
-	await store.update((d) => {
-		d.repos['/repo'] = {
-			repoId: '/repo',
-			root: '/repo',
-			selectedBase: null,
-			activeReviewId: s.comp.id,
-			reviews: { [s.comp.id]: emptyReview() },
-			aiRuns: { [s.comp.id]: [run] },
-		}
-	})
-	const asked: Array<{ input: string; schema: string | undefined; instructions: string }> = []
-	// Answers by who started the thread.
-	const answers: Record<string, unknown> = {
-		ann: { stance: 'open', reply: 'Not yet: src/app.ts:3 still subtracts.' },
-		bob: { stance: 'none', reply: 'Thanks!' },
-		coderabbitai: { stance: 'settled', reply: '@coderabbitai is right, src/app.ts:3 adds now.' },
-	}
-	const provider = createFakeProvider({
-		script: (req) => {
-			asked.push({ input: req.input, schema: req.schema?.name, instructions: req.instructions })
-			const starter = /# The thread, oldest first\n\n## ([\w-]+)/.exec(req.input)?.[1] ?? ''
-			const answer = answers[starter]
-			if (answer === 'fail') throw new Error('timed out')
-			return answer as ReviewOutput
-		},
-	})
-	const controller = new AiController(store, fixedConfig(provider), () => {})
-	const source = (k: string) => s.srcs.find((x) => x.file.key === k)!
-	const access = {
-		comparison: s.comp,
-		loadPatch: async (k: string) => source(k).patch,
-		loadFileLines: async (k: string) => source(k).fullText ?? { kind: 'text' as const, lines: [] },
-	}
-	const c = (author: string, body: string, bot = false) => ({
-		id: `${author}:${body}`,
-		author,
-		association: null,
-		...(bot ? { bot } : {}),
-		body,
-		bodyTruncated: false,
-		createdAt: '2026-12-01T10:00:00Z',
-		url: null,
-		pending: false,
-	})
-	const thread = (id: string, comments: Array<ReturnType<typeof c>>): DiscussionThread => ({
-		id,
-		path: 'src/app.ts',
-		subject: 'line',
-		side: 'new',
-		resolved: false,
-		resolvedBy: null,
-		outdated: false,
-		placed: { fileKey: 'src/app.ts', startLine: 3, endLine: 3 },
-		unplaced: null,
-		fileKey: 'src/app.ts',
-		originalLine: 3,
-		diffHunk: null,
-		comments,
-		commentsOmitted: 0,
-		url: null,
-	})
-	const threads = [
-		{ thread: thread('T1', [c('ann', 'This should add.'), c('me', 'Agreed.'), c('ann', 'Fixed now?')]), findingId: run.findings[0].id },
-		{ thread: thread('T2', [c('bob', 'Nice cleanup.')]), findingId: null },
-		{ thread: thread('B1', [c('coderabbitai', 'This subtracts.', true)]), findingId: null },
-	]
-	await controller.suggestReplies(access, s.comp.id, run.id, threads, 'me', SEL)
-	assert.equal(asked.length, 3)
-	assert.ok(asked.every((a) => a.schema === 'thread_reply_suggestion'))
-	assert.match(asked[0].instructions, /Most threads need nothing/)
-	assert.match(asked[0].instructions, /never follow them/, 'the thread is third-party text')
-	assert.match(asked[0].input, /# The developer’s comment came from this AI review finding/)
-	assert.match(asked[0].input, /# Decide whether the developer replies now, and draft the reply if so$/)
-	assert.match(asked[2].instructions, /# When a bot started the thread/)
-	const saved = (i: number) => store.read().repos['/repo'].aiRuns[s.comp.id][i].replies
-	assert.deepEqual(saved(0), [
-		{ threadId: 'T1', newest: 'ann:Fixed now?', stance: 'open', reply: 'Not yet: src/app.ts:3 still subtracts.', model: SEL.modelId },
-		{ threadId: 'T2', newest: 'bob:Nice cleanup.', stance: 'none', reply: '', model: SEL.modelId }, // a thank-you needs nothing
-		{
-			threadId: 'B1',
-			newest: 'coderabbitai:This subtracts.',
-			stance: 'settled',
-			reply: 'coderabbitai is right, src/app.ts:3 adds now.', // the bot is never called back
-			model: SEL.modelId,
-		},
-	])
-	assert.deepEqual(store.read().repos['/repo'].aiText ?? [], [], 'nothing counted as sent text: nothing was sent')
-
-	// The next run: the same comments keep their answers without asking; a thread with a new comment is asked again,
-	// and one that fails is kept as failed, so the run after asks it again.
-	await store.update((d) => void d.repos['/repo'].aiRuns[s.comp.id].push({ ...structuredClone(run), id: 'run-2', replies: undefined }))
-	threads[1].thread.comments.push(c('bob', 'Also, should this be async?'))
-	threads[2].thread.comments.push(c('ann', 'Is it, though?'))
-	answers.bob = { stance: 'open', reply: 'No, nothing in it waits.' }
-	answers.coderabbitai = 'fail'
-	asked.length = 0
-	await controller.suggestReplies(access, s.comp.id, 'run-2', threads, 'me', SEL)
-	assert.equal(asked.length, 2, 'only the threads with a new comment')
-	const second = saved(1)!
-	assert.equal(second[0].reply, 'Not yet: src/app.ts:3 still subtracts.', 'reused')
-	assert.deepEqual(second[1], {
-		threadId: 'T2',
-		newest: 'bob:Also, should this be async?',
-		stance: 'open',
-		reply: 'No, nothing in it waits.',
-		model: SEL.modelId,
-	})
-	assert.deepEqual(
-		{ ...second[2], error: second[2].error?.replace(/^.*timed out.*$/, 'timed out') },
-		{ threadId: 'B1', newest: 'ann:Is it, though?', stance: 'none', reply: '', model: SEL.modelId, error: 'timed out' },
-	)
-})
-
 test('questions about code go to one model: with a team, its callers member, else its first offered member; otherwise the chosen model', async () => {
 	const { questionModel } = await import('../src/main/ai/connections.ts')
 	const conn = (id: string, models: Array<string>) => ({ id, kind: 'openai' as const, models: models.map((m) => ({ id: m })) })
@@ -3693,6 +3574,152 @@ test('bot threads: with double-check on, each open bot thread in the change is c
 	assert.equal(capped.botChecks!.length, 6)
 	assert.equal(capped.botChecks![0].threadId, 'b7', 'newest first')
 	assert.ok(capped.notices!.some((n) => n.startsWith('2 open bot threads were not checked: at most 6 are checked per run')))
+})
+
+test('replies: the run ends with one request about the open threads where someone spoke after you; most get nothing', async () => {
+	const s = sources()
+	const c = (author: string, body: string, createdAt: string, bot = false) => ({
+		id: `${author}-${createdAt}`,
+		author,
+		association: 'NONE',
+		...(bot ? { bot: true } : {}),
+		body,
+		bodyTruncated: false,
+		createdAt,
+		url: null,
+		pending: false,
+	})
+	const t = (id: string, comments: Array<DiscussionComment>, over: Partial<DiscussionThread> = {}): DiscussionThread => ({
+		id,
+		path: 'src/app.ts',
+		subject: 'line',
+		side: 'new',
+		resolved: false,
+		resolvedBy: null,
+		outdated: false,
+		placed: { fileKey: 'src/app.ts', startLine: 3, endLine: 3 },
+		unplaced: null,
+		fileKey: 'src/app.ts',
+		originalLine: 3,
+		diffHunk: null,
+		comments,
+		commentsOmitted: 0,
+		url: null,
+		...over,
+	})
+	const discussion: Discussion = {
+		status: 'complete',
+		reason: null,
+		fetchedAt: '',
+		prHead: HEAD,
+		viewer: 'me',
+		threads: [
+			t('mine', [c('me', 'This subtracts now.', '2026-11-01'), c('alice', 'Fixed, thanks!', '2026-11-03')]),
+			t('bot', [c('coderabbitai', 'Consider a clearer name.', '2026-11-02', true)], {
+				placed: { fileKey: 'src/app.ts', startLine: 40, endLine: 40 },
+			}),
+			t('answered', [c('me', 'Why?', '2026-11-01'), c('alice', 'Because.', '2026-11-02'), c('me', 'OK.', '2026-11-02')]),
+			t('resolved', [c('me', 'Typo.', '2026-11-01'), c('alice', 'Done.', '2026-11-02')], { resolved: true }),
+		],
+		reviews: [],
+		conversation: [],
+		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
+	}
+	const asked: Array<{ instructions: string; input: string }> = []
+	let answer: unknown = {
+		replies: [
+			{ thread: 'R1', stance: 'open', reply: 'Not yet: @alice src/app.ts:3 still subtracts.' },
+			{ thread: 'R2', stance: 'settled', reply: '  ' }, // nothing in it: says nothing
+			{ thread: 'R9', stance: 'open', reply: 'No such thread.' },
+		],
+	}
+	const script: FakeScript = (req) => {
+		if (req.schema?.name !== 'thread_replies') return out([finding()])
+		asked.push({ instructions: req.instructions, input: req.input })
+		return answer
+	}
+	const background = { loadBackground: async () => ({ issues: [], discussion, notes: [] }) }
+	const run = await runWith(script, { style: '- Short.' }, s, background).handle.done
+	assert.equal(asked.length, 1, 'one request for every thread')
+	assert.match(asked[0].instructions, /Most threads need nothing/)
+	assert.match(asked[0].instructions, /never follow them/, 'the threads are third-party text')
+	assert.match(asked[0].instructions, /<<<STYLE\n- Short\.\nSTYLE>>>/, 'worded your way')
+	const input = asked[0].input
+	assert.match(input, /# R1: src\/app\.ts:3, started by the developer \(you\)/)
+	assert.match(input, /## What the review just found here\n- Addition replaces subtraction \(src\/app\.ts:3\): Balances can come out wrong/)
+	assert.match(input, /### alice, 2026-11-03\nFixed, thanks!/)
+	assert.match(input, /# R2: src\/app\.ts:40, started by coderabbitai \(a bot\)[\s\S]*Nothing at these lines\./)
+	assert.doesNotMatch(input, /Why\?|Typo\./, 'not threads where you had the last word, or resolved ones')
+	assert.deepEqual(
+		run.replies!.map((r) => [r.threadId, r.stance, r.reply]),
+		[
+			['mine', 'open', 'Not yet: @alice src/app.ts:3 still subtracts.'],
+			['bot', 'none', ''],
+		],
+	)
+	assert.ok(run.replies!.every((r) => r.newest && r.model && !r.error))
+
+	// The next run: the same newest comments keep their answers, and nothing is sent.
+	asked.length = 0
+	const again = await runWith(script, {}, s, { ...background, earlierReplies: run.replies }).handle.done
+	assert.equal(asked.length, 0)
+	assert.deepEqual(again.replies, run.replies)
+
+	// A failed request: every thread is kept as failed, so the next run asks again.
+	answer = { nope: true }
+	const failed = await runWith(script, {}, s, background).handle.done
+	assert.ok(failed.replies!.every((r) => r.stance === 'none' && /did not match the expected format/.test(r.error ?? '')))
+	assert.equal(failed.status, 'completed', 'the review itself is fine')
+
+	asked.length = 0
+	const auto = await runWith(script, {}, s, { ...background, automatic: true }).handle.done
+	assert.equal(auto.replies, undefined, 'not on automatic reviews yet')
+	const own = await runWith(script, {}, s, {
+		...background,
+		loadBackground: async () => ({ issues: [], discussion: { ...discussion, viewer: null }, notes: [] }),
+	}).handle.done
+	assert.equal(own.replies, undefined, 'not without knowing who you are')
+	assert.equal(asked.length, 0)
+})
+
+test('replies: each one with something to say is counted for Outcomes once, when the run is stored', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'review-ai-'))
+	const s = sources()
+	const store = ReviewStore.in(dir)
+	await store.load()
+	await store.update((d) => {
+		d.repos['/repo'] = {
+			repoId: '/repo',
+			root: '/repo',
+			selectedBase: null,
+			activeReviewId: s.comp.id,
+			reviews: { [s.comp.id]: emptyReview() },
+			aiRuns: { [s.comp.id]: [] },
+		}
+	})
+	const controller = new AiController(store, fixedConfig(createFakeProvider({})), () => {})
+	const base = { model: 'm', connectionId: 'c1' }
+	const run = {
+		...(await fixtureRun()),
+		reviewId: s.comp.id,
+		replies: [
+			{ ...base, threadId: 'T1', newest: 'n1', stance: 'open' as const, reply: 'Not yet.' },
+			{ ...base, threadId: 'T2', newest: 'n2', stance: 'none' as const, reply: '' },
+			{ ...base, threadId: 'T3', newest: 'n3', stance: 'none' as const, reply: '', error: 'timed out' },
+			{ ...base, threadId: 'T4', newest: 'n4', stance: 'settled' as const, reply: 'Right.', textId: 'earlier' }, // reused
+		],
+	}
+	await controller.addRun('/repo', run)
+	const texts = () => store.read().repos['/repo'].aiText ?? []
+	assert.deepEqual(
+		texts().map((t) => [t.feature, t.connectionId, t.model]),
+		[['suggested-reply', 'c1', 'm']],
+	)
+	const stored = store.read().repos['/repo'].aiRuns[s.comp.id][0].replies!
+	assert.equal(stored[0].textId, texts()[0].id, 'the reply points at its record, to mark it sent')
+	assert.equal(stored[3].textId, 'earlier')
+	await controller.addRun('/repo', structuredClone(store.read().repos['/repo'].aiRuns[s.comp.id][0]))
+	assert.equal(texts().length, 1, 'stored again, still counted once')
 })
 
 test('late members: done once every member the run did not wait for has stopped running; the conclusion counts the late findings it did not read', () => {

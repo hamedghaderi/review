@@ -1683,8 +1683,8 @@ export interface GoneFinding {
  * "confirmed" ones (the double-check says the problem is no longer there) are offered; the rest are listed as such.
  */
 /**
- * What the AI would say next in an open GitHub thread after a run (issue #356), or that it would say nothing. Kept on the
- * run; suggested again only when the thread gets a new comment.
+ * What the AI would say next in an open GitHub thread, decided at the end of a run (issue #356), or that it would say
+ * nothing. Kept on the run; a later run reuses it while the thread's newest comment is the same.
  */
 export interface SuggestedReply {
 	threadId: string
@@ -1692,7 +1692,9 @@ export interface SuggestedReply {
 	stance: 'none' | 'settled' | 'open' // none: nothing worth saying; settled: the point is dealt with; open: it still stands
 	reply: string // '' with stance none, or when it couldn't be asked
 	model: string | null
-	error?: string // couldn't be asked (a failure); asked again after the next run
+	connectionId: string | null
+	textId?: string // its record for Outcomes (issue #289), made once it is stored; only for a reply with something to say
+	error?: string // couldn't be asked (a failure); asked again by the next run
 }
 
 /** A suggested reply as the review offers it: the thread it goes in and what was said last. */
@@ -2088,7 +2090,9 @@ export interface AfterMergeItem {
 }
 
 /** What the AI writes besides findings (issue #289): Explain this change, the conclusion and its answers, drafted replies. */
-export type AiTextFeature = 'explain' | 'conclusion' | 'conclusion-answer' | 'reply'
+export type AiTextFeature = 'explain' | 'conclusion' | 'conclusion-answer' | 'reply' | 'suggested-reply'
+/** Replies: drafted when you ask, or suggested after a run (issue #356). Counted by how they were sent, never flagged. */
+export const isReplyText = (f: AiTextFeature): boolean => f === 'reply' || f === 'suggested-reply'
 
 /** A drafted reply as it was sent: unchanged, lightly edited (a fifth of its words or less changed) or rewritten. */
 export type ReplyFate = 'as-drafted' | 'light' | 'rewrite'
@@ -2101,7 +2105,7 @@ export interface AiTextRecord {
 	connectionId: string
 	connectionLabel: string
 	model: string
-	sent?: { fate: ReplyFate; share: number; at: string } // drafted replies only: how it went out; absent while not sent
+	sent?: { fate: ReplyFate; share: number; at: string } // drafted and suggested replies only: how it went out; absent while not sent
 	flagged?: AiTextFlag // explanations, conclusions and answers: you said it is wrong
 	citations?: { checked: number; broken: number } // explanations, conclusions and answers: their file:line references
 }
@@ -2197,6 +2201,7 @@ export type RunStage =
 	| 'grouping' // findings are being grouped as duplicates
 	| 'double-check' // blocking findings are being double-checked
 	| 'bot-threads' // open bot threads are being checked against the code
+	| 'replies' // deciding what to say in open threads where someone spoke after you (issue #356)
 	| 'finished' // the run finished (the members it waits for are done)
 	| 'late-finished' // the members it did not wait for are done too
 

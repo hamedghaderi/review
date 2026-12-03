@@ -47,7 +47,6 @@ import {
 	type CommitCheck,
 	type CommitCheckEstimate,
 	type RunBeat,
-	type SuggestedReply,
 	REVIEW_RULES,
 	runMembers,
 } from '../../shared/types.ts'
@@ -92,7 +91,7 @@ import {
 import { buildExplainRequest, EXPLAIN_LOOKUPS, MAX_CODE_MESSAGES, MAX_CODE_QUESTION_CHARS, parseExplain } from './explain.ts'
 import { buildOverviewRequest, MAX_OVERVIEW_CHARS, OVERVIEW_INSTRUCTIONS, OVERVIEW_LOOKUPS, parseOverview } from './overview.ts'
 import { type Background, buildBackground } from './background.ts'
-import { buildReplyRequest, parseReply, parseSuggestion, REPLY_LOOKUPS } from './reply.ts'
+import { buildReplyRequest, parseReply, REPLY_LOOKUPS, withoutBotMentions } from './reply.ts'
 import { buildStyleRequest, parseStyle, type StyleExamples } from './style.ts'
 import { buildSummaryRequest, parseSummary } from './summary.ts'
 import { buildAuthorReplyRequest, parseAuthorReply } from './authorReply.ts'
@@ -1323,8 +1322,35 @@ export class AiController {
 		}
 		this.onDemandBusy.add(busy)
 		try {
+			const finding = findingId
+				? (this.runsFor(repoId, reviewId)
+						.flatMap((r) => r.findings)
+						.find((f) => f.id === findingId) ?? null)
+				: null
+			// A bot's thread: what the newest finished run's check found, so a reply can say why the bot is wrong.
+			const check = thread.comments[0]?.bot
+				? ([...this.runsFor(repoId, reviewId)]
+						.reverse()
+						.find((r) => (r.status === 'completed' || r.status === 'partial') && r.botChecks?.some((c) => c.threadId === thread.id))
+						?.botChecks?.find((c) => c.threadId === thread.id) ?? null)
+				: null
+			const fileKey = thread.placed?.fileKey ?? null
+			const patch = fileKey ? await access.loadPatch(fileKey).catch(() => null) : null
+			const lines = fileKey && thread.side === 'new' ? await access.loadFileLines(fileKey).catch(() => null) : null
+			const tools = config.limits.lookups !== false && access.tools ? access.tools(REPLY_LOOKUPS) : undefined
+			const pr = access.comparison.pr ? { title: access.comparison.pr.title, body: access.comparison.pr.body } : null
 			const response = await config.provider.review(
-				await this.replyRequest(access, reviewId, thread, viewer, findingId, config, false),
+				buildReplyRequest({
+					thread,
+					viewer,
+					finding,
+					patch,
+					fileLines: lines?.kind === 'text' ? lines.lines : null,
+					pr,
+					tools,
+					style: this.styleText(),
+					check,
+				}),
 				AbortSignal.timeout(180_000),
 			)
 			const text = withoutBotMentions(parseReply(response.output), thread)
@@ -1340,103 +1366,6 @@ export class AiController {
 		} finally {
 			this.onDemandBusy.delete(busy)
 		}
-	}
-
-	/**
-	 * After run `runId` (issue #356): for each open thread, whether you'd reply now and what you'd say, by `selection`'s
-	 * model, as draftReply asks but free to say nothing. A thread asked about before with the same newest comment keeps that
-	 * answer instead of being asked again. Saved on the run; nothing is posted. Started by the app, so a budget you set stops it.
-	 */
-	async suggestReplies(
-		access: ComparisonAccess,
-		reviewId: string,
-		runId: string,
-		threads: Array<{ thread: DiscussionThread; findingId: string | null }>,
-		viewer: string | null,
-		selection: ModelSelection,
-	): Promise<void> {
-		const repoId = access.comparison.repoId
-		const runs = this.runsFor(repoId, reviewId)
-		if (!threads.length || !runs.some((r) => r.id === runId)) return
-		if (
-			this.budget?.check([{ id: selection.connectionId, label: this.models?.label(selection.connectionId) ?? selection.connectionId }]).over
-				.length
-		)
-			return
-		const earlier = new Map(
-			runs
-				.flatMap((r) => r.replies ?? [])
-				.filter((x) => !x.error)
-				.map((x) => [`${x.threadId}:${x.newest}`, x]),
-		)
-		let config: RunConfig | null = null
-		const out: Array<SuggestedReply> = []
-		for (const { thread, findingId } of threads) {
-			const newest = thread.comments.filter((c) => !c.pending).at(-1)?.id
-			if (!newest) continue
-			const had = earlier.get(`${thread.id}:${newest}`)
-			if (had) {
-				out.push(had)
-				continue
-			}
-			try {
-				config ??= await this.configFor(selection, 'reply', repoId)
-				const response = await config.provider.review(
-					await this.replyRequest(access, reviewId, thread, viewer, findingId, config, true),
-					AbortSignal.timeout(180_000),
-				)
-				const { stance, reply } = parseSuggestion(response.output)
-				out.push({ threadId: thread.id, newest, stance, reply: reply && withoutBotMentions(reply, thread), model: selection.modelId })
-			} catch (e) {
-				const error = e instanceof Error ? e.message : String(e)
-				out.push({ threadId: thread.id, newest, stance: 'none', reply: '', model: selection.modelId, error })
-			}
-		}
-		await this.patchRun(repoId, reviewId, runId, (r) => {
-			r.replies = out
-		})
-	}
-
-	/** The request for a reply in `thread`: the thread, the code around it, the PR's text and the finding it came from. */
-	private async replyRequest(
-		access: ComparisonAccess,
-		reviewId: string,
-		thread: DiscussionThread,
-		viewer: string | null,
-		findingId: string | null,
-		config: RunConfig,
-		suggest: boolean,
-	): Promise<ProviderRequest> {
-		const repoId = access.comparison.repoId
-		const finding = findingId
-			? (this.runsFor(repoId, reviewId)
-					.flatMap((r) => r.findings)
-					.find((f) => f.id === findingId) ?? null)
-			: null
-		// A bot's thread: what the newest finished run's check found, so a reply can say why the bot is wrong.
-		const check = thread.comments[0]?.bot
-			? ([...this.runsFor(repoId, reviewId)]
-					.reverse()
-					.find((r) => (r.status === 'completed' || r.status === 'partial') && r.botChecks?.some((c) => c.threadId === thread.id))
-					?.botChecks?.find((c) => c.threadId === thread.id) ?? null)
-			: null
-		const fileKey = thread.placed?.fileKey ?? null
-		const patch = fileKey ? await access.loadPatch(fileKey).catch(() => null) : null
-		const lines = fileKey && thread.side === 'new' ? await access.loadFileLines(fileKey).catch(() => null) : null
-		const tools = config.limits.lookups !== false && access.tools ? access.tools(REPLY_LOOKUPS) : undefined
-		const pr = access.comparison.pr ? { title: access.comparison.pr.title, body: access.comparison.pr.body } : null
-		return buildReplyRequest({
-			thread,
-			viewer,
-			finding,
-			patch,
-			fileLines: lines?.kind === 'text' ? lines.lines : null,
-			pr,
-			tools,
-			style: this.styleText(),
-			check,
-			suggest,
-		})
 	}
 
 	/** Drafts the summary of the review you are about to submit, from your comments in this snapshot (see summary.ts). */
@@ -1792,6 +1721,7 @@ export class AiController {
 				decisions: access.pastDecisions?.() ?? [],
 				notes: access.reviewerNotes?.() ?? [],
 				earlier: input.retry ? (input.retry.run.earlier ?? null) : (access.earlierLimitations?.() ?? null),
+				earlierReplies: this.runsFor(repoId, reviewId).flatMap((r) => r.replies ?? []),
 			},
 			options,
 			(run) => void this.persist(repoId, background ? { ...run, auto: true } : run),
@@ -1854,6 +1784,15 @@ export class AiController {
 			.update((d) => {
 				const repo = d.repos[repoId]
 				if (!repo) return
+				// A reply the run suggests is counted for Outcomes once, when first stored; a reused one keeps its record.
+				for (const r of run.replies ?? [])
+					if (r.stance !== 'none' && !r.textId && !r.error && r.connectionId)
+						r.textId = recordAiText(repo, {
+							feature: 'suggested-reply',
+							connectionId: r.connectionId,
+							connectionLabel: this.models?.label(r.connectionId) ?? r.connectionId,
+							model: r.model ?? '',
+						}).id
 				const list = (repo.aiRuns[run.reviewId] ??= [])
 				const i = list.findIndex((r) => r.id === run.id)
 				if (i >= 0) list[i] = run
@@ -1913,12 +1852,4 @@ async function loadSources(access: ComparisonAccess, keys: Array<string>): Promi
 		out.push({ file, patch, fullText })
 	}
 	return out
-}
-
-/** A mention calls a bot back into the thread, whatever the instructions said: keep its name, drop the @. */
-function withoutBotMentions(text: string, thread: DiscussionThread): string {
-	const bots = new Set(thread.comments.filter((x) => x.bot && x.author).map((x) => x.author!.toLowerCase()))
-	return text.replace(/(^|[^\w`])@([A-Za-z0-9-]+(?:\[bot\])?)/g, (m, pre: string, login: string) =>
-		bots.has(login.toLowerCase().replace(/\[bot\]$/, '')) ? `${pre}${login}` : m,
-	)
 }

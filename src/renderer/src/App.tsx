@@ -1321,8 +1321,12 @@ export function App() {
 		})
 	}, [session?.repo.id, comparison?.id, fixedKey, fixedTick]) // eslint-disable-line react-hooks/exhaustive-deps
 	const fixedRows = comparison && fixed?.reviewId === comparison.id ? fixed.rows : []
-	const replyRows = comparison && suggested?.reviewId === comparison.id ? suggested.rows : []
 	const fixedConfirmed = fixedRows.filter((r) => r.state === 'confirmed').length
+	// A thread offered as fixed (double-checked) isn't offered a second reply as well.
+	const replyRows =
+		comparison && suggested?.reviewId === comparison.id
+			? suggested.rows.filter((r) => !fixedRows.some((f) => f.state === 'confirmed' && f.threadId === r.threadId))
+			: []
 	const offerFixed = !!lastFinished && !fixedDismissed.has(lastFinished.id) && fixedConfirmed + replyRows.length > 0
 	// Members the newest finished run didn't wait for: who is still reviewing, and the findings they added since the conclusion.
 	const stillReviewing = (lastFinished?.team?.members ?? []).filter((m) => m.late && m.status === 'running').map((m) => m.role)
@@ -2919,6 +2923,7 @@ export function App() {
 							const r = await window.review.skipThreadReply(session.repo.id, comparison.id, threadId, newest)
 							return r.ok ? null : r.error.message
 						}}
+						onSent={(textId, draft, sent) => void window.review.aiReplySent(session.repo.id, textId, draft, sent)}
 						onClose={() => {
 							setFixedOpen(false)
 							setFixedTick((t) => t + 1)

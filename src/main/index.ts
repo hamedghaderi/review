@@ -914,20 +914,11 @@ app.whenReady().then(async () => {
 					.addAutoFindings(run.repoId, run.reviewId, run.id, levels, false, { late: !finished })
 					.then((ids) => ids.length && reviewChanged(run.repoId, run.reviewId))
 					.catch((e) => console.warn('Findings could not be added as comments:', e))
-			// Threads you started from findings this run found gone are double-checked, so the review can offer to resolve them;
-			// then, after a run you started, the AI suggests replies where someone spoke after you (issue #356). Automatic
-			// reviews don't yet.
-			if (finished) {
-				const q = connections.view().questionModel
-				void (async () => {
-					if (run.history?.gone.length)
-						await service
-							.checkFixedThreads(run.repoId, run.reviewId, run.id, q)
-							.catch((e) => console.warn('Fixed threads could not be checked:', e))
-					if (!run.auto)
-						await service.suggestReplies(run.repoId, run.reviewId, run.id, q).catch((e) => console.warn('No replies were suggested:', e))
-				})()
-			}
+			// Threads you started from findings this run found gone are double-checked, so the review can offer to resolve them.
+			if (before === 'running' && (run.status === 'completed' || run.status === 'partial') && run.history?.gone.length)
+				void service
+					.checkFixedThreads(run.repoId, run.reviewId, run.id, connections.view().questionModel)
+					.catch((e) => console.warn('Fixed threads could not be checked:', e))
 			// Your edits to its findings come after a run, so this is when there may be enough new ones to update your style.
 			if (before === 'running' && run.status === 'completed') void service.refreshReviewStyle(connections.view().questionModel)
 		},

@@ -63,6 +63,7 @@ export function RepliesDialog({
 	loadPatch,
 	onSend,
 	onSkip,
+	onSent,
 	onClose,
 }: {
 	fixed: Array<FixedThread>
@@ -73,6 +74,8 @@ export function RepliesDialog({
 	onSend(threadId: string, body: string, resolve: boolean): Promise<string | null>
 	/** Not offered again until someone writes after `newest`; returns why it failed, or null. */
 	onSkip(threadId: string, newest: string): Promise<string | null>
+	/** A suggested reply went out (`sent`, as edited): counted for Outcomes against what the AI wrote. */
+	onSent(textId: string, draft: string, sent: string): void
 	onClose(): void
 }) {
 	const [rows] = useState<Array<Row>>(() => [
@@ -117,6 +120,8 @@ export function RepliesDialog({
 			setStatus((s) => new Map(s).set(r.threadId, 'sending'))
 			const error = await onSend(r.threadId, body(r), resolves.has(r.threadId))
 			setStatus((s) => new Map(s).set(r.threadId, error ? { error } : 'sent'))
+			// Emptied and only resolved counts as not sent, as for a drafted reply.
+			if (!error && r.reply?.textId && body(r)) onSent(r.reply.textId, r.reply.reply, body(r))
 		}
 		setBusy(false)
 	}
