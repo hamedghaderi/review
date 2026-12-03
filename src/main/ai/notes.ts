@@ -1,10 +1,11 @@
 import type { ReviewerNote } from '../../shared/types.ts'
-import { noteCovers } from '../../shared/notes.ts'
+import { noteCovers, noteNames } from '../../shared/notes.ts'
 import type { ContextFact, FileSource } from './context.ts'
 
 /**
- * Your reviewer notes (issue #278), told to the reviewer with the changed files they cover. Each note sent gets a label
- * (N1, N2…) that means the same note in every request of the run, so a finding that says a note covers it names one.
+ * Your reviewer notes (issue #278), told to the reviewer with the changed files they cover or their text names (#359).
+ * Each note sent gets a label (N1, N2…) that means the same note in every request of the run, so a finding that says a
+ * note covers it names one.
  * Notes are your own decisions, so the prompt treats them like project context, not like repository text.
  */
 export interface NoteFacts {
@@ -18,7 +19,9 @@ export function noteFacts(notes: Array<ReviewerNote>, sources: Array<FileSource>
 	for (const note of notes) {
 		if (!note.on || !note.text.trim()) continue
 		const keys = note.paths.length
-			? sources.filter(({ file }) => [file.newPath, file.oldPath].some((p) => p && noteCovers(note, p))).map((s) => s.file.key)
+			? sources
+					.filter(({ file }) => [file.newPath, file.oldPath].some((p) => p && (noteCovers(note, p) || noteNames(note.text, p))))
+					.map((s) => s.file.key)
 			: null
 		if (keys && !keys.length) continue
 		const label = `N${labels.size + 1}`

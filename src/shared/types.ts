@@ -1510,6 +1510,16 @@ export interface NoteCheck {
 	acceptedUnder: Array<NoteFindingRef> // accepted although the reviewer said this note covers them; warns at NOTE_ACCEPTED_WARN
 	reverted: Array<NoteFindingRef> // dismissed findings of its kind whose lines were reverted after merge: warns
 	changed: Array<NoteFindingRef> // dismissed findings of its kind whose lines changed after merge: not judged, shown only
+	madeFalse: Array<NoteFalseRef> // runs that said their change makes the note, as it reads now, false (issue #359): warns
+}
+
+/** A run that said its change makes a reviewer note false, newest per pull request or branch. */
+export interface NoteFalseRef {
+	repoId: string
+	reviewId: string
+	target: string // "#12", or the branch
+	why: string
+	at: string // when the run started
 }
 
 export const NOTE_ACCEPTED_WARN = 2
@@ -1858,6 +1868,13 @@ export interface OutsideReach {
 export interface OutdatedDoc {
 	path: string
 	line: number | null
+	why: string
+}
+
+/** One of your reviewer notes the change makes false (issue #359), with the note's text as it was sent. Never changes the note. */
+export interface OutdatedNote {
+	noteId: string
+	text: string
 	why: string
 }
 
@@ -2313,6 +2330,7 @@ export interface AiRun {
 	levels?: Array<FindingLevel> // levels the reviewer was allowed to use; absent on older runs (the first three)
 	unexplained?: Array<{ fileKey: string; why: string }> // changed files the reviewer could not connect to the change's purpose
 	outdatedDocs?: Array<OutdatedDoc> // project docs (.review/*.md) the change makes wrong without updating them
+	outdatedNotes?: Array<OutdatedNote> // your reviewer notes the change makes false (issue #359)
 	reaches?: Array<OutsideReach> // what changed lines newly read or write outside their arguments; since reviewer-2026-11-30.3
 	takeover?: { repo: string; number: number; url: string; headSha: string } | null // the pull request this one takes over, when it was read
 	dropped?: Array<DroppedBehaviour> // what that pull request did that this one no longer does (issue #168); never a finding

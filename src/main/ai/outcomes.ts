@@ -430,7 +430,8 @@ const judgeTotal = (j: JudgeRow): number => Object.values(j.cells).reduce((n, c)
  * How each reviewer note is doing (issue #278). A problem is of a note's kind when its lead finding is under the
  * note's rule in a file it covers; it falls before or after the note by when it was first raised. Runs count when
  * they reviewed a file the note covers. Warnings: findings you accepted although the reviewer said the note covers
- * them, and dismissed findings of its kind whose lines were reverted after merge. Lines that only changed after merge
+ * them, dismissed findings of its kind whose lines were reverted after merge, and runs that said their change makes
+ * the note false (issue #359), whether or not that pull request merged. Lines that only changed after merge
  * are listed apart: nothing judged whether that change fixed anything.
  */
 export function noteChecks(
@@ -453,6 +454,7 @@ export function noteChecks(
 			acceptedUnder: [],
 			reverted: [],
 			changed: [],
+			madeFalse: [],
 		}))
 		for (const s of mine) {
 			const roots = new Map<string, Map<string, string>>()
@@ -465,6 +467,17 @@ export function noteChecks(
 				if (run.fixture) continue
 				const files = run.coverage.files.filter((f) => f.state === 'reviewed' || f.state === 'carried' || f.state === 'partial')
 				for (const c of checks) if (files.some((f) => noteCovers(c.note, f.fileKey))) periodOf(c, run.startedAt).runs++
+				// Only about the note as it reads now: editing its text clears the warning.
+				for (const o of run.outdatedNotes ?? []) {
+					const c = checks.find((c) => c.note.id === o.noteId && c.note.text.trim() === o.text)
+					if (!c) continue
+					const review = s.reviews[run.reviewId]
+					const target = review?.pr ? `#${review.pr.number}` : (review?.headRef ?? 'a branch')
+					const ref = { repoId: s.repoId, reviewId: run.reviewId, target, why: o.why, at: run.startedAt }
+					const i = c.madeFalse.findIndex((r) => r.repoId === s.repoId && r.target === target)
+					if (i < 0) c.madeFalse.push(ref)
+					else if (c.madeFalse[i].at < ref.at) c.madeFalse[i] = ref
+				}
 			}
 			for (const p of problemsOf(s)) {
 				const raised = p.occurrences.filter((o) => o.raisers.length)

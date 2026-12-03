@@ -843,6 +843,18 @@ function RunSummary({
 					</ul>
 				</div>
 			)}
+			{(run.outdatedNotes ?? []).length > 0 && (
+				<div className="small unexplained">
+					<b>Your reviewer notes this change makes false</b> (edit or switch them off in Settings › Reviewer notes):
+					<ul>
+						{run.outdatedNotes!.map((n) => (
+							<li key={n.noteId}>
+								“{n.text}”: {n.why}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
 			{run.takeover && (run.dropped ?? []).length > 0 && (
 				<div className="small unexplained">
 					<b>
