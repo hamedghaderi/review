@@ -1,7 +1,7 @@
 import type { Mermaid, MermaidConfig } from 'mermaid'
 
 /**
- * Mermaid diagrams in a rendered Markdown file (issue #258). A ```mermaid block shows as code with a button that
+ * Mermaid diagrams in a rendered Markdown file (issue #258) and in GitHub's HTML (issue #353). A ```mermaid block shows as code with a button that
  * draws it; Mermaid is loaded only then, and runs in its strictest mode: labels can't hold markup and diagrams can't
  * link or run anything.
  *
@@ -45,8 +45,9 @@ const LOCKED = [
 export function offerDiagrams(root: HTMLElement, drawn: Set<string>): () => void {
 	let live = true
 	const isLive = (): boolean => live
-	for (const code of root.querySelectorAll<HTMLElement>('pre > code.language-mermaid')) {
-		const pre = code.parentElement!
+	// A file's Markdown gives <pre><code class="language-mermaid">; GitHub's HTML (a description, a comment) <pre lang="mermaid">.
+	for (const code of root.querySelectorAll<HTMLElement>('pre > code.language-mermaid, pre[lang="mermaid"]')) {
+		const pre = code.tagName === 'PRE' ? code : code.parentElement!
 		const text = code.textContent ?? ''
 		if (drawn.has(text)) {
 			draw(pre, text, isLive)
@@ -55,7 +56,7 @@ export function offerDiagrams(root: HTMLElement, drawn: Set<string>): () => void
 		const button = document.createElement('button')
 		button.className = 'btn small mermaid-draw'
 		button.textContent = 'Draw diagram'
-		button.title = 'Draw this Mermaid diagram from its code. Diagrams in a file are drawn only when you ask.'
+		button.title = 'Draw this Mermaid diagram from its code. Diagrams are drawn only when you ask.'
 		button.addEventListener('click', () => {
 			drawn.add(text)
 			button.disabled = true

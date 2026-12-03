@@ -71,7 +71,7 @@ export function RenderedMarkdown({
 }
 
 /** Changes whenever the app's colours or fonts may have: another theme, light and dark swapping, a font setting. */
-function useThemeVersion(): number {
+export function useThemeVersion(): number {
 	const [version, setVersion] = useState(0)
 	useEffect(() => {
 		const bump = (): void => setVersion((n) => n + 1)
