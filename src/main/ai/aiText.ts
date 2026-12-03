@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import type { AiTextFlag, AiTextRecord, CitationCheckResult, ReplyFate, Review } from '../../shared/types.ts'
+import {
+	isReplyText,
+	type AiTextFlag,
+	type AiTextRecord,
+	type CitationCheckResult,
+	type ReplyFate,
+	type Review,
+} from '../../shared/types.ts'
 import type { RepoState } from '../store.ts'
 import type { ResolvedCitation } from './rewrite.ts'
 
@@ -50,7 +57,7 @@ export function replyFate(share: number): ReplyFate {
 /** Marks a drafted reply as sent, once; false when there is no such unsent draft. */
 export function markReplySent(repo: RepoState, id: string, draft: string, sent: string, now = new Date()): boolean {
 	const rec = repo.aiText?.find((r) => r.id === id)
-	if (!rec || rec.feature !== 'reply' || rec.sent) return false
+	if (!rec || !isReplyText(rec.feature) || rec.sent) return false
 	const share = editShare(draft, sent)
 	rec.sent = { fate: replyFate(share), share: Math.round(share * 100) / 100, at: now.toISOString() }
 	return true
@@ -71,7 +78,7 @@ export function flagText(
 	now = new Date(),
 ): boolean {
 	const rec = repo.aiText?.find((r) => r.id === textId)
-	if (!rec || rec.feature === 'reply') return false
+	if (!rec || isReplyText(rec.feature)) return false
 	const note = flag?.note?.trim().slice(0, MAX_FLAG_NOTE) || null
 	const set = (t: { flagged?: AiTextFlag }): void => {
 		if (flag) t.flagged = { at: now.toISOString(), note }

@@ -673,6 +673,8 @@ export interface Review {
 	findingDecisions: Record<string, FindingDecision> // keyed by finding id
 	// The PR author's replies in other reviewers' threads, as judged for an automatic approval, by thread id (issue #195).
 	authorReplies?: Record<string, AuthorReplyCheck> // written by the main process only
+	// Thread replies you skipped (issue #356): thread id → its newest comment then. Offered again once someone adds one.
+	skippedReplies?: Record<string, string> // written by the main process only
 	mergeSeen?: MergeSeen // the merge score last shown (issue #328); main process only
 	publication?: Publication // GitHub reviews this snapshot's comments were published to; written by the main process only
 	carriedOrigins?: Array<string> // CarriedFrom.originId of every comment carried in, even if deleted since; main process only
@@ -1680,6 +1682,30 @@ export interface GoneFinding {
  * A GitHub thread you started from a finding that a newer run found gone (issue #193), offered for resolving. Only
  * "confirmed" ones (the double-check says the problem is no longer there) are offered; the rest are listed as such.
  */
+/**
+ * What the AI would say next in an open GitHub thread, decided at the end of a run (issue #356), or that it would say
+ * nothing. Kept on the run; a later run reuses it while the thread's newest comment is the same.
+ */
+export interface SuggestedReply {
+	threadId: string
+	newest: string // the thread's newest comment when it was asked; a newer one makes this out of date
+	stance: 'none' | 'settled' | 'open' // none: nothing worth saying; settled: the point is dealt with; open: it still stands
+	reply: string // '' with stance none, or when it couldn't be asked
+	model: string | null
+	connectionId: string | null
+	textId?: string // its record for Outcomes (issue #289), made once it is stored; only for a reply with something to say
+	error?: string // couldn't be asked (a failure); asked again by the next run
+}
+
+/** A suggested reply as the review offers it: the thread it goes in and what was said last. */
+export interface ThreadReply extends SuggestedReply {
+	url: string | null
+	place: string // "src/a.ts:12"
+	startedBy: string | null
+	yours: boolean // you started the thread, so the reply may resolve it
+	last: { author: string | null; bot: boolean; body: string } // the comment it answers
+}
+
 export interface FixedThread {
 	runId: string
 	findingId: string
@@ -1690,6 +1716,7 @@ export interface FixedThread {
 	state: 'confirmed' | 'not-confirmed' | 'unchecked'
 	reason: string | null // what the double-check said
 	commit: string // the commit to name in the reply: the one that touched the file, else the new head
+	newest: string // the thread's newest comment, for skipping it until someone adds one
 	since: string // the head the finding was raised on, where What changed starts (issue #215)
 }
 
@@ -2063,7 +2090,9 @@ export interface AfterMergeItem {
 }
 
 /** What the AI writes besides findings (issue #289): Explain this change, the conclusion and its answers, drafted replies. */
-export type AiTextFeature = 'explain' | 'conclusion' | 'conclusion-answer' | 'reply'
+export type AiTextFeature = 'explain' | 'conclusion' | 'conclusion-answer' | 'reply' | 'suggested-reply'
+/** Replies: drafted when you ask, or suggested after a run (issue #356). Counted by how they were sent, never flagged. */
+export const isReplyText = (f: AiTextFeature): boolean => f === 'reply' || f === 'suggested-reply'
 
 /** A drafted reply as it was sent: unchanged, lightly edited (a fifth of its words or less changed) or rewritten. */
 export type ReplyFate = 'as-drafted' | 'light' | 'rewrite'
@@ -2076,7 +2105,7 @@ export interface AiTextRecord {
 	connectionId: string
 	connectionLabel: string
 	model: string
-	sent?: { fate: ReplyFate; share: number; at: string } // drafted replies only: how it went out; absent while not sent
+	sent?: { fate: ReplyFate; share: number; at: string } // drafted and suggested replies only: how it went out; absent while not sent
 	flagged?: AiTextFlag // explanations, conclusions and answers: you said it is wrong
 	citations?: { checked: number; broken: number } // explanations, conclusions and answers: their file:line references
 }
@@ -2172,6 +2201,7 @@ export type RunStage =
 	| 'grouping' // findings are being grouped as duplicates
 	| 'double-check' // blocking findings are being double-checked
 	| 'bot-threads' // open bot threads are being checked against the code
+	| 'replies' // deciding what to say in open threads where someone spoke after you (issue #356)
 	| 'finished' // the run finished (the members it waits for are done)
 	| 'late-finished' // the members it did not wait for are done too
 
@@ -2290,6 +2320,7 @@ export interface AiRun {
 	earlier?: EarlierLimitations | null // what an earlier run could not settle, given to this run to settle first
 	verification?: { total: number; done: number; failed: number } | null // double-checks of blocking findings
 	botChecks?: Array<BotThreadCheck> // open threads AI review bots started, checked against the code (with double-check on)
+	replies?: Array<SuggestedReply> // what the AI would say in open threads after this run (issue #356); added by the app
 	merged?: { groups: number; findings: number } | null // findings folded under another as the same problem
 	retrying?: Array<ReviewRule> | null // the rules a running retry asks about; the run's other rules are not being checked
 	queued?: boolean // waiting for a slot: other reviews hold all MAX_PARALLEL_RUNS
@@ -2601,6 +2632,8 @@ export const IPC = {
 	prDescriptionUpdate: 'gh:description-update',
 	replyToThread: 'gh:thread-reply',
 	fixedThreads: 'gh:fixed-threads',
+	threadReplies: 'gh:thread-replies',
+	skipThreadReply: 'gh:skip-thread-reply',
 	fixedPatch: 'ai:fixed-patch',
 	mentionable: 'gh:mentionable',
 	loadPatch: 'diff:patch',
@@ -2852,6 +2885,10 @@ export interface ReviewApi {
 	replyToThread(repoId: string, reviewId: string, threadId: string, body: string, resolve: boolean): Promise<Result<void>>
 	/** Your open threads from findings the newest finished run found gone, with their double-check (issue #193). */
 	fixedThreads(repoId: string, reviewId: string): Promise<Result<Array<FixedThread>>>
+	/** Replies the AI suggests in open threads after the newest run (issue #356); nothing is posted until you send one. */
+	threadReplies(repoId: string, reviewId: string): Promise<Result<Array<ThreadReply>>>
+	/** Not offered again in `threadId` until someone writes after comment `newest`. */
+	skipThreadReply(repoId: string, reviewId: string, threadId: string, newest: string): Promise<Result<void>>
 	/** What changed at a gone finding of run `runId` since the run that raised it (issue #215). */
 	fixedPatch(repoId: string, reviewId: string, runId: string, findingId: string): Promise<Result<FixedPatch>>
 	/** People GitHub lets you @mention in the PR's repository whose login or name matches `query`; empty without a token. */

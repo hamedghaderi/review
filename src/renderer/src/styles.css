@@ -6823,7 +6823,7 @@ textarea.style-edit {
 	color: var(--warn-fg);
 }
 
-/* Resolving your threads that a newer run found fixed (issue #193). */
+/* Replies after a run: your threads a newer run found fixed (issue #193), and what the AI would say in open threads (#356). */
 .modal.fixed-threads {
 	width: min(640px, 100%);
 	max-height: min(680px, 100%);
@@ -6878,6 +6878,13 @@ textarea.style-edit {
 	border-radius: 6px;
 	background: var(--bg);
 	color: var(--text);
+	resize: vertical;
+}
+.fixed-last {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	border-left: 2px solid var(--border-strong);
+	padding-left: 8px;
 }
 .fixed-others ul {
 	margin: 6px 0 0;

@@ -56,6 +56,14 @@ test('ai text: a drafted reply is marked sent once; other texts and unknown ids 
 	assert.equal(r.aiText![1].sent, undefined)
 })
 
+test('ai text: a reply suggested after a run (issue #356) is marked sent like a drafted one, and is never flagged', () => {
+	const r = repo('shop', [])
+	const suggested = recordAiText(r, { feature: 'suggested-reply', connectionId: 'c1', connectionLabel: 'Work key', model: 'm' }, NOW)
+	assert.equal(markReplySent(r, suggested.id, 'Not yet: line 3 still subtracts.', 'Not yet: line 3 still subtracts.', NOW), true)
+	assert.equal(r.aiText![0].sent!.fate, 'as-drafted')
+	assert.equal(flagText(r, 'any', suggested.id, { note: null }), false)
+})
+
 test('ai text: each repository keeps its newest records only', () => {
 	const r = repo('shop', [])
 	for (let i = 0; i < MAX_AI_TEXT + 5; i++) recordAiText(r, { feature: 'explain', connectionId: 'c', connectionLabel: 'C', model: `m${i}` })

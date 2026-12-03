@@ -10,6 +10,8 @@ import {
 	type BotThreadCheck,
 	type Discussion,
 	type DiscussionThread,
+	type SuggestedReply,
+	type Anchor,
 	type FileCoverage,
 	type Finding,
 	type FindingLevel,
@@ -55,6 +57,8 @@ import { classifyRisk } from './risk.ts'
 import { routeFiles, unroutedReason } from './routing.ts'
 import { buildEvidence, supportFor, uncoveredCi, type EvidenceIndex } from './evidence.ts'
 import { buildBotClaimRequest, buildVerifyRequest, MAX_BOT_CHECKS, MAX_VERIFIED, parseVerification } from './verify.ts'
+import { buildThreadRepliesRequest, parseThreadReplies, withoutBotMentions, type ThreadItem } from './reply.ts'
+import { replyCandidates } from '../threadReplies.ts'
 import { buildNearMissRequest, parseNearMissCheck, pickNearMisses, type NearMissCandidate } from './nearMiss.ts'
 import { buildMergeRequest, readGroups } from './merge.ts'
 import { decisionFacts, earlierFacts } from './decisions.ts'
@@ -191,6 +195,8 @@ export interface RunInput {
 	notes?: Array<ReviewerNote>
 	/** What the newest finished run of the same pull request or branch could not settle; a retry passes its run's own. */
 	earlier?: EarlierLimitations | null
+	/** Replies earlier runs of this review suggested (issue #356): one for a thread's same newest comment is reused, not asked again. */
+	earlierReplies?: Array<SuggestedReply>
 	/**
 	 * Re-asks rules of a finished run, on the requests that did not cover them, and merges the answers into that run.
 	 * `providers` holds each owning reviewer's provider, by member id (null for a single-model run); `options.team` is ignored.
@@ -661,6 +667,7 @@ export function startRun(
 			await mergeDuplicates()
 			await verifyBlocking()
 			await checkBotThreads()
+			await suggestReplies()
 			const pkg = pkgs[0]
 			const first = finish(pkg)
 			if (lateOpen) void lateDone.then(() => finishLate(pkg))
@@ -1170,6 +1177,96 @@ export function startRun(
 			}
 		}
 		await Promise.all(Array.from({ length: Math.min(options.concurrency, queue.length) }, next))
+	}
+
+	/**
+	 * Last (issue #356): what you'd say next in the open threads where someone spoke after you, in one request with what
+	 * this run found at each thread's lines. A thread whose newest comment an earlier run already answered keeps that
+	 * answer. Nothing is posted: the review offers the replies. Not on automatic reviews yet, retries, or runs of some files.
+	 */
+	async function suggestReplies(): Promise<void> {
+		if (automatic || retry || input.scope.kind !== 'all' || overBudget || controller.signal.aborted || run.status !== 'running') return
+		const viewer = discussion?.viewer
+		if (!discussion || !viewer) return
+		const threads = replyCandidates(discussion, input.comparison.pr?.author ?? null)
+		const usable = workers.filter((w) => !w.stopped && w.member?.status !== 'failed')
+		if (!threads.length || !usable.length) return
+		const newest = (t: DiscussionThread): string => t.comments.filter((c) => !c.pending).at(-1)!.id
+		const earlier = new Map((input.earlierReplies ?? []).filter((r) => !r.error).map((r) => [`${r.threadId}:${r.newest}`, r]))
+		const replies = threads.map((t) => earlier.get(`${t.id}:${newest(t)}`) ?? null)
+		const ask = threads.filter((_, i) => !replies[i])
+		if (ask.length) {
+			// The member with the largest window: the threads may sit in files it didn't review.
+			const w = usable.sort((a, b) => b.provider.limits.contextWindow - a.provider.limits.contextWindow)[0]
+			const items: Array<ThreadItem> = ask.map((t, i) => ({
+				label: `R${i + 1}`,
+				thread: t,
+				code: t.placed ? (excerptUnder(t)?.excerpt.text ?? null) : null,
+				found: run.findings.filter((f) => !f.mergedInto && (f.raisedBefore?.threadId === t.id || near(f.anchor, t))),
+				check: run.botChecks?.find((c) => c.threadId === t.id) ?? null,
+			}))
+			stage('replies', `Deciding whether to reply in ${ask.length} open thread${ask.length === 1 ? '' : 's'}`)
+			emit()
+			const pr = input.comparison.pr ? { title: input.comparison.pr.title, body: input.comparison.pr.body ?? '' } : null
+			const answered = await askReplies(items, viewer, pr, w)
+			const connectionId = w.member?.connectionId ?? run.connectionId ?? null
+			for (const [i, t] of threads.entries()) {
+				if (replies[i]) continue
+				const item = items.find((x) => x.thread === t)!
+				const base = { threadId: t.id, newest: newest(t), model: w.provider.model, connectionId }
+				if ('error' in answered) replies[i] = { ...base, stance: 'none', reply: '', error: answered.error }
+				else {
+					const a = answered.replies.get(item.label)
+					replies[i] = a ? { ...base, stance: a.stance, reply: withoutBotMentions(a.reply, t) } : { ...base, stance: 'none', reply: '' }
+				}
+			}
+		}
+		run.replies = replies.filter((r): r is SuggestedReply => r !== null)
+		emit()
+	}
+
+	/** The run's finding is at the thread's lines (same file, within 3 lines). */
+	function near(a: Anchor, t: DiscussionThread): boolean {
+		const p = t.placed
+		if (!p || a.fileKey !== p.fileKey || a.side !== (t.side ?? 'new')) return false
+		if (p.startLine === null || a.startLine === null) return true
+		return a.startLine <= (p.endLine ?? p.startLine) + 3 && p.startLine <= (a.endLine ?? a.startLine) + 3
+	}
+
+	async function askReplies(
+		items: Array<ThreadItem>,
+		viewer: string,
+		pr: { title: string; body: string } | null,
+		w: Worker,
+	): Promise<{ replies: Map<string, Pick<SuggestedReply, 'stance' | 'reply'>> } | { error: string }> {
+		for (let attempt = 0; ; attempt++) {
+			const style = options.style ?? null
+			const draft = buildThreadRepliesRequest({ items, viewer, pr, style })
+			const l = w.provider.limits
+			const room = capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + toolChars) - draft.input.length
+			// Too much to send even without lookups: the newest threads wait for a run with fewer to answer.
+			if (room < 0) return { error: 'The threads were too long to send together.' }
+			const tools =
+				lookups && input.tools && room >= 2000
+					? lookupTools(
+							w.id,
+							{ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) },
+							external !== null,
+						)
+					: undefined
+			try {
+				const response = await w.provider.review(buildThreadRepliesRequest({ items, viewer, pr, style, tools }), controller.signal)
+				addUsage(response.usage, w)
+				return { replies: parseThreadReplies(response.output, new Set(items.map((x) => x.label))) }
+			} catch (error) {
+				const e = asProviderError(error)
+				if (controller.signal.aborted || e.kind === 'cancelled') return { error: 'cancelled' }
+				if (!e.retryAfter(attempt, options.maxAttempts)) return { error: e.message }
+				await sleep(options.backoffMs(attempt, e), controller.signal)
+			} finally {
+				if (tools && run.coverage.lookups && !controller.signal.aborted) addLookups(run.coverage.lookups, tools.log)
+			}
+		}
 	}
 
 	/** The excerpt of the change under a thread's lines, from whichever member's requests had it, with its file's facts. */

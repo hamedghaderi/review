@@ -509,6 +509,12 @@ function registerIpc(): void {
 		service.mentionable(str(repoId, 'repository'), comparisonId(reviewId), typeof query === 'string' ? query.slice(0, 39) : ''),
 	)
 	handle(IPC.fixedThreads, (repoId: unknown, reviewId: unknown) => service.fixedThreads(str(repoId, 'repository'), comparisonId(reviewId)))
+	handle(IPC.threadReplies, (repoId: unknown, reviewId: unknown) =>
+		service.threadReplies(str(repoId, 'repository'), comparisonId(reviewId)),
+	)
+	handle(IPC.skipThreadReply, (repoId: unknown, reviewId: unknown, threadId: unknown, newest: unknown) =>
+		service.skipThreadReply(str(repoId, 'repository'), comparisonId(reviewId), str(threadId, 'thread'), str(newest, 'comment')),
+	)
 	handle(IPC.fixedPatch, (repoId: unknown, reviewId: unknown, runId: unknown, findingId: unknown) =>
 		service.fixedPatch(str(repoId, 'repository'), comparisonId(reviewId), str(runId, 'run id', 64), str(findingId, 'finding id', 64)),
 	)

@@ -110,6 +110,8 @@ const api: ReviewApi = {
 	replyToThread: (repoId, reviewId, threadId, body, resolve) =>
 		ipcRenderer.invoke(IPC.replyToThread, repoId, reviewId, threadId, body, resolve),
 	fixedThreads: (repoId, reviewId) => ipcRenderer.invoke(IPC.fixedThreads, repoId, reviewId),
+	threadReplies: (repoId, reviewId) => ipcRenderer.invoke(IPC.threadReplies, repoId, reviewId),
+	skipThreadReply: (repoId, reviewId, threadId, newest) => ipcRenderer.invoke(IPC.skipThreadReply, repoId, reviewId, threadId, newest),
 	fixedPatch: (repoId, reviewId, runId, findingId) => ipcRenderer.invoke(IPC.fixedPatch, repoId, reviewId, runId, findingId),
 	mentionable: (repoId, reviewId, query) => ipcRenderer.invoke(IPC.mentionable, repoId, reviewId, query),
 	loadPatch: (comparisonId, fileKey, force) => ipcRenderer.invoke(IPC.loadPatch, comparisonId, fileKey, force),

@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { MAX_REPLY_CHECKS, replyCandidates, replyRows } from '../src/main/threadReplies.ts'
+import type { DiscussionComment, DiscussionThread, SuggestedReply } from '../src/shared/types.ts'
+
+const c = (id: string, author: string | null, at: string, over: Partial<DiscussionComment> = {}): DiscussionComment => ({
+	id,
+	author,
+	association: null,
+	body: `${id} body`,
+	bodyTruncated: false,
+	createdAt: `2026-12-0${at}T10:00:00Z`,
+	url: null,
+	pending: false,
+	...over,
+})
+
+const thread = (id: string, comments: Array<DiscussionComment>, over: Partial<DiscussionThread> = {}): DiscussionThread => ({
+	id,
+	path: 'src/a.ts',
+	subject: 'line',
+	side: 'new',
+	resolved: false,
+	resolvedBy: null,
+	outdated: false,
+	placed: { fileKey: 'src/a.ts', startLine: 12, endLine: 12 },
+	unplaced: null,
+	fileKey: 'src/a.ts',
+	originalLine: 10,
+	diffHunk: null,
+	comments,
+	commentsOmitted: 0,
+	url: `https://github.com/o/n/pull/1#${id}`,
+	...over,
+})
+
+test('candidates: open threads where someone spoke after you, yours first, then ones you joined, people, bots', () => {
+	const threads = [
+		thread('bot', [c('b1', 'coderabbitai', '3', { bot: true })]),
+		thread('people', [c('p1', 'ann', '1'), c('p2', 'author', '2')]),
+		thread('joined', [c('j1', 'ann', '1'), c('j2', 'me', '1'), c('j3', 'author', '1')]),
+		thread('mine-old', [c('m1', 'me', '1'), c('m2', 'author', '1')]),
+		thread('mine-new', [c('n1', 'me', '1'), c('n2', 'author', '2')]),
+		thread('answered', [c('a1', 'me', '1'), c('a2', 'author', '1'), c('a3', 'me', '2')]), // you had the last word
+		thread('unsent', [c('u1', 'me', '1'), c('u2', 'author', '1'), c('u3', 'me', '2', { pending: true })]), // your draft isn't a word yet
+		thread('resolved', [c('r1', 'me', '1'), c('r2', 'author', '1')], { resolved: true }),
+		thread('unknown', [c('k1', 'me', '1'), c('k2', 'author', '1')], { resolved: null }), // read without a token
+		thread('cut', [c('x1', 'me', '1'), c('x2', 'author', '1')], { commentsOmitted: 2 }), // the last word is missing
+		thread('fixed', [c('f1', 'me', '1'), c('f2', 'author', '1')]),
+	]
+	const d = { threads, viewer: 'me' }
+	assert.deepEqual(
+		replyCandidates(d, 'author', new Set(['fixed'])).map((t) => t.id),
+		['mine-new', 'mine-old', 'unsent', 'joined', 'people', 'bot'],
+	)
+	assert.deepEqual(replyCandidates(d, 'me'), [], 'not on your own pull request')
+	assert.deepEqual(replyCandidates({ threads, viewer: null }, 'author'), [], 'not without knowing who you are')
+	const many = Array.from({ length: MAX_REPLY_CHECKS + 3 }, (_, i) => thread(`t${i}`, [c(`c${i}`, 'ann', '1')]))
+	assert.equal(replyCandidates({ threads: many, viewer: 'me' }, 'author').length, MAX_REPLY_CHECKS)
+})
+
+test('rows: suggestions with something to say, in threads nobody wrote in since, not skipped at that comment', () => {
+	const threads = [
+		thread('mine', [c('m1', 'me', '1'), c('m2', 'author', '2', { body: 'Fixed, thanks' })]),
+		thread('theirs', [c('t1', 'coderabbitai', '1', { bot: true })], { placed: null }),
+		thread('moved-on', [c('o1', 'me', '1'), c('o2', 'author', '1'), c('o3', 'author', '2')]),
+		thread('skipped', [c('s1', 'me', '1'), c('s2', 'author', '1')]),
+		thread('closed', [c('z1', 'me', '1'), c('z2', 'author', '1')], { resolved: true }),
+		thread('quiet', [c('q1', 'me', '1'), c('q2', 'author', '1')]),
+		thread('failed', [c('e1', 'me', '1'), c('e2', 'author', '1')]),
+	]
+	const s = (threadId: string, newest: string, over: Partial<SuggestedReply> = {}): SuggestedReply => ({
+		threadId,
+		newest,
+		stance: 'open',
+		reply: `To ${threadId}`,
+		model: 'm',
+		...over,
+	})
+	const replies = [
+		s('mine', 'm2', { stance: 'settled', reply: 'Right, line 12 checks it now.' }),
+		s('theirs', 't1'),
+		s('moved-on', 'o2'), // answers a comment that is no longer the last
+		s('skipped', 's2'),
+		s('closed', 'z2'),
+		s('quiet', 'q2', { stance: 'none', reply: '' }),
+		s('failed', 'e2', { stance: 'none', reply: '', error: 'timed out' }),
+		s('gone', 'g1'), // the thread was deleted
+	]
+	const rows = replyRows({ replies }, { threads, viewer: 'me' }, { skipped: 's2', 'moved-on': 'o1' })
+	assert.deepEqual(
+		rows.map((r) => [r.threadId, r.place, r.yours, r.startedBy, r.last]),
+		[
+			['mine', 'src/a.ts:12', true, 'me', { author: 'author', bot: false, body: 'Fixed, thanks' }],
+			['theirs', 'src/a.ts:10', false, 'coderabbitai', { author: 'coderabbitai', bot: true, body: 't1 body' }],
+		],
+	)
+	assert.equal(rows[0].reply, 'Right, line 12 checks it now.')
+	assert.equal(rows[0].stance, 'settled')
+	assert.deepEqual(replyRows({ replies }, { threads, viewer: 'me' }, { mine: 'm1' })[0].threadId, 'mine', 'skipped at an older comment')
+	assert.deepEqual(replyRows({}, { threads, viewer: 'me' }), [])
+})

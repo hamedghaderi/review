@@ -44,6 +44,7 @@ const STAGE_LABEL: Record<RunStage, string> = {
 	grouping: 'grouped',
 	'double-check': 'double-check',
 	'bot-threads': 'bot threads',
+	replies: 'replies',
 	finished: 'done',
 	'late-finished': 'late done',
 }

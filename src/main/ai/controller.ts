@@ -91,7 +91,7 @@ import {
 import { buildExplainRequest, EXPLAIN_LOOKUPS, MAX_CODE_MESSAGES, MAX_CODE_QUESTION_CHARS, parseExplain } from './explain.ts'
 import { buildOverviewRequest, MAX_OVERVIEW_CHARS, OVERVIEW_INSTRUCTIONS, OVERVIEW_LOOKUPS, parseOverview } from './overview.ts'
 import { type Background, buildBackground } from './background.ts'
-import { buildReplyRequest, parseReply, REPLY_LOOKUPS } from './reply.ts'
+import { buildReplyRequest, parseReply, REPLY_LOOKUPS, withoutBotMentions } from './reply.ts'
 import { buildStyleRequest, parseStyle, type StyleExamples } from './style.ts'
 import { buildSummaryRequest, parseSummary } from './summary.ts'
 import { buildAuthorReplyRequest, parseAuthorReply } from './authorReply.ts'
@@ -1353,11 +1353,7 @@ export class AiController {
 				}),
 				AbortSignal.timeout(180_000),
 			)
-			// A mention calls a bot back into the thread, whatever the instructions said: keep its name, drop the @.
-			const bots = new Set(thread.comments.filter((x) => x.bot && x.author).map((x) => x.author!.toLowerCase()))
-			const text = parseReply(response.output).replace(/(^|[^\w`])@([A-Za-z0-9-]+(?:\[bot\])?)/g, (m, pre: string, login: string) =>
-				bots.has(login.toLowerCase().replace(/\[bot\]$/, '')) ? `${pre}${login}` : m,
-			)
+			const text = withoutBotMentions(parseReply(response.output), thread)
 			// Counted for Outcomes; the reply box says later whether it was sent and how much you changed (issue #289).
 			let id = ''
 			await this.store.update((d) => {
@@ -1725,6 +1721,7 @@ export class AiController {
 				decisions: access.pastDecisions?.() ?? [],
 				notes: access.reviewerNotes?.() ?? [],
 				earlier: input.retry ? (input.retry.run.earlier ?? null) : (access.earlierLimitations?.() ?? null),
+				earlierReplies: this.runsFor(repoId, reviewId).flatMap((r) => r.replies ?? []),
 			},
 			options,
 			(run) => void this.persist(repoId, background ? { ...run, auto: true } : run),
@@ -1787,6 +1784,15 @@ export class AiController {
 			.update((d) => {
 				const repo = d.repos[repoId]
 				if (!repo) return
+				// A reply the run suggests is counted for Outcomes once, when first stored; a reused one keeps its record.
+				for (const r of run.replies ?? [])
+					if (r.stance !== 'none' && !r.textId && !r.error && r.connectionId)
+						r.textId = recordAiText(repo, {
+							feature: 'suggested-reply',
+							connectionId: r.connectionId,
+							connectionLabel: this.models?.label(r.connectionId) ?? r.connectionId,
+							model: r.model ?? '',
+						}).id
 				const list = (repo.aiRuns[run.reviewId] ??= [])
 				const i = list.findIndex((r) => r.id === run.id)
 				if (i >= 0) list[i] = run

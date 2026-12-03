@@ -20,6 +20,7 @@ import type {
 	OutcomeRow,
 	OutcomeSummary,
 } from '../../shared/types.ts'
+import { isReplyText } from '../../shared/types.ts'
 import { ago } from './branches.ts'
 import { useStored } from './useStored.ts'
 import { NotePeriods, NoteWarnings, noteWarned } from './NoteChecks.tsx'
@@ -276,6 +277,7 @@ const AI_TEXT_LABEL: Record<AiTextFeature, string> = {
 	conclusion: 'Conclusion',
 	'conclusion-answer': 'Answers about the conclusion',
 	reply: 'Drafted replies',
+	'suggested-reply': 'Suggested replies',
 }
 
 /**
@@ -423,14 +425,15 @@ function JudgeSection({ rows, min }: { rows: Array<JudgeRow>; min: number }) {
 
 function AiTextTable({ rows, notFiltered }: { rows: Array<AiTextRow>; notFiltered: boolean }) {
 	if (!rows.length) return null
-	const reply = (r: AiTextRow, n: number) => (r.feature === 'reply' ? n : <span className="muted">—</span>)
+	const reply = (r: AiTextRow, n: number) => (isReplyText(r.feature) ? n : <span className="muted">—</span>)
 	return (
 		<>
 			<div className="section-title">AI text besides findings</div>
 			<p className="muted small">
-				Explanations, conclusions, answers about the conclusion and drafted replies, by model. Flagged wrong counts the ones you said were
-				wrong; one nobody flagged isn’t proven right. Broken references point at a file or line that isn’t there. For drafted replies: what
-				you sent. A light edit changed a fifth of the draft’s words or fewer; a draft you emptied or never sent counts as not sent.
+				Explanations, conclusions, answers about the conclusion, and replies drafted when you asked or suggested after a run, by model.
+				Flagged wrong counts the ones you said were wrong; one nobody flagged isn’t proven right. Broken references point at a file or line
+				that isn’t there. For replies: what you sent. A light edit changed a fifth of the draft’s words or fewer; a draft you emptied or
+				never sent counts as not sent.
 				{notFiltered ? ' Prompt version and kind of finding don’t apply to these, so those filters are left out here.' : ''}
 			</p>
 			<table className="level-table usage-table outcomes-table">
@@ -474,10 +477,10 @@ function AiTextTable({ rows, notFiltered }: { rows: Array<AiTextRow>; notFiltere
 								</td>
 								<td className="num">{c.made}</td>
 								<td className="num" title={r.notes.length ? r.notes.map((n) => `“${n}”`).join('\n') : undefined}>
-									{r.feature === 'reply' ? <span className="muted">—</span> : c.flagged}
+									{isReplyText(r.feature) ? <span className="muted">—</span> : c.flagged}
 								</td>
 								<td className="num">
-									{r.feature === 'reply' || !c.cited ? (
+									{isReplyText(r.feature) || !c.cited ? (
 										<span className="muted">—</span>
 									) : (
 										<>

@@ -15,6 +15,7 @@ import type {
 	DiscussionThread,
 	FixedPatch,
 	FixedThread,
+	ThreadReply,
 	CarriedRun,
 	FileCoverage,
 	Finding,
@@ -208,6 +209,7 @@ import {
 import { findingBaseline, type Baseline } from './ai/history.ts'
 import { loadFixedPatch } from './fixedPatch.ts'
 import { fixedThread, fixedThreadCandidates, MAX_FIXED_CHECKS } from './fixedThreads.ts'
+import { replyRows } from './threadReplies.ts'
 import { newestComment, othersConcerns } from './autoReview.ts'
 import type { ContextFact, FileSource } from './ai/context.ts'
 
@@ -395,7 +397,27 @@ export class ReviewService {
 			}
 			rows.push(fixedThread(run.id, c, commit, from))
 		}
-		return rows
+		const skipped = review.skippedReplies ?? {}
+		return rows.filter((r) => skipped[r.threadId] !== r.newest)
+	}
+
+	/** The replies the newest finished run suggests that are still worth sending (see replyRows). */
+	async threadReplies(repoId: string, reviewId: string): Promise<Array<ThreadReply>> {
+		this.repo(repoId)
+		const run = this.newestFinished(repoId, reviewId)
+		if (!run?.replies?.some((r) => r.stance !== 'none')) return []
+		const d = await this.prDiscussion(repoId, reviewId)
+		if (d.status === 'unavailable') return []
+		return replyRows(run, d, this.store.read().repos[repoId]?.reviews[reviewId]?.skippedReplies)
+	}
+
+	/** You skipped the reply offered in `threadId` at comment `newest`: not offered again until someone writes there. */
+	async skipThreadReply(repoId: string, reviewId: string, threadId: string, newest: string): Promise<void> {
+		this.repo(repoId)
+		await this.store.update((d) => {
+			const r = d.repos[repoId]?.reviews[reviewId]
+			if (r) r.skippedReplies = { ...(r.skippedReplies ?? {}), [threadId]: newest }
+		})
 	}
 
 	/**
