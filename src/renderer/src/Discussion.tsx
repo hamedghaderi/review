@@ -12,6 +12,8 @@ import type {
 import { describeLeaks, findLeaks } from '../../shared/leaks.ts'
 import { BlockMark } from './BlockMark.tsx'
 import { announce } from './announce.ts'
+import { SuggestedReply } from './SuggestedReply.tsx'
+import type { SuggestHandlers } from './suggestions.ts'
 import { ago } from './branches.ts'
 import { asksYou, isNewSince, matchesThread, SINCE_ORDER, sinceMine, type SinceMine, type ThreadFilter } from './discussed.ts'
 import { rangeLabel } from './diffModel.ts'
@@ -386,6 +388,7 @@ export function ThreadReplyBox({
 	modelPicker,
 	asked = false,
 	refute = false,
+	suggest,
 }: {
 	t: DiscussionThread
 	onReply: ReplyFn
@@ -393,7 +396,10 @@ export function ThreadReplyBox({
 	modelPicker?: ReactNode
 	asked?: boolean
 	refute?: boolean // a bot started it and Review's check found it likely wrong: offer a draft that says why
+	suggest?: SuggestHandlers // what the latest run would say here (issue #373)
 }) {
+	const suggestion = suggest?.get(t.id)
+	const [handled, setHandled] = useState<string | null>(null) // the suggestion sent or skipped here, until the list is read again
 	const [open, setOpen] = useState(false)
 	const [text, setText] = useState('')
 	const [busy, setBusy] = useState(false)
@@ -405,6 +411,9 @@ export function ThreadReplyBox({
 	const ref = useRef<HTMLTextAreaElement>(null)
 	const mention = useMentionCommand(text, ref, (next) => setText(next))
 	if (t.resolved === null) return null
+	const key = suggestion && `${suggestion.threadId}:${suggestion.newest}`
+	if (suggestion && suggest && !open && handled !== key)
+		return <SuggestedReply key={key} s={suggestion} handlers={suggest} onReply={onReply} onDone={() => setHandled(key!)} />
 	// What you already typed stays; the draft goes after it.
 	const draft = async (): Promise<void> => {
 		if (!onDraft || drafting) return
@@ -537,7 +546,17 @@ export function ThreadReplyBox({
  * A thread on a file that isn't in this snapshot, so it can't open in the code: its comments open here instead, in
  * full (folded sections, hidden-text notes), rather than leaving only the preview.
  */
-function ReadHere({ t, children }: { t: DiscussionThread; children: ReactNode }) {
+function ReadHere({
+	t,
+	children,
+	onReply,
+	suggest,
+}: {
+	t: DiscussionThread
+	children: ReactNode
+	onReply?: ReplyFn
+	suggest?: SuggestHandlers
+}) {
 	const [open, setOpen] = useState(false)
 	return (
 		<div className="comment-item static">
@@ -560,6 +579,7 @@ function ReadHere({ t, children }: { t: DiscussionThread; children: ReactNode })
 					<MoreOnGitHub t={t} />
 				</div>
 			)}
+			{onReply && suggest?.get(t.id) && <ThreadReplyBox t={t} onReply={onReply} suggest={suggest} />}
 		</div>
 	)
 }
@@ -580,6 +600,7 @@ export function ThreadCard({
 	modelPicker,
 	mine,
 	check,
+	suggest,
 }: {
 	thread: DiscussionThread
 	onReply?: ReplyFn
@@ -587,6 +608,7 @@ export function ThreadCard({
 	modelPicker?: ReactNode
 	mine?: MyLastReview | null
 	check?: BotThreadCheck // the newest run's check of the bot comment that started it
+	suggest?: SuggestHandlers
 }) {
 	const from = firstNew(t.comments, mine)
 	const asked = asksYou(t, mine?.viewer ?? null)
@@ -646,6 +668,7 @@ export function ThreadCard({
 							modelPicker={modelPicker}
 							asked={asked}
 							refute={check?.verdict === 'wrong' && !check.error}
+							suggest={suggest}
 						/>
 					)}
 				</>
@@ -703,10 +726,12 @@ interface PanelProps {
 	onOpen(t: DiscussionThread): void
 	onConnect(): void
 	botChecks?: ReadonlyMap<string, BotThreadCheck> // the newest run's checks of bot threads, by thread id
+	onReply?: ReplyFn // for suggested replies in threads that can't open in the code
+	suggest?: SuggestHandlers
 }
 
 /** Everything already said on the PR: threads by file (open first), review summaries and the conversation. */
-export function DiscussionPanel({ discussion: d, loading, files, onRefresh, onOpen, onConnect, botChecks }: PanelProps) {
+export function DiscussionPanel({ discussion: d, loading, files, onRefresh, onOpen, onConnect, botChecks, onReply, suggest }: PanelProps) {
 	const order = new Map(files.map((f, i) => [f.key, i]))
 	const rank = (t: DiscussionThread): number => (t.resolved === true ? 2 : t.resolved === null ? 1 : 0)
 	const threads = [...(d?.threads ?? [])].sort(
@@ -858,6 +883,7 @@ export function DiscussionPanel({ discussion: d, loading, files, onRefresh, onOp
 										<StatusPills t={t} />
 										{botChecks?.get(t.id) && <BotCheckBadge check={botChecks.get(t.id)!} />}
 										{!t.placed && t.fileKey && <span className="gh-pill">Listed with the file</span>}
+										{suggest?.get(t.id) && <span className="gh-pill accent">Reply suggested</span>}
 									</div>
 									<div className="ci-body">
 										<b>{t.comments[0]?.author ?? 'unknown user'}:</b> {t.comments[0] && commentText(t.comments[0])}
@@ -880,7 +906,7 @@ export function DiscussionPanel({ discussion: d, loading, files, onRefresh, onOp
 									{row}
 								</button>
 							) : (
-								<ReadHere key={t.id} t={t}>
+								<ReadHere key={t.id} t={t} onReply={onReply} suggest={suggest}>
 									{row}
 								</ReadHere>
 							)

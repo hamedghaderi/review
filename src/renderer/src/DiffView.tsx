@@ -17,6 +17,7 @@ import type {
 import { CommentCard, Composer, DraftStub, QuestionCard, type PostedState } from './Comment.tsx'
 import { FindingAskSection } from './FindingAsk.tsx'
 import { ThreadCard, type DraftFn, type ReplyFn } from './Discussion.tsx'
+import type { SuggestHandlers } from './suggestions.ts'
 import { useSymbolLinks, isMod, type SymbolRequest } from './SymbolNav.tsx'
 import { describeHiddenChars, hiddenInHunks } from '../../shared/hiddenChars.ts'
 import { CodeText } from './CodeText.tsx'
@@ -95,6 +96,7 @@ interface Props {
 	findingFor?(findingId: string): { finding: Finding; disabled: string | null } | null // that finding, for Ask AI in the card
 	onAskFinding?(finding: Finding, question: string): Promise<string | null> // returns why it failed, or null
 	onReply?: ReplyFn // reply to / resolve a GitHub thread (PR reviews)
+	suggest?: SuggestHandlers // replies the latest run suggests, offered in their threads (issue #373)
 	onDraftReply?: DraftFn // an AI draft of your reply in a GitHub thread
 	mine?: MyLastReview | null // your last review on the PR, to mark the replies since
 	botChecks?: ReadonlyMap<string, BotThreadCheck> // the newest run's checks of bot threads, by thread id
@@ -403,7 +405,8 @@ export function DiffView(p: Props) {
 			}
 		}
 		const items: Array<Item> = [
-			...p.comments.map((c): Item => ({ kind: 'comment', c })),
+			// A reply that its GitHub thread already shows is read there, not twice (issue #373).
+			...p.comments.filter((c) => !p.published.get(c.id)?.inThread).map((c): Item => ({ kind: 'comment', c })),
 			...p.questions.map((q): Item => ({ kind: 'question', q })),
 			...p.drafts.filter((d) => d.commentId === null || d.id === p.activeDraftId).map((d): Item => ({ kind: 'draft', d })),
 		]
@@ -639,6 +642,7 @@ export function DiffView(p: Props) {
 					modelPicker={p.askModelPicker}
 					mine={p.mine}
 					check={p.botChecks?.get(it.t.id)}
+					suggest={p.suggest}
 				/>
 			)
 		if (it.kind === 'question') {
@@ -672,6 +676,7 @@ export function DiffView(p: Props) {
 					onDraft={p.onDraftReply}
 					modelPicker={p.askModelPicker}
 					mine={p.mine}
+					suggest={p.suggest}
 				/>
 			)
 		}
