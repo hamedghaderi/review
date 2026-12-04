@@ -728,6 +728,79 @@ export function DiffView(p: Props) {
 		)
 	}
 
+	// Built only when what a line shows changes, not on every render of the diff: ticking Viewed re-rendered every row,
+	// which was slow on long diffs, mostly in the development build (issue #378).
+	const clickLineRef = useRef(clickLine)
+	clickLineRef.current = clickLine
+	const ra = p.reveal?.mark && p.reveal.fileKey === file.key ? p.reveal.anchor : null
+	const [selSide, selStart, selEnd] = activeRange ? [activeRange.side, activeRange.start, activeRange.end] : [null, 0, 0]
+	const lineEls = useMemo(
+		() =>
+			rows.map((row, i) => {
+				if (row.t !== 'line') return null
+				const l = row.line
+				const selOld = selSide === 'old' && l.oldNo !== null && l.oldNo >= selStart && l.oldNo <= selEnd
+				const selNew = selSide === 'new' && l.newNo !== null && l.newNo >= selStart && l.newNo <= selEnd
+				const h = p.highlight
+				const hNo = h?.side === 'old' ? l.oldNo : h?.side === 'new' ? l.newNo : null
+				const found = h !== null && hNo !== null && hNo >= (h.startLine ?? 0) && hNo <= (h.endLine ?? 0)
+				const jumped = !!ra?.side && (ra.side === 'old' ? l.oldNo : l.newNo) === ra.startLine
+				const marked =
+					(l.oldNo !== null && commentedLines.has(`old${l.oldNo}`)) || (l.newNo !== null && commentedLines.has(`new${l.newNo}`))
+				const line = (
+					<div
+						data-row={i}
+						className={`row line ${l.kind} ${selOld || selNew ? 'sel' : ''} ${found ? 'finding-hl' : ''} ${marked ? 'marked' : ''} ${jumped ? 'jump-target' : ''}`}
+					>
+						<button
+							className="ln"
+							disabled={l.oldNo === null}
+							onClick={(e) => clickLineRef.current(i, 'old', e.shiftKey)}
+							title={l.oldNo === null ? undefined : `Old line ${l.oldNo}. Click to select, Shift-click to extend.`}
+							tabIndex={-1}
+						>
+							{l.oldNo ?? ''}
+						</button>
+						<button
+							className="ln"
+							disabled={l.newNo === null}
+							onClick={(e) => clickLineRef.current(i, 'new', e.shiftKey)}
+							title={l.newNo === null ? undefined : `New line ${l.newNo}. Click to select, Shift-click to extend.`}
+							tabIndex={-1}
+						>
+							{l.newNo ?? ''}
+						</button>
+						<span className="mark" aria-hidden>
+							{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}
+						</span>
+						<span className="code">
+							<CodeText
+								text={l.text}
+								tokens={(l.kind === 'del' ? oldTokens?.[l.oldNo! - 1] : newTokens?.[l.newNo! - 1]) ?? null}
+								fileStart={(l.kind === 'del' ? l.oldNo : l.newNo) === 1}
+							/>
+							{l.noNewline && (
+								<span className="eol" title="No newline at end of file">
+									{' '}
+									⏎̸
+								</span>
+							)}
+						</span>
+					</div>
+				)
+				// The row as it is when no cards sit below it, which is most rows.
+				return {
+					line,
+					alone: (
+						<div key={row.key} className="row-wrap">
+							{line}
+						</div>
+					),
+				}
+			}),
+		[rows, selSide, selStart, selEnd, p.highlight, ra, commentedLines, oldTokens, newTokens],
+	)
+
 	const renderRow = (row: Row, i: number): React.ReactNode => {
 		if (row.t === 'hunk') {
 			const h = row.hunk
@@ -774,58 +847,12 @@ export function DiffView(p: Props) {
 				</div>
 			)
 		}
-		const l = row.line
-		const selOld = activeRange?.side === 'old' && l.oldNo !== null && l.oldNo >= activeRange.start && l.oldNo <= activeRange.end
-		const selNew = activeRange?.side === 'new' && l.newNo !== null && l.newNo >= activeRange.start && l.newNo <= activeRange.end
-		const h = p.highlight
-		const hNo = h?.side === 'old' ? l.oldNo : h?.side === 'new' ? l.newNo : null
-		const found = h !== null && hNo !== null && hNo >= (h.startLine ?? 0) && hNo <= (h.endLine ?? 0)
-		const ra = p.reveal?.mark && p.reveal.fileKey === file.key ? p.reveal.anchor : null
-		const jumped = !!ra?.side && (ra.side === 'old' ? l.oldNo : l.newNo) === ra.startLine
-		const marked = (l.oldNo !== null && commentedLines.has(`old${l.oldNo}`)) || (l.newNo !== null && commentedLines.has(`new${l.newNo}`))
 		const items = byRow.get(i)
+		if (!items) return lineEls[i]!.alone
 		return (
 			<div key={row.key} className="row-wrap">
-				<div
-					data-row={i}
-					className={`row line ${l.kind} ${selOld || selNew ? 'sel' : ''} ${found ? 'finding-hl' : ''} ${marked ? 'marked' : ''} ${jumped ? 'jump-target' : ''}`}
-				>
-					<button
-						className="ln"
-						disabled={l.oldNo === null}
-						onClick={(e) => clickLine(i, 'old', e.shiftKey)}
-						title={l.oldNo === null ? undefined : `Old line ${l.oldNo}. Click to select, Shift-click to extend.`}
-						tabIndex={-1}
-					>
-						{l.oldNo ?? ''}
-					</button>
-					<button
-						className="ln"
-						disabled={l.newNo === null}
-						onClick={(e) => clickLine(i, 'new', e.shiftKey)}
-						title={l.newNo === null ? undefined : `New line ${l.newNo}. Click to select, Shift-click to extend.`}
-						tabIndex={-1}
-					>
-						{l.newNo ?? ''}
-					</button>
-					<span className="mark" aria-hidden>
-						{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}
-					</span>
-					<span className="code">
-						<CodeText
-							text={l.text}
-							tokens={(l.kind === 'del' ? oldTokens?.[l.oldNo! - 1] : newTokens?.[l.newNo! - 1]) ?? null}
-							fileStart={(l.kind === 'del' ? l.oldNo : l.newNo) === 1}
-						/>
-						{l.noNewline && (
-							<span className="eol" title="No newline at end of file">
-								{' '}
-								⏎̸
-							</span>
-						)}
-					</span>
-				</div>
-				{items && <div className="inline-items">{items.map(renderItem)}</div>}
+				{lineEls[i]!.line}
+				<div className="inline-items">{items.map(renderItem)}</div>
 			</div>
 		)
 	}
