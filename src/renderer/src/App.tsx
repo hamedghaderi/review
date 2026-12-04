@@ -938,6 +938,13 @@ export function App() {
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent): void => {
 			if (document.querySelector('.modal')) return
+			// Escape lets go of focus anywhere, so Space and the plain-key shortcuts act on the open file again. Whatever
+			// uses Escape itself (a comment box, a menu, the find bar) claims it first with preventDefault.
+			if (e.key === 'Escape' && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+				const at = document.activeElement
+				if (at instanceof HTMLElement && at !== document.body) at.blur()
+				return
+			}
 			const dir = isKey(e, 'paneNext') ? 1 : isKey(e, 'panePrev') ? -1 : 0
 			if (dir && cyclePane(dir)) return e.preventDefault()
 			if (!e.metaKey && !e.ctrlKey && !e.altKey && isTyping(document.activeElement)) return
