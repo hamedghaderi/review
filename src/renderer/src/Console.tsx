@@ -139,7 +139,7 @@ export function Console({
 			}
 			case 'resolve': {
 				const why = actions.resolve()
-				return say(line, why ?? 'Opened your threads the run found fixed. Nothing is resolved until you say so there.', !!why)
+				return say(line, why ?? 'Opened the first thread with a suggested reply. Nothing is sent until you send it there.', !!why)
 			}
 			case 'review': {
 				const r = await actions.review(c.scope)

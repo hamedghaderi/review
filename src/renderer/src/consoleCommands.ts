@@ -41,7 +41,7 @@ export const COMMANDS: ReadonlyArray<CommandHelp> = [
 	{ name: 'request-changes', usage: 'request-changes', about: 'Open the submit dialog, set to Request changes' },
 	{ name: 'comment', usage: 'comment', about: 'Open the submit dialog, set to Comment' },
 	{ name: 'submit', usage: 'submit', about: 'Open the submit dialog' },
-	{ name: 'resolve', usage: 'resolve', about: 'Open the list of your threads the newest run found fixed' },
+	{ name: 'resolve', usage: 'resolve', about: 'Go to the first thread where the newest run suggests a reply' },
 	{ name: 'clear', usage: 'clear', about: 'Clear the console' },
 	{ name: 'help', usage: 'help', about: 'List the commands' },
 ]

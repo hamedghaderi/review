@@ -19,6 +19,7 @@ import { useGifCommand } from './GifPicker.tsx'
 import { useMentionCommand } from './Mention.tsx'
 import { tabKey } from './tabKey.ts'
 import { asksYou } from './discussed.ts'
+import type { SuggestHandlers } from './suggestions.ts'
 import { rangeLabel } from './diffModel.ts'
 import { RichText } from './RichText.tsx'
 import { AnswerText } from './CodeText.tsx'
@@ -188,6 +189,7 @@ export interface PostedState {
 	url: string | null // its published copy; null: not posted yet
 	edited: boolean // changed here since it was posted
 	thread: DiscussionThread | null // the thread it started, once the discussion is read
+	inThread?: boolean // a reply (issue #373) that its thread on GitHub shows, so it is read there
 }
 
 interface CardProps {
@@ -203,6 +205,7 @@ interface CardProps {
 	modelPicker?: React.ReactNode // the model for questions, which writes the draft
 	mine?: MyLastReview | null // your last review on the PR, to mark the replies since
 	asking?: ReactNode // Ask AI about the finding it was made from, open in the card
+	suggest?: SuggestHandlers // what the latest run would say in the thread it started (issue #373)
 }
 
 /** Where your comment stands: only here, on GitHub, or on GitHub with a newer edit not sent yet. */
@@ -248,6 +251,7 @@ export function CommentCard({
 	modelPicker,
 	mine,
 	asking,
+	suggest,
 }: CardProps) {
 	const thread = posted?.thread ?? null
 	const replies = thread ? thread.comments.slice(1) : []
@@ -294,7 +298,9 @@ export function CommentCard({
 				</div>
 			))}
 			{thread && <MoreOnGitHub t={thread} />}
-			{thread && onReply && <ThreadReplyBox t={thread} onReply={onReply} onDraft={onDraft} modelPicker={modelPicker} asked={asked} />}
+			{thread && onReply && (
+				<ThreadReplyBox t={thread} onReply={onReply} onDraft={onDraft} modelPicker={modelPicker} asked={asked} suggest={suggest} />
+			)}
 			{asking}
 		</div>
 	)

@@ -85,7 +85,7 @@ import { ContextPanel } from './ContextPanel.tsx'
 import type { PostedState } from './Comment.tsx'
 import { discussedAt, hasReply, ownThread } from './discussed.ts'
 import { NoteSuggestionBanner } from './NoteSuggestions.tsx'
-import { RepliesDialog, RepliesText } from './FixedThreads.tsx'
+import { threadSuggestions, type SuggestHandlers } from './suggestions.ts'
 import { ActionQueue } from './ActionQueue.tsx'
 import { DiscussionPanel } from './Discussion.tsx'
 import { FindingsPanel } from './FindingsPanel.tsx'
@@ -1298,10 +1298,8 @@ export function App() {
 	// Your threads from findings the latest run found gone, double-checked (issue #193): offered for resolving, never resolved
 	// for you. Read again when a double-check lands on the run, and after you resolve some.
 	const [fixed, setFixed] = useState<{ reviewId: string; rows: Array<FixedThread> } | null>(null)
-	const [fixedOpen, setFixedOpen] = useState(false)
 	const [fixedTick, setFixedTick] = useState(0)
-	const [fixedDismissed, setFixedDismissed] = useState<Set<string>>(new Set()) // run ids you said "not now" for
-	// And the replies the AI suggests in open threads after that run (issue #356), offered in the same banner and dialog.
+	// And the replies the AI suggests in open threads after that run (issue #356). Both are offered in their threads (issue #373).
 	const [suggested, setSuggested] = useState<{ reviewId: string; rows: Array<ThreadReply> } | null>(null)
 	const fixedKey = lastFinished
 		? `${lastFinished.id}:${(lastFinished.history?.gone ?? []).map((g) => g.check?.verdict ?? '-').join('')}:${lastFinished.replies?.length ?? '-'}`
@@ -1321,14 +1319,32 @@ export function App() {
 			if (r.ok && comparisonIdRef.current === id) setSuggested({ reviewId: id, rows: r.value })
 		})
 	}, [session?.repo.id, comparison?.id, fixedKey, fixedTick]) // eslint-disable-line react-hooks/exhaustive-deps
-	const fixedRows = comparison && fixed?.reviewId === comparison.id ? fixed.rows : []
-	const fixedConfirmed = fixedRows.filter((r) => r.state === 'confirmed').length
-	// A thread offered as fixed (double-checked) isn't offered a second reply as well.
-	const replyRows =
-		comparison && suggested?.reviewId === comparison.id
-			? suggested.rows.filter((r) => !fixedRows.some((f) => f.state === 'confirmed' && f.threadId === r.threadId))
-			: []
-	const offerFixed = !!lastFinished && !fixedDismissed.has(lastFinished.id) && fixedConfirmed + replyRows.length > 0
+	const suggestions = useMemo(
+		() =>
+			threadSuggestions(
+				comparison && fixed?.reviewId === comparison.id ? fixed.rows : [],
+				comparison && suggested?.reviewId === comparison.id ? suggested.rows : [],
+			),
+		[comparison, fixed, suggested],
+	)
+	const suggest: SuggestHandlers | undefined =
+		session && comparison?.pr
+			? {
+					get: (id) => suggestions.get(id),
+					skip: async (x) => {
+						const r = await window.review.skipThreadReply(session.repo.id, comparison.id, x.threadId, x.newest)
+						if (!r.ok) return r.error.message
+						setFixedTick((t) => t + 1)
+						return null
+					},
+					sent: (x, body) => {
+						// Emptied and only resolved counts as not sent, as for a drafted reply.
+						if (x.reply?.textId && body) void window.review.aiReplySent(session.repo.id, x.reply.textId, x.reply.reply, body)
+						setFixedTick((t) => t + 1)
+					},
+					patch: (f) => window.review.fixedPatch(session.repo.id, comparison.id, f.runId, f.findingId),
+				}
+			: undefined
 	// Members the newest finished run didn't wait for: who is still reviewing, and the findings they added since the conclusion.
 	const stillReviewing = (lastFinished?.team?.members ?? []).filter((m) => m.late && m.status === 'running').map((m) => m.role)
 	const unreadLate = lateUnread(conclusion, lastFinished)
@@ -1403,8 +1419,10 @@ export function App() {
 		},
 		resolve: () => {
 			if (!comparison?.pr) return 'This review is not of a pull request.'
-			if (!fixedConfirmed && !replyRows.length) return 'The newest run found no thread fixed and suggested no replies.'
-			setFixedOpen(true)
+			const t = threads.find((x) => suggestions.has(x.id))
+			if (!t) return 'The newest run found no thread fixed and suggested no replies.'
+			if (t.fileKey) openThread(t)
+			else setRightTab('github') // a file this snapshot doesn't have: its thread opens in the panel
 			return null
 		},
 	}
@@ -1676,10 +1694,13 @@ export function App() {
 		for (const c of fileComments) {
 			const pub = review?.publication?.comments[c.id]
 			const url = pub?.url ?? c.carried?.published?.url ?? null
+			// A reply (issue #373) sits in someone's thread, which shows it once GitHub has it.
+			const answered = c.replyTo ? fileThreads.find((t) => t.id === c.replyTo) : undefined
 			m.set(c.id, {
 				url,
 				edited: !!pub && pub.body !== c.body,
-				thread: url || pub ? ownThread(fileThreads, ownIds(c.id)) : null,
+				thread: url || pub ? (c.replyTo ? null : ownThread(fileThreads, ownIds(c.id))) : null,
+				inThread: !!pub && !(pub.body !== c.body) && !!answered?.comments.some((x) => x.id === pub.githubId),
 			})
 		}
 		return m
@@ -2391,27 +2412,6 @@ export function App() {
 													</>
 												),
 											},
-										!!comparison.pr &&
-											offerFixed &&
-											!!lastFinished && {
-												key: 'replies',
-												text: <RepliesText fixed={fixedConfirmed} replies={replyRows.length} />,
-												actions: (
-													<>
-														<button className="btn small primary" onClick={() => setFixedOpen(true)}>
-															Review replies…
-														</button>
-														<button
-															className="btn small ghost"
-															onClick={() => setFixedDismissed((d) => new Set(d).add(lastFinished.id))}
-															aria-label="Not now"
-															title="Not now"
-														>
-															✕
-														</button>
-													</>
-												),
-											},
 									]}
 								/>
 							)}
@@ -2725,6 +2725,7 @@ export function App() {
 																	}
 																: undefined
 														}
+														suggest={suggest}
 														onLookup={(r) => void lookup(r)}
 														placeRef={placeRef}
 													/>
@@ -2828,6 +2829,17 @@ export function App() {
 													onOpen={openThread}
 													onConnect={() => openSettings('github')}
 													botChecks={botChecks}
+													suggest={suggest}
+													onReply={
+														session && comparison
+															? async (threadId, body, resolve) => {
+																	const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, body, resolve)
+																	if (!r.ok) return r.error.message
+																	loadDiscussion(session.repo.id, comparison.id)
+																	return null
+																}
+															: undefined
+													}
 												/>
 											) : rightTab === 'comments' || rightTab === 'github' ? (
 												<CommentsPanel
@@ -2929,27 +2941,6 @@ export function App() {
 						/>
 					)}
 				</div>
-				{fixedOpen && session && comparison?.pr && (
-					<RepliesDialog
-						fixed={fixedRows}
-						replies={replyRows}
-						loadPatch={(r) => window.review.fixedPatch(session.repo.id, comparison.id, r.runId, r.findingId)}
-						onSend={async (threadId, body, resolve) => {
-							const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, body, resolve)
-							return r.ok ? null : r.error.message
-						}}
-						onSkip={async (threadId, newest) => {
-							const r = await window.review.skipThreadReply(session.repo.id, comparison.id, threadId, newest)
-							return r.ok ? null : r.error.message
-						}}
-						onSent={(textId, draft, sent) => void window.review.aiReplySent(session.repo.id, textId, draft, sent)}
-						onClose={() => {
-							setFixedOpen(false)
-							setFixedTick((t) => t + 1)
-							loadDiscussion(session.repo.id, comparison.id)
-						}}
-					/>
-				)}
 				{publishOpen && session && comparison?.pr && github && (
 					<PublishDialog
 						repoId={session.repo.id}

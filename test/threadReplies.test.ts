@@ -166,3 +166,45 @@ test('automatic replies (Submit): under the AI mark, resolving only your threads
 		['open', '🤖 Written by AI (claude-sonnet-5-5) and posted automatically.\n\nNot yet: `total()` still skips it.', false],
 	])
 })
+
+test('suggestions in threads: a double-checked fixed thread wins over a drafted reply; the rest resolve only threads you started', async () => {
+	const { threadSuggestions } = await import('../src/renderer/src/suggestions.ts')
+	const fixed = (threadId: string, state: 'confirmed' | 'not-confirmed') => ({
+		runId: 'r',
+		findingId: `f-${threadId}`,
+		title: 'Off by one',
+		place: 'src/a.ts:3',
+		threadId,
+		url: null,
+		state,
+		reason: null,
+		commit: 'abcdef1234',
+		newest: 'n',
+		since: 'h0',
+	})
+	const reply = (threadId: string, yours: boolean, stance: 'settled' | 'open') => ({
+		threadId,
+		newest: 'n',
+		stance,
+		reply: `About ${threadId}.`,
+		model: 'm',
+		connectionId: null,
+		url: null,
+		place: 'src/a.ts:3',
+		startedBy: yours ? 'me' : 'alice',
+		yours,
+		last: { author: 'alice', bot: false, body: 'Done.' },
+	})
+	const s = threadSuggestions(
+		[fixed('t1', 'confirmed'), fixed('t2', 'not-confirmed')],
+		[reply('t1', true, 'open'), reply('t2', true, 'settled'), reply('t3', false, 'settled')],
+	)
+	assert.deepEqual(
+		[...s.values()].map((x) => [x.threadId, x.text, x.resolve, x.canResolve]),
+		[
+			['t1', 'Fixed in abcdef1.', true, true],
+			['t2', 'About t2.', true, true],
+			['t3', 'About t3.', false, false],
+		],
+	)
+})
