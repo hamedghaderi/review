@@ -34,6 +34,7 @@ import {
 import { createJourney, findingBeat, lookupBeat, verdictTone } from './journey.ts'
 import { createNotebook, settleSuspicions, SUSPICION_INSTRUCTIONS, SUSPICION_TOOL, type Notebook } from './suspicions.ts'
 import { addCost } from '../../shared/cost.ts'
+import { nearAnchor } from '../../shared/findings.ts'
 import type { PersonaId } from '../../shared/personas.ts'
 import type { LinkedIssue } from '../github.ts'
 import type { RequestImage } from './provider.ts'
@@ -681,6 +682,7 @@ export function startRun(
 			await mergeDuplicates()
 			await verifyBlocking()
 			await checkBotThreads()
+			markReplies()
 			await suggestReplies()
 			const pkg = pkgs[0]
 			const first = finish(pkg)
@@ -1207,7 +1209,8 @@ export function startRun(
 		if (retry || !whole || overBudget || controller.signal.aborted || run.status !== 'running') return
 		const viewer = discussion?.viewer
 		if (!discussion || !viewer) return
-		const threads = replyCandidates(discussion, input.comparison.pr?.author ?? null)
+		const taken = new Set(run.findings.flatMap((f) => (f.replyTo ? [f.replyTo] : [])))
+		const threads = replyCandidates(discussion, input.comparison.pr?.author ?? null, taken)
 		const usable = workers.filter((w) => !w.stopped && w.member?.status !== 'failed')
 		if (!threads.length || !usable.length) return
 		const newest = (t: DiscussionThread): string => t.comments.filter((c) => !c.pending).at(-1)!.id
@@ -1242,6 +1245,23 @@ export function startRun(
 		}
 		run.replies = replies.filter((r): r is SuggestedReply => r !== null)
 		emit()
+	}
+
+	/**
+	 * A finding that raises an earlier thread again goes in that thread as a reply while the thread still sits on its
+	 * lines; elsewhere it stays a comment of its own that links back (issue #373). The thread then gets nothing else from
+	 * the reply step, so the same point is never made twice.
+	 */
+	function markReplies(): void {
+		const threads = new Map((discussion?.threads ?? []).map((t) => [t.id, t]))
+		for (const f of run.findings) {
+			const t = f.raisedBefore && !f.mergedInto ? threads.get(f.raisedBefore.threadId) : undefined
+			const p = t?.placed
+			if (t && p && nearAnchor(f.anchor, { fileKey: p.fileKey, side: t.side ?? 'new', startLine: p.startLine, endLine: p.endLine }))
+				f.replyTo = t.id
+		}
+		const taken = new Set(run.findings.flatMap((f) => (f.replyTo ? [f.replyTo] : [])))
+		if (run.replies) run.replies = run.replies.filter((r) => !taken.has(r.threadId))
 	}
 
 	/** The run's finding is at the thread's lines (same file, within 3 lines). */
@@ -1660,6 +1680,7 @@ export function startRun(
 		try {
 			await checkNearMisses()
 			await verifyBlocking()
+			markReplies()
 		} catch (e) {
 			notice(`The late findings could not be double-checked: ${e instanceof Error ? e.message : String(e)}`)
 		}

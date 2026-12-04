@@ -633,6 +633,7 @@ export interface ReviewComment {
 	updatedAt: string
 	findingId: string | null // set when the comment was added from an AI finding
 	carried?: CarriedFrom | null // copied from an earlier snapshot of the review; written by the main process only
+	replyTo?: string | null // DiscussionThread.id: posted as a reply in that GitHub thread, not as a thread of its own (issue #373)
 }
 
 /** Where a comment came from when it was carried forward to a newer snapshot. */
@@ -651,6 +652,7 @@ export interface CommentDraft {
 	body: string
 	commentId: string | null // set when editing an existing comment
 	findingId: string | null
+	replyTo?: string | null // see ReviewComment.replyTo
 	updatedAt: string
 }
 
@@ -880,6 +882,7 @@ export type PublishPlacement =
 	| { kind: 'line'; path: string; side: 'LEFT' | 'RIGHT'; line: number; startLine: number | null }
 	| { kind: 'file'; path: string }
 	| { kind: 'outside-diff'; path: string; reason: string }
+	| { kind: 'reply'; path: string; threadId: string }
 
 export interface PublishItem {
 	commentId: string
@@ -1381,6 +1384,7 @@ export interface Finding {
 	thread?: Array<FindingMessage> // questions you asked about it, and the answers
 	alsoBy?: Array<string> // other team members that reported the same problem
 	raisedBefore?: RaisedBefore | null // since reviewer-2026-10-16.1: a GitHub thread on the PR already raised it
+	replyTo?: string | null // raisedBefore's thread, when it is still on the finding's lines: the finding goes in it as a reply (issue #373)
 	underNote?: UnderNote | null // since reviewer-2026-11-23.2: raised although a reviewer note of yours covers it
 	suspicion?: string // the suspicion it settles, as the run's journey names it (issue #299)
 	carried?: CarriedFinding | null // copied from an earlier snapshot's run because its file's diff did not change

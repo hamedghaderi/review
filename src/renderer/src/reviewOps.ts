@@ -56,7 +56,15 @@ export function submitDraft(r: Review, id: string): Review {
 			comments: r.comments.map((c) => (c.id === d.commentId ? { ...c, body: d.body, anchor: d.anchor, updatedAt: t } : c)),
 		}
 	}
-	const c: ReviewComment = { id: crypto.randomUUID(), anchor: d.anchor, body: d.body, createdAt: t, updatedAt: t, findingId: d.findingId }
+	const c: ReviewComment = {
+		id: crypto.randomUUID(),
+		anchor: d.anchor,
+		body: d.body,
+		createdAt: t,
+		updatedAt: t,
+		findingId: d.findingId,
+		...(d.replyTo ? { replyTo: d.replyTo } : {}),
+	}
 	return { ...r, drafts, comments: [...r.comments, c] }
 }
 
@@ -65,7 +73,15 @@ export function editComment(r: Review, commentId: string): { review: Review; id:
 	if (existing) return { review: r, id: existing.id }
 	const c = r.comments.find((x) => x.id === commentId)
 	if (!c) return { review: r, id: '' }
-	const d: CommentDraft = { id: crypto.randomUUID(), anchor: c.anchor, body: c.body, commentId, findingId: c.findingId, updatedAt: now() }
+	const d: CommentDraft = {
+		id: crypto.randomUUID(),
+		anchor: c.anchor,
+		body: c.body,
+		commentId,
+		findingId: c.findingId,
+		...(c.replyTo ? { replyTo: c.replyTo } : {}),
+		updatedAt: now(),
+	}
 	return { review: { ...r, drafts: [...r.drafts, d] }, id: d.id }
 }
 
@@ -94,7 +110,7 @@ export function acceptFinding(
 	f: Finding,
 	roots: Map<string, string>,
 ): { review: Review; draftId: string | null; commentId: string | null; created: boolean } {
-	const link = findingLink(r, roots, f.id, f.carried?.comment ?? null)
+	const link = findingLink(r, roots, f, f.carried?.comment ?? null)
 	if (link) return { review: r, draftId: link.draft?.id ?? null, commentId: link.comment?.id ?? null, created: false }
 	const d: CommentDraft = {
 		id: crypto.randomUUID(),
@@ -102,6 +118,7 @@ export function acceptFinding(
 		body: findingCommentBody(f),
 		commentId: null,
 		findingId: f.id,
+		...(f.replyTo ? { replyTo: f.replyTo } : {}),
 		updatedAt: now(),
 	}
 	const findingDecisions = { ...r.findingDecisions }

@@ -154,7 +154,13 @@ export class Publisher {
 		// Pending comments already recorded, or adopted below, aren't adopted again.
 		const claimed = new Set(Object.values(r.publication?.comments ?? {}).map((p) => p.githubId))
 		const adopted: Array<{ commentId: string; githubId: string; url: string; body: string }> = []
-		const sends: Array<{ c: ReviewComment; write: 'thread' | 'update'; thread: ThreadInput; prev?: PublishedComment; file: boolean }> = []
+		const sends: Array<{
+			c: ReviewComment
+			write: 'thread' | 'reply' | 'update'
+			thread: ThreadInput
+			prev?: PublishedComment
+			file: boolean
+		}> = []
 		for (const commentId of commentIds) {
 			const c = r.comments.find((x) => x.id === commentId)
 			if (!c) {
@@ -191,7 +197,12 @@ export class Publisher {
 				done(commentId, 'published', null, found.url)
 				continue
 			}
-			sends.push({ c, write: 'thread', thread, file: thread.subjectType === 'FILE' && item.placement.kind === 'outside-diff' })
+			sends.push({
+				c,
+				write: item.placement.kind === 'reply' ? 'reply' : 'thread',
+				thread,
+				file: thread.subjectType === 'FILE' && item.placement.kind === 'outside-diff',
+			})
 		}
 
 		let reviewInfo: { id: string; url: string } | null = pending
@@ -211,7 +222,7 @@ export class Publisher {
 			if (!(e instanceof AppFail) || FATAL.has(e.code)) throw e
 			for (const s of list) done(s.c.id, 'failed', e.message, null, true)
 		}
-		if (!reviewInfo && sends.some((s) => s.write === 'thread')) {
+		if (!reviewInfo && sends.some((s) => s.write !== 'update')) {
 			// Two steps, because addPullRequestReview's inline threads cannot be file-level (they have no subjectType).
 			// An empty pending review left by a failure in between is found and reused by the next attempt.
 			try {
@@ -220,7 +231,7 @@ export class Publisher {
 				reviewInfo = info
 			} catch (e) {
 				failAll(
-					sends.filter((s) => s.write === 'thread'),
+					sends.filter((s) => s.write !== 'update'),
 					e,
 				)
 			}
@@ -234,7 +245,9 @@ export class Publisher {
 					batch.map((s): ReviewWrite =>
 						s.write === 'update'
 							? { kind: 'update', commentId: s.prev!.githubId, body: s.thread.body }
-							: { kind: 'thread', reviewId: reviewInfo!.id, thread: s.thread },
+							: s.write === 'reply' && s.c.replyTo
+								? { kind: 'reply', reviewId: reviewInfo!.id, threadId: s.c.replyTo, body: s.thread.body }
+								: { kind: 'thread', reviewId: reviewInfo!.id, thread: s.thread },
 					),
 				)
 			} catch (e) {
@@ -341,15 +354,18 @@ export class Publisher {
 	private async item(r: Review, c: ReviewComment): Promise<PublishItem> {
 		const old = c.carried?.outdated
 		const path = c.anchor.newPath ?? c.anchor.oldPath ?? c.anchor.fileKey
-		const placement: PublishPlacement = old
-			? { kind: 'outside-diff', path, reason: `Outdated: ${old.reason}` }
-			: r.stackedOn && c.anchor.side === 'old'
-				? {
-						kind: 'outside-diff',
-						path,
-						reason: `GitHub’s diff of this pull request starts before #${r.stackedOn.number}, so lines of #${r.stackedOn.number}’s last commit have no place on its left side.`,
-					}
-				: placeComment(c.anchor, await this.hunks(r.id, c.anchor.fileKey))
+		// A reply goes in its thread wherever the thread is, so the diff's lines don't matter (issue #373).
+		const placement: PublishPlacement = c.replyTo
+			? { kind: 'reply', path, threadId: c.replyTo }
+			: old
+				? { kind: 'outside-diff', path, reason: `Outdated: ${old.reason}` }
+				: r.stackedOn && c.anchor.side === 'old'
+					? {
+							kind: 'outside-diff',
+							path,
+							reason: `GitHub’s diff of this pull request starts before #${r.stackedOn.number}, so lines of #${r.stackedOn.number}’s last commit have no place on its left side.`,
+						}
+					: placeComment(c.anchor, await this.hunks(r.id, c.anchor.fileKey))
 		const prev = r.publication?.comments[c.id]
 		// Published from an earlier snapshot: it is already on GitHub, which carries it forward itself.
 		const earlier = !prev ? (c.carried?.published ?? null) : null
@@ -385,6 +401,7 @@ export class Publisher {
 
 function threadFor(item: PublishItem, c: ReviewComment, outsideDiff: 'file' | 'skip'): ThreadInput | null {
 	const p = item.placement
+	if (p.kind === 'reply') return { body: c.body, path: p.path, subjectType: 'LINE' } // only body and path are sent or matched
 	if (p.kind === 'line')
 		return {
 			body: c.body,

@@ -30,7 +30,7 @@ export function earlierState(review: Review, runs: Array<AiRun>): EarlierState {
 	const roots = findingRoots(runs)
 	const byId = new Map(runs.flatMap((r) => r.findings.map((f) => [f.id, f] as const)))
 	return (f) => {
-		const link = findingLink(review, roots, f.id, f.carried?.comment ?? f.previous?.comment ?? null)
+		const link = findingLink(review, roots, f, f.carried?.comment ?? f.previous?.comment ?? null)
 		return {
 			decision: findingDecision(review, f, byId),
 			comment: link?.comment ? (link.comment.carried?.originId ?? link.comment.id) : null,

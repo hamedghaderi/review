@@ -51,15 +51,35 @@ export interface FindingLink {
 export function findingLink(
 	review: Review,
 	roots: Map<string, string>,
-	findingId: string,
+	finding: Pick<Finding, 'id' | 'anchor' | 'replyTo'>,
 	carried: string | null = null,
 ): FindingLink | null {
-	const root = roots.get(findingId) ?? findingId
+	const root = roots.get(finding.id) ?? finding.id
 	const sameRoot = (id: string | null): boolean => id !== null && (roots.get(id) ?? id) === root
+	// An earlier comment already on GitHub still says it only on the same lines; raised again in its thread, the finding
+	// is a reply to it, and anywhere else it needs a comment of its own, so neither counts as added (issue #373).
+	const covers = (c: ReviewComment): boolean =>
+		c.findingId === finding.id ||
+		!(review.publication?.comments[c.id] || c.carried?.published) ||
+		(!finding.replyTo && nearAnchor(c.anchor, finding.anchor))
 	const comment =
-		review.comments.find((c) => sameRoot(c.findingId) || (carried !== null && (c.carried?.originId ?? c.id) === carried)) ?? null
+		review.comments.find((c) => (sameRoot(c.findingId) || (carried !== null && (c.carried?.originId ?? c.id) === carried)) && covers(c)) ??
+		null
 	const draft = review.drafts.find((d) => d.commentId === null && sameRoot(d.findingId)) ?? null
 	return comment || draft ? { comment, draft } : null
+}
+
+/**
+ * Two places are on the same code: the same file and side, and lines at most 3 apart. A place with no lines (the whole
+ * file) is only near another such place, so an outdated comment moved to its file covers nothing.
+ */
+export function nearAnchor(
+	a: Pick<Anchor, 'fileKey' | 'side' | 'startLine' | 'endLine'>,
+	b: Pick<Anchor, 'fileKey' | 'side' | 'startLine' | 'endLine'>,
+): boolean {
+	if (a.fileKey !== b.fileKey || a.side !== b.side) return false
+	if (a.startLine === null || b.startLine === null) return a.startLine === b.startLine
+	return a.startLine <= (b.endLine ?? b.startLine) + 3 && b.startLine <= (a.endLine ?? a.startLine) + 3
 }
 
 /** The finding and the earlier ones it repeats, newest first. */
@@ -92,7 +112,7 @@ export function findingDecision(review: Review, finding: Finding, byId: Map<stri
 export function findingState(review: Review, roots: Map<string, string>, finding: Finding, byId: Map<string, Finding>): FindingState {
 	const earlier = repeats(finding, byId).find((f) => f.carried?.comment || f.previous?.comment)
 	const carried = earlier?.carried?.comment ?? earlier?.previous?.comment ?? null
-	if (findingLink(review, roots, finding.id, carried)) return 'accepted'
+	if (findingLink(review, roots, finding, carried)) return 'accepted'
 	return findingDecision(review, finding, byId)?.status === 'dismissed' ? 'dismissed' : 'open'
 }
 
@@ -200,7 +220,8 @@ export function findingCommentBody(f: Finding, mark: string | null = null): stri
 			'\n',
 		)
 	const parts = [levelLine(f), ...(mark ? [mark] : []), f.body]
-	if (f.raisedBefore?.url)
+	// A reply sits in the thread it follows up on, so it needs no link to it.
+	if (f.raisedBefore?.url && !f.replyTo)
 		parts.push(
 			f.raisedBefore.original
 				? `Follows up on [a thread on #${f.raisedBefore.original}](${f.raisedBefore.url}), which this pull request takes over.`
@@ -270,6 +291,7 @@ export function autoAddFindings(
 			createdAt: t,
 			updatedAt: t,
 			findingId: f.id,
+			...(f.replyTo ? { replyTo: f.replyTo } : {}),
 		}
 		const findingDecisions = { ...review.findingDecisions }
 		delete findingDecisions[f.id]
