@@ -43,7 +43,7 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 	const style = useFileList()
 	const rootRef = useRef<HTMLDivElement>(null)
 
-	// When the open file changes (Shift+J/K, Next unreviewed), its row comes into view, and focus on another row
+	// When the open file changes (Shift+J/K, Next file, Next unreviewed), its row comes into view, and focus on another row
 	// moves to it, so Space marks the file you are on rather than the one you clicked before.
 	useEffect(() => {
 		const box = rootRef.current

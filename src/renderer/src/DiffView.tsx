@@ -24,6 +24,8 @@ import { CodeText } from './CodeText.tsx'
 import { scrollBehavior } from './motion.ts'
 import { languageFor, sideLines } from './syntax.ts'
 import { useSyntax } from './useSyntax.ts'
+import { folderParts } from './tree.ts'
+import { keyLabel } from './keymap.ts'
 import {
 	anchorRow,
 	buildRows,
@@ -84,6 +86,8 @@ interface Props {
 	onDeleteQuestion(id: string): void
 	discussed(anchor: Anchor, commentId: string | null): Array<DiscussionThread>
 	onToggleViewed?(): void // absent: no Viewed checkbox (a commit's view, where only part of the file's change shows)
+	// Where the file sits in the Changed files list, and the next one there (issue #371); absent in a commit's view.
+	place?: { index: number; total: number; next: string | null; onNext(): void }
 	refuseAnchor?(anchor: Anchor): string | null // why a comment can't go on these lines, shown instead of starting it
 	onStartDraft(anchor: Anchor): void
 	onUpdateDraft(id: string, patch: { body?: string; anchor?: Anchor }): void
@@ -846,6 +850,11 @@ export function DiffView(p: Props) {
 
 	const pathLabel =
 		file.oldPath && file.newPath && file.oldPath !== file.newPath ? `${file.oldPath} → ${file.newPath}` : (file.newPath ?? file.oldPath)
+	const shownPath = (file.newPath ?? file.oldPath) as string
+	const fileName = shownPath.slice(shownPath.lastIndexOf('/') + 1)
+	// Bold: the folder that tells this file apart from other changed files with the same name, as in the list.
+	const folders = useMemo(() => folderParts(comparison.files).get(file.key) ?? [], [comparison.files, file.key])
+	const renamedFrom = file.oldPath && file.newPath && file.oldPath !== file.newPath ? file.oldPath : null
 
 	let body: React.ReactNode
 	if (patch.state === 'loading') body = <div className="state">Loading diff…</div>
@@ -920,47 +929,93 @@ export function DiffView(p: Props) {
 
 	return (
 		<div className="diff">
-			<div className="diff-head">
-				<span className={`status st-${file.status}`}>{file.status}</span>
-				<span className="mono ellipsis diff-path" title={pathLabel ?? ''}>
-					{pathLabel}
-				</span>
-				{file.similarity !== null && file.status === 'renamed' && <span className="muted small">{file.similarity}% similar</span>}
-				{!file.binary && (
-					<span className="small">
-						<span className="plus">+{file.additions}</span> <span className="minus">−{file.deletions}</span>
-					</span>
-				)}
-				<span className="spacer" />
-				{markdown && <MarkdownSwitch view={mdView.view} onView={mdView.choose} />}
-				{blocks.length > 0 && !rendered && (
-					<span className="nav">
-						<span className="muted small">
-							{blockIdx >= 0 ? `${blockIdx + 1}/` : ''}
-							{blocks.length} change{blocks.length === 1 ? '' : 's'}
+			<div className="file-head" title={pathLabel ?? ''}>
+				<div className="fh-top">
+					<svg className="fh-icon" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+						<path d="M5 2.5h6.5l4 4v11H5zM11.5 2.5v4h4" />
+					</svg>
+					<div className="fh-title">
+						<div className="fh-name-row">
+							<span className="mono fh-name">{fileName}</span>
+							<span className={`fh-status st-${file.status}`}>{file.status.replace('-', ' ')}</span>
+							{file.similarity !== null && file.status === 'renamed' && <span className="muted small">{file.similarity}% similar</span>}
+						</div>
+						{(folders.length > 0 || renamedFrom) && (
+							<span className="mono fh-path">
+								{/* rtl: a path too long for the pane loses its start, not the folders nearest the file */}
+								<bdi dir="ltr">
+									{folders.map((f, i) => (
+										<span key={i}>
+											{i > 0 && '/'}
+											{f.differs ? <b>{f.name}</b> : f.name}
+										</span>
+									))}
+									{renamedFrom && <span> · from {renamedFrom}</span>}
+								</bdi>
+							</span>
+						)}
+					</div>
+					{markdown && <MarkdownSwitch view={mdView.view} onView={mdView.choose} />}
+					<button
+						className="btn fh-btn"
+						aria-label="Comment on file"
+						title="Comment on file"
+						onClick={() => {
+							startDraft(makeAnchor(null))
+							setToFileComposer((n) => n + 1)
+						}}
+					>
+						<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+							<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
+						</svg>
+						<span className="fh-label">Comment</span>
+					</button>
+					{p.onToggleViewed && (
+						<label className="viewed-toggle">
+							<input type="checkbox" checked={p.viewed} onChange={p.onToggleViewed} /> Viewed
+						</label>
+					)}
+					{p.place && (
+						<button
+							className="btn fh-btn fh-next"
+							disabled={!p.place.next}
+							aria-label="Next file"
+							title={p.place.next ? `Next file: ${p.place.next} (${keyLabel('fileNext')})` : 'This is the last file'}
+							onClick={p.place.onNext}
+						>
+							<span className="fh-label">Next file</span>
+							<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+								<path d="m6 4 4 4-4 4" />
+							</svg>
+						</button>
+					)}
+				</div>
+				<div className="fh-sub">
+					{!file.binary && (
+						<span>
+							<span className="plus">+{file.additions}</span> <span className="minus">−{file.deletions}</span>
 						</span>
-						<button className="btn small" onClick={() => jump(-1)} title="Previous change">
-							↑
-						</button>
-						<button className="btn small" onClick={() => jump(1)} title="Next change">
-							↓
-						</button>
-					</span>
-				)}
-				<button
-					className="btn small"
-					onClick={() => {
-						startDraft(makeAnchor(null))
-						setToFileComposer((n) => n + 1)
-					}}
-				>
-					Comment on file
-				</button>
-				{p.onToggleViewed && (
-					<label className="viewed-toggle">
-						<input type="checkbox" checked={p.viewed} onChange={p.onToggleViewed} /> Viewed
-					</label>
-				)}
+					)}
+					{blocks.length > 0 && !rendered && (
+						<span className="nav">
+							<span>
+								{blockIdx >= 0 ? `Change ${blockIdx + 1} of ${blocks.length}` : `${blocks.length} change${blocks.length === 1 ? '' : 's'}`}
+							</span>
+							<button className="btn small" onClick={() => jump(-1)} aria-label="Previous change" title="Previous change">
+								↑
+							</button>
+							<button className="btn small" onClick={() => jump(1)} aria-label="Next change" title="Next change">
+								↓
+							</button>
+						</span>
+					)}
+					<span className="spacer" />
+					{p.place && (
+						<span className="muted">
+							File {p.place.index} of {p.place.total}
+						</span>
+					)}
+				</div>
 			</div>
 			{find && (
 				<FindBar

@@ -99,7 +99,7 @@ import type { RefTarget } from './RefText.tsx'
 import { byProximity, SymbolPopover, type SymbolPop, type SymbolRequest } from './SymbolNav.tsx'
 import * as ops from './reviewOps.ts'
 import { Splitter, usePanelWidth } from './Splitter.tsx'
-import { buildTree, flatten } from './tree.ts'
+import { buildTree, displayPath, flatten } from './tree.ts'
 import { BlockMark } from './BlockMark.tsx'
 import { drawerUsed, rememberDrawerUsed, RunDrawer, RunDrawerHandle, type DrawerTab } from './RunDrawer.tsx'
 import { Console, type ConsoleActions } from './Console.tsx'
@@ -1980,6 +1980,13 @@ export function App() {
 					},
 				}
 			: null
+	// The open file's place in the same order, for its header's "File 3 of 12" and Next file button (issue #371).
+	const filePlace = (key: string): { index: number; total: number; next: string | null; onNext(): void } | undefined => {
+		const at = files.findIndex((x) => x.key === key)
+		if (at < 0) return undefined
+		const next = files[at + 1]
+		return { index: at + 1, total: files.length, next: next ? displayPath(next) : null, onNext: () => next && selectFile(next.key) }
+	}
 	useEffect(() => {
 		// Space marks the open file too when nothing has focus (say after Shift+J), or you are in the Changed files
 		// pane: your last click was there or focus is, and no control has focus (a focused row has already marked its
@@ -2806,6 +2813,7 @@ export function App() {
 														onDeleteQuestion={(id) => void deleteQuestion(id)}
 														discussed={discussed}
 														onToggleViewed={() => change((r) => ops.setViewed(r, file.key, !viewed.has(file.key)))}
+														place={filePlace(file.key)}
 														onStartDraft={draftHandlers.start}
 														onUpdateDraft={draftHandlers.update}
 														onActivateDraft={draftHandlers.activate}

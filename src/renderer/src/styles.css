@@ -692,6 +692,114 @@ input[type='checkbox'] {
 .diff-path {
 	font-weight: 600;
 }
+/* A changed file's header (issue #371): name, status and folders, then its numbers and where it sits. */
+.file-head {
+	container-type: inline-size;
+	padding: 0 12px;
+	border-bottom: 1px solid var(--border);
+	background: var(--chrome);
+	flex-shrink: 0;
+}
+.fh-top {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 0 7px;
+}
+.fh-icon {
+	flex-shrink: 0;
+	fill: none;
+	stroke: var(--text-2);
+	stroke-width: 1.5;
+}
+.fh-title {
+	/* only the room the buttons leave: a long path loses its start rather than push Next file out of the pane */
+	flex: 1 1 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+.fh-name-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.fh-name {
+	font-size: 14px;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.fh-status {
+	flex-shrink: 0;
+	padding: 1px 6px;
+	border-radius: 4px;
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: capitalize;
+	background: color-mix(in srgb, currentColor 15%, transparent);
+}
+.fh-path {
+	direction: rtl;
+	text-align: left;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--text-2);
+}
+.fh-path b {
+	color: var(--text);
+	font-weight: 600;
+}
+.fh-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+	font-size: 12px;
+}
+.fh-btn svg {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+}
+.fh-next:not(:disabled) {
+	border-color: var(--accent-line);
+	background: var(--accent-soft);
+}
+.file-head .viewed-toggle {
+	flex-shrink: 0;
+}
+.file-head .md-switch {
+	flex-shrink: 0;
+}
+.fh-sub {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 32px;
+	border-top: 1px solid var(--border);
+	font-size: 12px;
+}
+.fh-sub > .nav {
+	gap: 6px;
+	padding-left: 12px;
+	border-left: 1px solid var(--border-strong);
+}
+.fh-sub > .nav:first-child {
+	padding-left: 0;
+	border-left: 0;
+}
+/* A narrow pane keeps the buttons as icons. */
+@container (max-width: 620px) {
+	.fh-label {
+		display: none;
+	}
+}
 .nav {
 	display: inline-flex;
 	align-items: center;
