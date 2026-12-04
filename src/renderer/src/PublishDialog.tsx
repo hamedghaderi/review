@@ -26,6 +26,7 @@ import { useMentionCommand } from './Mention.tsx'
 import { tabKey } from './tabKey.ts'
 import { insertGif } from '../../shared/gif.ts'
 import { plainPreview } from './reviewOps.ts'
+import { newApprovalRisk } from './approvalRisks.ts'
 
 interface Props {
 	repoId: string
@@ -281,17 +282,6 @@ export function PublishDialog({
 	}, [repoId, reviewId])
 	const unviewedOf = (files: Array<{ key: string; path: string }>) => files.filter((f) => !viewed.has(f.key))
 	const unviewed = unviewedOf(toView)
-	// What an approval would go out over: CI that failed or hasn't finished, characters that hide what the code does,
-	// files you haven't marked viewed, and fixup commits that would land as they are.
-	const warningFor = (c: HeadChecks | null, files = toView, fix = fixups): string =>
-		[
-			c && (c.failed.length > 0 || c.pending.length > 0) ? ciWarning(c) : null,
-			hidden.length ? hiddenWarning(hidden) : null,
-			unviewedOf(files).length ? unviewedWarning(unviewedOf(files), files.length) : null,
-			fix.length ? fixupWarning(fix) : null,
-		]
-			.filter(Boolean)
-			.join(' ')
 	const stillReviewingText = stillReviewing?.length
 		? `${stillReviewing.join(' and ')} ${stillReviewing.length === 1 ? 'is' : 'are'} still reviewing this change. Anything ${stillReviewing.length === 1 ? 'it finds' : 'they find'} after you submit won't be part of this review.`
 		: null
@@ -425,8 +415,8 @@ export function PublishDialog({
 
 	/**
 	 * One click, as on GitHub (issue #243): the ticked comments go into your pending review, then it is submitted with
-	 * your summary and verdict, and the dialog closes. An approval is checked against CI first and asks once more only
-	 * when something stands against it. If a comment doesn't make it, nothing is submitted: the dialog stays, saying which.
+	 * your summary and verdict, and the dialog closes. An approval reads CI again first and asks once more only when
+	 * something stands against it that Before approving didn't show yet (issue #370). If a comment doesn't make it, nothing is submitted: the dialog stays, saying which.
 	 */
 	async function send(confirmed = false): Promise<void> {
 		if (event === 'APPROVE' && !confirmed) {
@@ -437,7 +427,9 @@ export function PublishDialog({
 				fixupsRead.current ?? Promise.resolve(fixups),
 			])
 			setRunning(null)
-			if (warningFor(fresh, files, fix)) return setConfirmSubmit(true)
+			const shown = { ci, hidden: hidden.length, unviewed: unviewed.length, fixups: fixups.length }
+			if (newApprovalRisk(shown, { ci: fresh, hidden: hidden.length, unviewed: unviewedOf(files).length, fixups: fix.length }))
+				return setConfirmSubmit(true)
 		}
 		setConfirmSubmit(false)
 		if (toPublish.length && !(await addComments())) {
@@ -876,11 +868,8 @@ export function PublishDialog({
 							</span>
 						) : confirmSubmit ? (
 							<span className="small warn-text" role="alert">
-								<strong>
-									{beforeApproving.length} thing{beforeApproving.length === 1 ? '' : 's'} under Before approving{' '}
-									{beforeApproving.length === 1 ? 'is' : 'are'} still open.
-								</strong>{' '}
-								Approve anyway? Everyone on the pull request will see it, and it can’t be unsent.
+								<strong>Something new is under Before approving since you looked.</strong> Approve anyway? Everyone on the pull request will
+								see it, and it can’t be unsent.
 							</span>
 						) : (
 							<span className="publish-footer-alt small">
