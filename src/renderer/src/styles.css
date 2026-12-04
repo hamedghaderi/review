@@ -5781,6 +5781,18 @@ textarea.style-edit {
 	background: var(--ok);
 	transition: width 0.2s;
 }
+/* The tree's viewed box: a target the row's height, so a near miss doesn't open the file (issue #369). */
+.viewed-hit {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	align-self: stretch;
+	width: 24px;
+	margin: 0 -6px;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+
 /* Changed files as a flat list: name, folder under it, viewed box in its own column (Settings · Appearance). */
 .fl-head {
 	display: flex;

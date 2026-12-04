@@ -105,14 +105,16 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 						title={f.oldPath && f.newPath && f.oldPath !== f.newPath ? `${f.oldPath} → ${f.newPath}` : path}
 					>
 						{onToggleViewed && (
-							<input
-								type="checkbox"
-								className="viewed-box"
-								checked={isViewed}
-								aria-label={`Mark ${path} as viewed`}
-								onClick={(e) => e.stopPropagation()}
-								onChange={() => onToggleViewed(f.key)}
-							/>
+							// The label is the row's height, so a click near the small box still ticks it (issue #369).
+							<label className="viewed-hit" onClick={(e) => e.stopPropagation()}>
+								<input
+									type="checkbox"
+									className="viewed-box"
+									checked={isViewed}
+									aria-label={`Mark ${path} as viewed`}
+									onChange={() => onToggleViewed(f.key)}
+								/>
+							</label>
 						)}
 						<span className={`status st-${f.status}`} title={f.status}>
 							{STATUS_LETTER[f.status]}
