@@ -23,6 +23,7 @@ import {
 	type NearMissCheck,
 	type PastDecision,
 	type ReviewerNote,
+	type CirclingFile,
 	type EarlierLimitations,
 	type ReviewContext,
 	type RunBeat,
@@ -61,7 +62,7 @@ import { buildThreadRepliesRequest, parseThreadReplies, withoutBotMentions, type
 import { replyCandidates } from '../threadReplies.ts'
 import { buildNearMissRequest, parseNearMissCheck, pickNearMisses, type NearMissCandidate } from './nearMiss.ts'
 import { buildMergeRequest, readGroups } from './merge.ts'
-import { decisionFacts, earlierFacts } from './decisions.ts'
+import { circlingFacts, decisionFacts, earlierFacts } from './decisions.ts'
 import { noteFacts, notesSummary } from './notes.ts'
 import { recheckFacts } from './incremental.ts'
 import { findingTexts, Seen, seenInBatch, unreadRefs, verificationTexts, withUnread } from './citations.ts'
@@ -195,6 +196,8 @@ export interface RunInput {
 	notes?: Array<ReviewerNote>
 	/** What the newest finished run of the same pull request or branch could not settle; a retry passes its run's own. */
 	earlier?: EarlierLimitations | null
+	/** Files earlier runs of the same pull request or branch kept finding new problems in (issue #367); a retry passes its run's own. */
+	circling?: Array<CirclingFile>
 	/** Replies earlier runs of this review suggested (issue #356): one for a thread's same newest comment is reused, not asked again. */
 	earlierReplies?: Array<SuggestedReply>
 	/**
@@ -291,6 +294,7 @@ export function startRun(
 				...(options.persona && !options.team ? { persona: options.persona } : {}),
 				levels,
 				earlier: input.earlier ?? null,
+				...(input.circling?.length ? { circling: input.circling } : {}),
 				...(input.carried ? { carriedFrom: input.carried.from } : {}),
 				...(input.carried?.recheck?.length ? { rechecked: input.carried.recheck } : {}),
 			}
@@ -550,6 +554,7 @@ export function startRun(
 			}
 			const told = decisionFacts(input.decisions ?? [], sources)
 			const leads = earlierFacts(input.earlier ?? null, sources)
+			const circling = circlingFacts(input.circling ?? [], sources)
 			const noted = noteFacts(input.notes ?? [], sources)
 			noteLabels = noted.labels
 			let drift: ContextFact | null = null
@@ -570,6 +575,7 @@ export function startRun(
 				...noted.facts,
 				...told,
 				...leads,
+				...circling,
 			]
 			const risk = classifyRisk(sources, related)
 			evidence = buildEvidence(sources, facts?.annotations ?? [], related ? related.importers : null)
@@ -633,6 +639,14 @@ export function startRun(
 								{
 									kind: 'earlier' as const,
 									text: `${input.earlier!.items.length} question${input.earlier!.items.length === 1 ? '' : 's'} the run on ${input.earlier!.headSha.slice(0, 7)} could not settle ${input.earlier!.items.length === 1 ? 'was' : 'were'} given to the reviewer to settle first.`,
+								},
+							]
+						: []),
+					...(circling.length
+						? [
+								{
+									kind: 'circling' as const,
+									text: `Earlier rounds kept finding new problems in code the base does not have, on ${circling.length} changed file${circling.length === 1 ? '' : 's'}; the reviewer was told.`,
 								},
 							]
 						: []),
@@ -705,6 +719,7 @@ export function startRun(
 			...noted.facts,
 			...decisionFacts(input.decisions ?? [], sources),
 			...earlierFacts(input.earlier ?? null, sources),
+			...circlingFacts(input.circling ?? [], sources),
 		]
 		const risk = classifyRisk(sources, related)
 		evidence = buildEvidence(sources, facts?.annotations ?? [], related ? related.importers : null)

@@ -1057,6 +1057,7 @@ const FACT_LABEL = {
 	decisions: 'Your earlier decisions',
 	notes: 'Reviewer notes',
 	earlier: 'Earlier run',
+	circling: 'Earlier rounds',
 	drift: 'Base branch',
 	takeover: 'Taken-over PR',
 } as const

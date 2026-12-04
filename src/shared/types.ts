@@ -1763,6 +1763,15 @@ export interface EarlierLimitations {
 	items: Array<string>
 }
 
+/**
+ * A changed file where earlier runs of the same pull request or branch kept finding new problems in code the base does
+ * not have (issue #367): a sign the review is patching a mechanism the change added, round after round.
+ */
+export interface CirclingFile {
+	path: string
+	rounds: Array<{ headSha: string; titles: Array<string> }> // one per earlier snapshot, oldest first
+}
+
 export interface PastDecision {
 	path: string
 	line: number | null
@@ -1841,6 +1850,7 @@ export interface AiRunCoverage {
 			| 'structure'
 			| 'decisions'
 			| 'earlier'
+			| 'circling'
 			| 'drift'
 			| 'takeover'
 			| 'notes'
@@ -2336,6 +2346,7 @@ export interface AiRun {
 	dropped?: Array<DroppedBehaviour> // what that pull request did that this one no longer does (issue #168); never a finding
 	ciUncovered?: Array<CiAnnotation> // CI failures and warnings on added lines that no finding is near
 	earlier?: EarlierLimitations | null // what an earlier run could not settle, given to this run to settle first
+	circling?: Array<CirclingFile> // files earlier runs kept finding new problems in (issue #367), told to this run
 	verification?: { total: number; done: number; failed: number } | null // double-checks of blocking findings
 	botChecks?: Array<BotThreadCheck> // open threads AI review bots started, checked against the code (with double-check on)
 	replies?: Array<SuggestedReply> // what the AI would say in open threads after this run (issue #356); added by the app

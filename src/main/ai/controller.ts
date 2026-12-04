@@ -31,6 +31,7 @@ import {
 	type ReviewTeam,
 	type PastDecision,
 	type ReviewerNote,
+	type CirclingFile,
 	type EarlierLimitations,
 	type ReviewContext,
 	type FindingLevel,
@@ -154,6 +155,8 @@ export interface ComparisonAccess {
 	reviewerNotes?(): Array<ReviewerNote>
 	/** What the newest finished run of this pull request or branch could not settle. */
 	earlierLimitations?(): EarlierLimitations | null
+	/** Files earlier runs of this pull request or branch kept finding new problems in, in code the base does not have. */
+	circling?(): Promise<Array<CirclingFile>>
 	/** The newest finished run on an earlier snapshot of this pull request or branch, moved here; `pinned`: that run instead. */
 	findingBaseline?(pinned: CarriedRun | null): Promise<Baseline | null>
 	/** Read-only lookups in the comparison's two commits, for one review request, plus the run's MCP tools if any. */
@@ -1692,6 +1695,12 @@ export class AiController {
 						console.warn('The earlier snapshot could not be compared:', e)
 						return null
 					})
+		const circling = input.retry
+			? (input.retry.run.circling ?? [])
+			: await (access.circling?.() ?? Promise.resolve([])).catch((e: unknown) => {
+					console.warn('Earlier rounds could not be read:', e)
+					return []
+				})
 		this.lingering.get(reviewId)?.handle.cancel('a new run started')
 		// With every slot held by runs on other reviews, this one waits its turn.
 		let held = this.slots.tryTake()
@@ -1721,6 +1730,7 @@ export class AiController {
 				decisions: access.pastDecisions?.() ?? [],
 				notes: access.reviewerNotes?.() ?? [],
 				earlier: input.retry ? (input.retry.run.earlier ?? null) : (access.earlierLimitations?.() ?? null),
+				circling,
 				earlierReplies: this.runsFor(repoId, reviewId).flatMap((r) => r.replies ?? []),
 			},
 			options,

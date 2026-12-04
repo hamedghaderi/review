@@ -78,6 +78,7 @@ import type {
 	MergeFix,
 	MergedPr,
 	FixLevel,
+	CirclingFile,
 } from '../shared/types.ts'
 import {
 	MAX_REVIEWER_NOTES,
@@ -94,6 +95,7 @@ import {
 	changeRisk,
 } from '../shared/types.ts'
 import type { CommitCheckInput } from './ai/commitCheck.ts'
+import { circlingFiles } from './ai/decisions.ts'
 import { exampleCount, MIN_EXAMPLES, newExamplesSince, STYLE_REFRESH_EVERY, styleBasis, styleExamples } from './ai/style.ts'
 import {
 	aheadBehind,
@@ -1596,6 +1598,20 @@ export class ReviewService {
 			: null
 	}
 
+	/** Files where earlier rounds of this comparison's target kept finding new problems in code the base lacks (issue #367). */
+	private async circling(repoId: string, c: Comparison, root: string): Promise<Array<CirclingFile>> {
+		const repo = this.store.read().repos[repoId]
+		if (!repo) return []
+		const key = targetKey(targetOf(c))
+		const runs = Object.values(repo.reviews)
+			.filter((r) => r.id === c.id || targetKey(targetOf(r)) === key)
+			.flatMap((r) => repo.aiRuns[r.id] ?? [])
+		return circlingFiles(runs, c.headSha, async (path) => {
+			const r = await readAt(root, c.baseSha, path, FILE_LINES_LIMIT)
+			return r && r.buf.toString('utf8')
+		})
+	}
+
 	private predecessor(repoId: string, c: Comparison, reviews: Array<Review>): Review | undefined {
 		const latest = (xs: Array<Review>) => xs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
 		const key = targetKey(targetOf(c))
@@ -2891,6 +2907,7 @@ export class ReviewService {
 					return repo ? this.reviewerNotes(notesKeyOf(repo)).filter((n) => n.on) : []
 				},
 				earlierLimitations: () => this.earlierLimitations(repoId, data.comparison),
+				circling: () => this.circling(repoId, data.comparison, data.root),
 				findingBaseline: (pinned) => this.findingBaseline(reviewId, pinned),
 				tools: (budget, external) =>
 					createReviewTools(
