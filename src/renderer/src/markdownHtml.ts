@@ -10,7 +10,7 @@ import type { MdBlock } from './markdownBlocks.ts'
 export function renderBlocks(blocks: ReadonlyArray<MdBlock>, doc: Document): DocumentFragment {
 	const out = doc.createDocumentFragment()
 	for (const b of blocks) {
-		const frag = DOMPurify.sanitize(b.html, { ...sanitizeConfig(false), RETURN_DOM_FRAGMENT: true })
+		const frag = DOMPurify.sanitize(b.html, { ...sanitizeConfig(false), RETURN_DOM_FRAGMENT: true }) ?? doc.createDocumentFragment()
 		standIns(frag, doc, false)
 		const wrap = doc.createElement('div')
 		wrap.className = 'md-block'
