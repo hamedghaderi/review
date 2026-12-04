@@ -60,3 +60,12 @@ export function threadSuggestions(fixed: Array<FixedThread>, replies: Array<Thre
 			})
 	return out
 }
+
+/** The next of `n` replies still to go through after `from`, wrapping round to the start; -1 once all are done. */
+export function nextOpen(n: number, done: (i: number) => boolean, from: number): number {
+	for (let k = 1; k <= n; k++) {
+		const i = (from + k) % n
+		if (!done(i)) return i
+	}
+	return -1
+}
