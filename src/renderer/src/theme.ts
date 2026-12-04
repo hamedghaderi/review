@@ -1,20 +1,25 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { DEFAULT_THEME, fontStack, parseTheme, type ThemeSettings } from '../../shared/theme.ts'
+import { DEFAULT_THEME, fontStack, parseTheme, type FileListStyle, type ThemeSettings } from '../../shared/theme.ts'
 
 // The last choice, kept here too so the first frame already has it; the main process holds the real one.
 const CACHE_KEY = 'theme'
 
-// Whether code is coloured by language, for the code views to follow as it changes.
-let syntax = DEFAULT_THEME.syntax
-const syntaxListeners = new Set<() => void>()
-const onSyntax = (f: () => void): (() => void) => {
-	syntaxListeners.add(f)
-	return () => syntaxListeners.delete(f)
+// The choices that change what components draw, not only CSS, for them to follow as they change.
+let current = DEFAULT_THEME
+const listeners = new Set<() => void>()
+const onChange = (f: () => void): (() => void) => {
+	listeners.add(f)
+	return () => listeners.delete(f)
 }
 
 /** Whether code is coloured by language (Settings · Appearance). */
 export function useSyntaxColours(): boolean {
-	return useSyncExternalStore(onSyntax, () => syntax)
+	return useSyncExternalStore(onChange, () => current.syntax)
+}
+
+/** How the changed files are shown: a flat list or the folder tree (Settings · Appearance). */
+export function useFileList(): FileListStyle {
+	return useSyncExternalStore(onChange, () => current.fileList)
 }
 
 function apply(t: ThemeSettings): void {
@@ -28,10 +33,9 @@ function apply(t: ThemeSettings): void {
 	// GitHub's own colouring of code in comments (pl-* classes) follows the setting through CSS.
 	if (t.syntax) delete root.dataset.syntax
 	else root.dataset.syntax = 'off'
-	if (t.syntax !== syntax) {
-		syntax = t.syntax
-		for (const f of syntaxListeners) f()
-	}
+	const changed = t.syntax !== current.syntax || t.fileList !== current.fileList
+	current = t
+	if (changed) for (const f of listeners) f()
 	try {
 		localStorage.setItem(CACHE_KEY, JSON.stringify(t))
 	} catch {

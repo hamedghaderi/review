@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { APPEARANCES, CODE_FONTS, CODE_SIZES, THEMES, UI_FONTS, UI_SCALES, fontStack } from '../../shared/theme.ts'
 import { useTheme } from './theme.ts'
 
+const FILE_LISTS = [
+	{ id: 'list', label: 'List' },
+	{ id: 'tree', label: 'Tree' },
+] as const
+
 const CODE_SIZE_OPTIONS = Array.from({ length: CODE_SIZES.max - CODE_SIZES.min + 1 }, (_, i) => CODE_SIZES.min + i)
 
 /**
@@ -87,6 +92,21 @@ export function AppearanceSettings() {
 				Choose Other… to type any font installed on this computer; one that isn’t installed falls back to the default. The interface size is
 				the same as View › Zoom (⌘+ and ⌘−).
 			</p>
+			<h3>Changed files</h3>
+			<div className="seg" role="radiogroup" aria-label="Changed files">
+				{FILE_LISTS.map((f) => (
+					<button
+						key={f.id}
+						role="radio"
+						aria-checked={theme.fileList === f.id}
+						className={theme.fileList === f.id ? 'on' : ''}
+						onClick={() => setTheme({ fileList: f.id })}
+					>
+						{f.label}
+					</button>
+				))}
+			</div>
+			<p className="muted small">The list shows each file with its folder under the name; the tree groups files by folder.</p>
 			<h3>Theme</h3>
 			<div className="theme-grid" role="radiogroup" aria-label="Colour theme">
 				{THEMES.map((t) => (

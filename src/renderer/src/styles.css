@@ -5781,6 +5781,180 @@ textarea.style-edit {
 	background: var(--ok);
 	transition: width 0.2s;
 }
+/* Changed files as a flat list: name, folder under it, viewed box in its own column (Settings · Appearance). */
+.fl-head {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px 12px 0;
+	border-bottom: 1px solid var(--border);
+}
+.fl-head h2 {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+}
+.fl-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 8px;
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	background: var(--bg);
+	color: var(--text-2);
+}
+.fl-search:focus-within {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
+}
+.fl-search input[type='search'] {
+	flex: 1;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--text);
+	outline: none;
+	user-select: text;
+}
+.fl-search:focus-within .kbd-hint {
+	display: none;
+}
+.fl-tabs {
+	display: flex;
+}
+.fl-tabs button {
+	flex: 1;
+	height: 32px;
+	padding: 0 4px;
+	margin-bottom: -1px;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: transparent;
+	color: var(--text-2);
+	font-size: 12px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.fl-tabs button:hover {
+	color: var(--text);
+}
+.fl-tabs button.on {
+	color: var(--accent);
+	border-bottom-color: var(--accent);
+	font-weight: 600;
+}
+.fl-rows {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+}
+.fl-row {
+	display: flex;
+	align-items: stretch;
+	border-bottom: 1px solid var(--border);
+}
+.fl-row:hover {
+	background: var(--hover);
+}
+.fl-row.selected {
+	background: var(--accent-soft);
+	box-shadow: inset 3px 0 0 var(--accent);
+}
+.fl-check {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+.fl-check input {
+	width: 15px;
+	height: 15px;
+	cursor: pointer;
+}
+.fl-file {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px 7px 0;
+	border: 0;
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+}
+.fl-file:first-child {
+	padding-left: 12px; /* no viewed box: a commit's files */
+}
+.fl-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+.fl-name,
+.fl-path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.fl-name {
+	font-size: 13px;
+	font-weight: 500;
+}
+.fl-row.viewed .fl-name {
+	color: var(--text-2);
+}
+.fl-path {
+	font-size: 11.5px;
+	color: var(--text-2);
+}
+.fl-path b {
+	color: var(--text);
+	font-weight: 600;
+}
+.fl-comments {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+	font-size: 12px;
+	color: var(--text-2);
+}
+.fl-foot {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 12px;
+	border-top: 1px solid var(--border);
+}
+.fl-progress {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--text-2);
+}
+.fl-foot .tree-viewed {
+	height: 4px;
+}
+.fl-foot .tree-viewed > span {
+	background: var(--accent);
+}
+.fl-foot .btn.primary {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+}
 .target-bar .base-ref {
 	flex: 0 1 auto;
 	max-width: 220px;
