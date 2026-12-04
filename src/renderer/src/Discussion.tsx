@@ -352,7 +352,7 @@ function StatusPills({ t }: { t: DiscussionThread }) {
 	)
 }
 
-function CommentView({ c }: { c: DiscussionComment }) {
+export function CommentView({ c }: { c: DiscussionComment }) {
 	return (
 		<div className="gh-comment">
 			<div className="gh-comment-head small">
@@ -367,7 +367,7 @@ function CommentView({ c }: { c: DiscussionComment }) {
 	)
 }
 
-function hunkTail(h: string): string {
+export function hunkTail(h: string): string {
 	return h.split('\n').slice(-6).join('\n')
 }
 
@@ -677,7 +677,7 @@ export function ThreadCard({
 	)
 }
 
-function placeLabel(t: DiscussionThread): string {
+export function placeLabel(t: DiscussionThread): string {
 	const p = t.placed
 	if (!p) return t.originalLine !== null ? `was line ${t.originalLine}` : 'not shown at a line'
 	if (p.startLine === null || p.endLine === null) return 'Whole file'
@@ -728,10 +728,22 @@ interface PanelProps {
 	botChecks?: ReadonlyMap<string, BotThreadCheck> // the newest run's checks of bot threads, by thread id
 	onReply?: ReplyFn // for suggested replies in threads that can't open in the code
 	suggest?: SuggestHandlers
+	onWalk?(): void // go through the suggested replies one by one
 }
 
 /** Everything already said on the PR: threads by file (open first), review summaries and the conversation. */
-export function DiscussionPanel({ discussion: d, loading, files, onRefresh, onOpen, onConnect, botChecks, onReply, suggest }: PanelProps) {
+export function DiscussionPanel({
+	discussion: d,
+	loading,
+	files,
+	onRefresh,
+	onOpen,
+	onConnect,
+	botChecks,
+	onReply,
+	suggest,
+	onWalk,
+}: PanelProps) {
 	const order = new Map(files.map((f, i) => [f.key, i]))
 	const rank = (t: DiscussionThread): number => (t.resolved === true ? 2 : t.resolved === null ? 1 : 0)
 	const threads = [...(d?.threads ?? [])].sort(
@@ -787,6 +799,11 @@ export function DiscussionPanel({ discussion: d, loading, files, onRefresh, onOp
 							: ''}
 				</span>
 				<span className="spacer" />
+				{onWalk && (
+					<button className="btn small primary" onClick={onWalk}>
+						Go through suggested replies
+					</button>
+				)}
 				<button className="btn small" onClick={onRefresh} disabled={loading}>
 					Refresh
 				</button>

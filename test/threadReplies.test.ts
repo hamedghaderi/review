@@ -208,3 +208,25 @@ test('suggestions in threads: a double-checked fixed thread wins over a drafted 
 		],
 	)
 })
+
+test('going through suggested replies moves to the next one not yet done, wrapping round', async () => {
+	const { nextOpen } = await import('../src/renderer/src/suggestions.ts')
+	const done = new Set([1])
+	assert.equal(
+		nextOpen(4, (i) => done.has(i), 0),
+		2,
+	) // skips the done one
+	assert.equal(
+		nextOpen(4, (i) => done.has(i), 3),
+		0,
+	) // wraps round
+	done.add(0).add(2).add(3)
+	assert.equal(
+		nextOpen(4, (i) => done.has(i), 2),
+		-1,
+	) // all done
+	assert.equal(
+		nextOpen(0, () => false, 0),
+		-1,
+	)
+})

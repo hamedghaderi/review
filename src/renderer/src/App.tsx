@@ -86,6 +86,7 @@ import type { PostedState } from './Comment.tsx'
 import { discussedAt, hasReply, ownThread } from './discussed.ts'
 import { NoteSuggestionBanner } from './NoteSuggestions.tsx'
 import { threadSuggestions, type SuggestHandlers } from './suggestions.ts'
+import { ReplyWalk } from './ReplyWalk.tsx'
 import { ActionQueue } from './ActionQueue.tsx'
 import { DiscussionPanel } from './Discussion.tsx'
 import { FindingsPanel } from './FindingsPanel.tsx'
@@ -1345,6 +1346,31 @@ export function App() {
 					patch: (f) => window.review.fixedPatch(session.repo.id, comparison.id, f.runId, f.findingId),
 				}
 			: undefined
+	const replyToThread =
+		session && comparison
+			? async (threadId: string, body: string, resolve: boolean): Promise<string | null> => {
+					const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, body, resolve)
+					if (!r.ok) return r.error.message
+					loadDiscussion(session.repo.id, comparison.id)
+					return null
+				}
+			: undefined
+	// The threads with a suggestion, in file order, and going through them one by one so none is forgotten (issue #373).
+	const suggestedThreads = useMemo(() => {
+		const order = new Map(files.map((f, i) => [f.key, i]))
+		return threads
+			.filter((t) => suggestions.has(t.id))
+			.sort(
+				(a, b) =>
+					(order.get(a.fileKey ?? '') ?? 1e9) - (order.get(b.fileKey ?? '') ?? 1e9) ||
+					a.path.localeCompare(b.path) ||
+					(a.placed?.startLine ?? a.originalLine ?? 0) - (b.placed?.startLine ?? b.originalLine ?? 0),
+			)
+	}, [threads, suggestions, files])
+	const [walk, setWalk] = useState<Array<string> | null>(null)
+	const [walkDismissed, setWalkDismissed] = useState<Set<string>>(new Set()) // run ids you said "not now" for
+	useEffect(() => setWalk(null), [comparison?.id])
+	const openWalk = (): void => setWalk(suggestedThreads.map((t) => t.id))
 	// Members the newest finished run didn't wait for: who is still reviewing, and the findings they added since the conclusion.
 	const stillReviewing = (lastFinished?.team?.members ?? []).filter((m) => m.late && m.status === 'running').map((m) => m.role)
 	const unreadLate = lateUnread(conclusion, lastFinished)
@@ -1419,10 +1445,8 @@ export function App() {
 		},
 		resolve: () => {
 			if (!comparison?.pr) return 'This review is not of a pull request.'
-			const t = threads.find((x) => suggestions.has(x.id))
-			if (!t) return 'The newest run found no thread fixed and suggested no replies.'
-			if (t.fileKey) openThread(t)
-			else setRightTab('github') // a file this snapshot doesn't have: its thread opens in the panel
+			if (!suggestedThreads.length) return 'The newest run found no thread fixed and suggested no replies.'
+			openWalk()
 			return null
 		},
 	}
@@ -2412,6 +2436,34 @@ export function App() {
 													</>
 												),
 											},
+										!!comparison.pr &&
+											suggestedThreads.length > 0 &&
+											!!lastFinished &&
+											!walkDismissed.has(lastFinished.id) && {
+												key: 'replies',
+												text: (
+													<>
+														The latest run suggests{' '}
+														<strong>{suggestedThreads.length === 1 ? 'a reply' : `${suggestedThreads.length} replies`}</strong> in threads
+														on GitHub. Each waits in its thread until you send or skip it.
+													</>
+												),
+												actions: (
+													<>
+														<button className="btn small primary" onClick={openWalk}>
+															Go through {suggestedThreads.length === 1 ? 'it' : 'them'}…
+														</button>
+														<button
+															className="btn small ghost"
+															onClick={() => setWalkDismissed((d) => new Set(d).add(lastFinished.id))}
+															aria-label="Not now"
+															title="Not now"
+														>
+															✕
+														</button>
+													</>
+												),
+											},
 									]}
 								/>
 							)}
@@ -2715,16 +2767,7 @@ export function App() {
 																	}
 																: undefined
 														}
-														onReply={
-															comparison.pr
-																? async (threadId, body, resolve) => {
-																		const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, body, resolve)
-																		if (!r.ok) return r.error.message
-																		loadDiscussion(session.repo.id, comparison.id)
-																		return null
-																	}
-																: undefined
-														}
+														onReply={comparison.pr ? replyToThread : undefined}
 														suggest={suggest}
 														onLookup={(r) => void lookup(r)}
 														placeRef={placeRef}
@@ -2830,16 +2873,8 @@ export function App() {
 													onConnect={() => openSettings('github')}
 													botChecks={botChecks}
 													suggest={suggest}
-													onReply={
-														session && comparison
-															? async (threadId, body, resolve) => {
-																	const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, body, resolve)
-																	if (!r.ok) return r.error.message
-																	loadDiscussion(session.repo.id, comparison.id)
-																	return null
-																}
-															: undefined
-													}
+													onReply={replyToThread}
+													onWalk={suggestedThreads.length ? openWalk : undefined}
 												/>
 											) : rightTab === 'comments' || rightTab === 'github' ? (
 												<CommentsPanel
@@ -2941,6 +2976,19 @@ export function App() {
 						/>
 					)}
 				</div>
+				{walk && suggest && replyToThread && (
+					<ReplyWalk
+						ids={walk}
+						threads={threads}
+						suggest={suggest}
+						onReply={replyToThread}
+						onShow={(t) => {
+							setWalk(null)
+							openThread(t)
+						}}
+						onClose={() => setWalk(null)}
+					/>
+				)}
 				{publishOpen && session && comparison?.pr && github && (
 					<PublishDialog
 						repoId={session.repo.id}

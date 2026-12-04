@@ -10,11 +10,13 @@ export function SuggestedReply({
 	handlers,
 	onReply,
 	onDone,
+	autoFocus = false,
 }: {
 	s: ThreadSuggestion
 	handlers: SuggestHandlers
 	onReply(threadId: string, body: string, resolve: boolean): Promise<string | null>
-	onDone(): void
+	onDone(how: 'sent' | 'skipped'): void
+	autoFocus?: boolean
 }) {
 	const [text, setText] = useState(s.text)
 	const [resolve, setResolve] = useState(s.resolve)
@@ -32,7 +34,7 @@ export function SuggestedReply({
 		if (problem) return setError(problem)
 		announce(resolve ? (body ? 'Reply sent, and the thread resolved.' : 'Thread resolved.') : 'Reply sent.', 'result')
 		handlers.sent(s, body)
-		onDone()
+		onDone('sent')
 	}
 	const skip = async (): Promise<void> => {
 		setBusy(true)
@@ -40,7 +42,7 @@ export function SuggestedReply({
 		setBusy(false)
 		if (problem) return setError(problem)
 		announce('Suggestion skipped.', 'result')
-		onDone()
+		onDone('skipped')
 	}
 	return (
 		<div className="ask-box reply-box suggested-reply">
@@ -52,6 +54,7 @@ export function SuggestedReply({
 				value={text}
 				rows={s.fixed ? 1 : 3}
 				aria-label="Suggested reply"
+				autoFocus={autoFocus}
 				placeholder={s.fixed ? 'No reply: just resolve' : 'No reply'}
 				disabled={busy}
 				onChange={(e) => setText(e.target.value)}
