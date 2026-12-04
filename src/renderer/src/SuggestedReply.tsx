@@ -18,8 +18,8 @@ export function SuggestedReply({
 	onDone(how: 'sent' | 'skipped'): void
 	autoFocus?: boolean
 }) {
-	const [text, setText] = useState(s.text)
-	const [resolve, setResolve] = useState(s.resolve)
+	const [text, setText] = useState(() => handlers.edited(s)?.text ?? s.text)
+	const [resolve, setResolve] = useState(() => handlers.edited(s)?.resolve ?? s.resolve)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const body = text.trim()
@@ -57,7 +57,10 @@ export function SuggestedReply({
 				autoFocus={autoFocus}
 				placeholder={s.fixed ? 'No reply: just resolve' : 'No reply'}
 				disabled={busy}
-				onChange={(e) => setText(e.target.value)}
+				onChange={(e) => {
+					setText(e.target.value)
+					handlers.keep(s, e.target.value, resolve)
+				}}
 				onKeyDown={(e) => {
 					if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
 						e.preventDefault()
@@ -71,7 +74,16 @@ export function SuggestedReply({
 				<span className="spacer" />
 				{s.canResolve && (
 					<label className="check small">
-						<input type="checkbox" checked={resolve} disabled={busy} onChange={(e) => setResolve(e.target.checked)} /> Resolve the thread
+						<input
+							type="checkbox"
+							checked={resolve}
+							disabled={busy}
+							onChange={(e) => {
+								setResolve(e.target.checked)
+								handlers.keep(s, text, e.target.checked)
+							}}
+						/>{' '}
+						Resolve the thread
 					</label>
 				)}
 				<button
