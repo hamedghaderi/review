@@ -103,7 +103,9 @@ export function AiRunControl({
 			if (!ref.current?.contains(e.target as Node)) setOpen(false)
 		}
 		function onKey(e: KeyboardEvent): void {
-			if (e.key === 'Escape') setOpen(false)
+			if (e.key !== 'Escape') return
+			e.preventDefault()
+			setOpen(false)
 		}
 		window.addEventListener('mousedown', onDown)
 		window.addEventListener('keydown', onKey)

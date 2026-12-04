@@ -60,6 +60,13 @@ export const KEY_ACTIONS: ReadonlyArray<KeyAction> = [
 	{ id: 'back', label: 'Back', group: 'Navigation', defaults: { mac: ['Mod+['], other: ['Alt+ArrowLeft'] } },
 	{ id: 'forward', label: 'Forward', group: 'Navigation', defaults: { mac: ['Mod+]'], other: ['Alt+ArrowRight'] } },
 	{
+		id: 'browse',
+		label: 'Back to Browse',
+		group: 'Navigation',
+		defaults: same('Escape'),
+		note: 'From a review, with nothing focused: the first Escape leaves a box or closes a menu, the next goes back. In Browse, ↑/↓ move between pull requests and Enter opens one.',
+	},
+	{
 		id: 'commitNext',
 		label: 'Next commit',
 		group: 'Navigation',
