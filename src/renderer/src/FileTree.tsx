@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangedFile } from '../../shared/types.ts'
 import { keyLabel } from './keymap.ts'
 import { useFileList } from './theme.ts'
@@ -41,6 +41,31 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 	const [filter, setFilter] = useState<Filter>('all')
 	const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
 	const style = useFileList()
+	const rootRef = useRef<HTMLDivElement>(null)
+
+	// When the open file changes (Shift+J/K, Next unreviewed), its row comes into view, and focus on another row
+	// moves to it, so Space marks the file you are on rather than the one you clicked before.
+	useEffect(() => {
+		const box = rootRef.current
+		const row = box && [...box.querySelectorAll<HTMLElement>('[data-file]')].find((el) => el.dataset.file === selected)
+		if (!row) return
+		const at = document.activeElement
+		if (at instanceof HTMLElement && at !== row && at.closest('.fl-row, .tree-file') && box.contains(at)) row.focus({ preventScroll: true })
+		row.scrollIntoView({ block: 'nearest' })
+	}, [selected])
+
+	// A clicked row takes focus itself: macOS doesn't focus a button on click, so Space would go nowhere.
+	const openRow = (e: React.MouseEvent<HTMLElement>, key: string): void => {
+		e.currentTarget.focus({ preventScroll: true })
+		onSelect(key)
+	}
+	// Space on a file's row marks it as viewed (issue #369); the viewed box and the search box keep Space.
+	const onKeyDown = (e: React.KeyboardEvent): void => {
+		const key = (e.target as HTMLElement).dataset.file
+		if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || !key || !onToggleViewed) return
+		e.preventDefault()
+		onToggleViewed(key)
+	}
 
 	const counts = useMemo(
 		() => ({
@@ -101,7 +126,9 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 						aria-selected={selected === f.key}
 						className={`tree-row tree-file ${selected === f.key ? 'selected' : ''} ${isViewed ? 'viewed' : ''}`}
 						style={{ paddingLeft: 8 + depth * 12 }}
-						onClick={() => onSelect(f.key)}
+						tabIndex={-1}
+						data-file={f.key}
+						onClick={(e) => openRow(e, f.key)}
 						title={f.oldPath && f.newPath && f.oldPath !== f.newPath ? `${f.oldPath} → ${f.newPath}` : path}
 					>
 						{onToggleViewed && (
@@ -148,7 +175,7 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 	if (style === 'list') {
 		const slash = keyLabel('search')
 		return (
-			<div className="tree file-list">
+			<div className="tree file-list" ref={rootRef} onKeyDown={onKeyDown}>
 				<div className="fl-head">
 					<h2>Changed files</h2>
 					<label className="fl-search">
@@ -199,8 +226,9 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 										)}
 										<button
 											className="fl-file"
+											data-file={f.key}
 											aria-current={selected === f.key || undefined}
-											onClick={() => onSelect(f.key)}
+											onClick={(e) => openRow(e, f.key)}
 											title={f.oldPath && f.newPath && f.oldPath !== f.newPath ? `${f.oldPath} → ${f.newPath}` : path}
 										>
 											<span className="fl-text">
@@ -273,7 +301,7 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 	}
 
 	return (
-		<div className="tree">
+		<div className="tree" ref={rootRef} onKeyDown={onKeyDown}>
 			<div className="tree-tools">
 				<input
 					className="search"
