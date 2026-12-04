@@ -1328,6 +1328,8 @@ export function App() {
 			),
 		[comparison, fixed, suggested],
 	)
+	const replyEdits = useRef(new Map<string, { text: string; resolve: boolean }>()) // your unsent edits of suggestions
+	const editKey = (x: { threadId: string; newest: string }): string => `${comparison?.id}:${x.threadId}:${x.newest}`
 	const suggest: SuggestHandlers | undefined =
 		session && comparison?.pr
 			? {
@@ -1335,15 +1337,19 @@ export function App() {
 					skip: async (x) => {
 						const r = await window.review.skipThreadReply(session.repo.id, comparison.id, x.threadId, x.newest)
 						if (!r.ok) return r.error.message
+						replyEdits.current.delete(editKey(x))
 						setFixedTick((t) => t + 1)
 						return null
 					},
 					sent: (x, body) => {
+						replyEdits.current.delete(editKey(x))
 						// Emptied and only resolved counts as not sent, as for a drafted reply.
 						if (x.reply?.textId && body) void window.review.aiReplySent(session.repo.id, x.reply.textId, x.reply.reply, body)
 						setFixedTick((t) => t + 1)
 					},
 					patch: (f) => window.review.fixedPatch(session.repo.id, comparison.id, f.runId, f.findingId),
+					edited: (x) => replyEdits.current.get(editKey(x)),
+					keep: (x, text, resolve) => void replyEdits.current.set(editKey(x), { text, resolve }),
 				}
 			: undefined
 	const replyToThread =

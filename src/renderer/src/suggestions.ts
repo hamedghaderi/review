@@ -26,6 +26,9 @@ export interface SuggestHandlers {
 	skip(s: ThreadSuggestion): Promise<string | null> // why it failed, or null
 	sent(s: ThreadSuggestion, body: string): void // went out (as edited): counted for Outcomes, and offered no more
 	patch(f: FixedThread): Promise<Result<FixedPatch>> // what changed at a fixed thread's finding (issue #215)
+	// Your edit of a suggestion not yet sent, kept while Review is open: moving on, or reading it in its thread, keeps it.
+	edited(s: ThreadSuggestion): { text: string; resolve: boolean } | undefined
+	keep(s: ThreadSuggestion, text: string, resolve: boolean): void
 }
 
 /**
