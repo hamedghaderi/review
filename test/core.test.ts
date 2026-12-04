@@ -8,7 +8,7 @@ import { compareBranches, compareSnapshot, countStatusEntries, findRoot, git, PI
 import { parsePatch, pickSection } from '../src/main/patch.ts'
 import { ReviewStore } from '../src/main/store.ts'
 import { buildRows, computeGaps, linesToReveal, normalizeSpan } from '../src/renderer/src/diffModel.ts'
-import { buildTree, flatten } from '../src/renderer/src/tree.ts'
+import { buildTree, flatten, folderParts } from '../src/renderer/src/tree.ts'
 import type { Hunk } from '../src/shared/types.ts'
 
 function tmp(): string {
@@ -127,6 +127,34 @@ test('file tree compacts single-child folders and keeps every file', () => {
 	const tree = buildTree(files)
 	assert.equal(tree.dirs[0].name, 'src/deep/nested')
 	assert.equal(flatten(tree).length, 1501)
+})
+
+test('file list marks the folders that tell same-named files apart (issue #369)', () => {
+	const f = (p: string) => ({
+		key: p,
+		status: 'modified' as const,
+		oldPath: p,
+		newPath: p,
+		additions: 1,
+		deletions: 0,
+		binary: false,
+		similarity: null,
+	})
+	const parts = folderParts([
+		f('lang/english/app/strings.php'),
+		f('lang/japanese/app/strings.php'),
+		f('app/models/user.php'),
+		f('README.md'),
+	])
+	const bold = (k: string) =>
+		parts
+			.get(k)
+			?.filter((p) => p.differs)
+			.map((p) => p.name)
+	assert.deepEqual(bold('lang/english/app/strings.php'), ['english'])
+	assert.deepEqual(bold('lang/japanese/app/strings.php'), ['japanese'])
+	assert.deepEqual(bold('app/models/user.php'), []) // its name is its own
+	assert.deepEqual(parts.get('README.md'), [])
 })
 
 test('git comparison pins merge base, handles renames, binaries, deletions and unrelated histories', async () => {

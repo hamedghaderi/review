@@ -938,6 +938,13 @@ export function App() {
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent): void => {
 			if (document.querySelector('.modal')) return
+			// Escape lets go of focus anywhere, so Space and the plain-key shortcuts act on the open file again. Whatever
+			// uses Escape itself (a comment box, a menu, the find bar) claims it first with preventDefault.
+			if (e.key === 'Escape' && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+				const at = document.activeElement
+				if (at instanceof HTMLElement && at !== document.body) at.blur()
+				return
+			}
 			const dir = isKey(e, 'paneNext') ? 1 : isKey(e, 'panePrev') ? -1 : 0
 			if (dir && cyclePane(dir)) return e.preventDefault()
 			if (!e.metaKey && !e.ctrlKey && !e.altKey && isTyping(document.activeElement)) return
@@ -1957,6 +1964,53 @@ export function App() {
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
+	}, [])
+	// v marks the open file as viewed, like its box; Shift+J and Shift+K open the next and previous file, in the
+	// sidebar's order (issue #369). Only on the whole change: a commit's own view has its own files and no viewed boxes.
+	const fileKeysRef = useRef<{ toggle: () => void; step: (dir: 1 | -1) => void } | null>(null)
+	fileKeysRef.current =
+		view === 'review' && !openCommit && files.length
+			? {
+					toggle: () =>
+						selected && files.some((x) => x.key === selected) && change((r) => ops.setViewed(r, selected, !viewed.has(selected))),
+					step: (dir) => {
+						const at = files.findIndex((x) => x.key === selected)
+						const next = files[at < 0 ? 0 : at + dir]
+						if (next) selectFile(next.key)
+					},
+				}
+			: null
+	useEffect(() => {
+		// Space marks the open file too when nothing has focus (say after Shift+J), or you are in the Changed files
+		// pane: your last click was there or focus is, and no control has focus (a focused row has already marked its
+		// own file). Once you click into the code, Space scrolls it as before.
+		let inFiles = false
+		const onPointer = (e: PointerEvent): void => {
+			inFiles = e.target instanceof Element && !!e.target.closest('[data-pane="Changed files"]')
+		}
+		const onKey = (e: KeyboardEvent): void => {
+			const keys = fileKeysRef.current
+			const at = document.activeElement
+			if (!keys || e.defaultPrevented || document.querySelector('.modal') || isTyping(at)) return
+			const space =
+				e.key === ' ' &&
+				!e.metaKey &&
+				!e.ctrlKey &&
+				!e.altKey &&
+				(!at || at === document.body || inFiles || !!at.closest('[data-pane="Changed files"]')) &&
+				!(at instanceof HTMLElement && at !== document.body && at.matches('input, button, select, a[href], summary'))
+			if (space || isKey(e, 'fileViewed')) keys.toggle()
+			else if (isKey(e, 'fileNext')) keys.step(1)
+			else if (isKey(e, 'filePrev')) keys.step(-1)
+			else return
+			e.preventDefault()
+		}
+		window.addEventListener('pointerdown', onPointer, true)
+		window.addEventListener('keydown', onKey)
+		return () => {
+			window.removeEventListener('pointerdown', onPointer, true)
+			window.removeEventListener('keydown', onKey)
+		}
 	}, [])
 	// The conclusion, a file outside the change and a finding's place are views of the whole review.
 	useEffect(() => {

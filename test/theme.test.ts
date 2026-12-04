@@ -9,6 +9,8 @@ test('theme: a stored choice is read back, anything unknown falls back to the de
 	assert.deepEqual(parseTheme({ appearance: 'light', theme: 'solarized' }), { ...DEFAULT_THEME, appearance: 'light' })
 	assert.deepEqual(parseTheme(null), DEFAULT_THEME)
 	assert.deepEqual(parseTheme('dark'), DEFAULT_THEME)
+	assert.equal(parseTheme({ fileList: 'tree' }).fileList, 'tree')
+	assert.equal(parseTheme({ fileList: 'grid' }).fileList, 'list')
 })
 
 test('theme: fonts and sizes are kept when valid, and font names lose anything that could break out of CSS', () => {

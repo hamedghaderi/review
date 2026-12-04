@@ -27,7 +27,11 @@ export interface ThemeSettings {
 	uiFont: string // a font family name for everything else; '' for the system font
 	uiScale: number // percent: the whole window's zoom, which View › Zoom changes too
 	syntax: boolean // code coloured by language (issue #237)
+	fileList: FileListStyle // the changed files beside the code
 }
+
+/** A flat list of files with their folder under the name, or the folder tree (issue #369). */
+export type FileListStyle = 'list' | 'tree'
 
 export const DEFAULT_THEME: ThemeSettings = {
 	appearance: 'system',
@@ -37,6 +41,7 @@ export const DEFAULT_THEME: ThemeSettings = {
 	uiFont: '',
 	uiScale: 100,
 	syntax: true,
+	fileList: 'list',
 }
 
 export const CODE_SIZES = { min: 10, max: 20 }
@@ -114,6 +119,7 @@ export function parseTheme(raw: unknown): ThemeSettings {
 		uiFont: fontName(v.uiFont),
 		uiScale: typeof v.uiScale === 'number' && UI_SCALES.includes(v.uiScale) ? v.uiScale : DEFAULT_THEME.uiScale,
 		syntax: typeof v.syntax === 'boolean' ? v.syntax : DEFAULT_THEME.syntax,
+		fileList: v.fileList === 'tree' || v.fileList === 'list' ? v.fileList : DEFAULT_THEME.fileList,
 	}
 }
 

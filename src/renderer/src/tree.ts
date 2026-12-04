@@ -53,3 +53,28 @@ export function flatten(n: DirNode, out: Array<ChangedFile> = []): Array<Changed
 	out.push(...n.files)
 	return out
 }
+
+export interface FolderPart {
+	name: string
+	differs: boolean // another listed file has the same name but no folder by this name, so this part tells them apart
+}
+
+/** Each file's folders, keyed by file, with the ones that tell same-named files apart marked. */
+export function folderParts(files: Array<ChangedFile>): Map<string, Array<FolderPart>> {
+	const dirs = new Map(files.map((f) => [f.key, displayPath(f).split('/')]))
+	const byName = new Map<string, Array<Array<string>>>()
+	for (const parts of dirs.values()) {
+		const name = parts[parts.length - 1]
+		byName.set(name, [...(byName.get(name) ?? []), parts.slice(0, -1)])
+	}
+	const out = new Map<string, Array<FolderPart>>()
+	for (const [key, parts] of dirs) {
+		const own = parts.slice(0, -1)
+		const others = (byName.get(parts[parts.length - 1]) ?? []).filter((o) => o.join('/') !== own.join('/'))
+		out.set(
+			key,
+			own.map((name) => ({ name, differs: others.some((o) => !o.includes(name)) })),
+		)
+	}
+	return out
+}
