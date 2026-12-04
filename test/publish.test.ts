@@ -119,6 +119,7 @@ const INPUT_FIELDS: Record<string, Array<string>> = {
 		'startSide',
 		'subjectType',
 	],
+	AddPullRequestReviewThreadReplyInput: ['body', 'clientMutationId', 'pullRequestReviewId', 'pullRequestReviewThreadId'],
 	UpdatePullRequestReviewCommentInput: ['body', 'clientMutationId', 'pullRequestReviewCommentId'],
 	SubmitPullRequestReviewInput: ['body', 'clientMutationId', 'event', 'pullRequestId', 'pullRequestReviewId'],
 }
@@ -189,7 +190,11 @@ async function mockGitHub(
 			if (isWrite && opts.forbidWrites)
 				return send({ data: null, errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by personal access token' }] })
 			// Threads and edits come batched: one aliased mutation per write, run in order, each failing on its own.
-			const batch = [...query.matchAll(/(w\d+): (addPullRequestReviewThread|updatePullRequestReviewComment)\(input: \$(i\d+)\)/g)]
+			const batch = [
+				...query.matchAll(
+					/(w\d+): (addPullRequestReviewThreadReply|addPullRequestReviewThread|updatePullRequestReviewComment)\(input: \$(i\d+)\)/g,
+				),
+			]
 			if (batch.length) {
 				if (failRequests > 0) {
 					failRequests--
@@ -198,7 +203,11 @@ async function mockGitHub(
 				}
 				for (const [, , op, v] of batch) {
 					const bad = schemaError(
-						op === 'addPullRequestReviewThread' ? 'AddPullRequestReviewThreadInput' : 'UpdatePullRequestReviewCommentInput',
+						op === 'addPullRequestReviewThread'
+							? 'AddPullRequestReviewThreadInput'
+							: op === 'addPullRequestReviewThreadReply'
+								? 'AddPullRequestReviewThreadReplyInput'
+								: 'UpdatePullRequestReviewCommentInput',
 						variables[v],
 					)
 					if (bad) return send({ errors: [{ message: bad }] })
@@ -213,6 +222,14 @@ async function mockGitHub(
 						const c = reviews.flatMap((r) => r.comments).find((x) => x.id === input.pullRequestReviewCommentId)!
 						c.body = input.body
 						data[alias] = { pullRequestReviewComment: { id: c.id, url: `u/${c.id}` } }
+						continue
+					}
+					if (op === 'addPullRequestReviewThreadReply') {
+						writes.push({ op: 'reply', input })
+						const r = reviews.find((x) => x.id === input.pullRequestReviewId && x.state === 'PENDING')!
+						const c = comment({ body: input.body, path: 'a.ts', subjectType: 'LINE' })
+						r.comments.push(c)
+						data[alias] = { comment: { id: c.id, url: `u/${c.id}` } }
 						continue
 					}
 					if (opts.forbidThreadAfter !== undefined && threadsAdded >= opts.forbidThreadAfter) {
@@ -726,5 +743,36 @@ test('carried comments: one published from an earlier snapshot is not posted aga
 		assert.equal(posted.body, `**lines 13–14 at ${NEWER.slice(0, 7)}:** outdated`, 'names the lines and the commit they were on')
 	} finally {
 		await t.mock.close()
+	}
+})
+
+test('a comment that answers an earlier thread goes into the pending review as a reply in it, whatever lines it is on', async () => {
+	const reply = { ...comment('c1', 'Still adds here.', { startLine: 20, endLine: 21 }), replyTo: 'PRRT_9' }
+	const { mock, id, pub, one } = await setup({}, [reply, comment('c2', 'new point')])
+	try {
+		const plan = await pub.plan('/r', id)
+		assert.deepEqual(
+			plan.items.map((i) => [i.commentId, i.placement.kind]),
+			[
+				['c1', 'reply'],
+				['c2', 'line'],
+			],
+			'lines 20–21 are outside the diff, which a reply does not need',
+		)
+		assert.equal((await one('c1', 'skip')).status, 'published')
+		assert.equal((await one('c2', 'skip')).status, 'published')
+		assert.deepEqual(
+			mock.writes.map((w) => w.op),
+			['review', 'reply', 'thread'],
+			'one pending review holds both',
+		)
+		assert.deepEqual(mock.writes[1].input, {
+			pullRequestReviewId: mock.reviews[0].id,
+			pullRequestReviewThreadId: 'PRRT_9',
+			body: 'Still adds here.',
+		})
+		assert.equal((await one('c1', 'skip')).status, 'skipped', 'not sent twice')
+	} finally {
+		await mock.close()
 	}
 })

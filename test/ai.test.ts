@@ -17,7 +17,7 @@ import { SCHEMA_NAME, type ModelFinding, type ReviewOutput } from '../src/main/a
 import type { RunConfig } from '../src/main/ai/connections.ts'
 import { ReviewStore } from '../src/main/store.ts'
 import { aiScope, reviewUpdate } from '../src/main/validate.ts'
-import { findingCommentBody, findingRoots, findingState, lateMembersDone, lateUnread } from '../src/shared/findings.ts'
+import { autoAddFindings, findingCommentBody, findingRoots, findingState, lateMembersDone, lateUnread } from '../src/shared/findings.ts'
 import {
 	DEFAULT_TEAM_ROLES,
 	REVIEW_RULES,
@@ -685,6 +685,48 @@ test('a rerun marks repeats, inherits decisions, and never touches edited commen
 	d = setFindingDecision(d, f2.id, 'open')
 	assert.equal(findingState(d, roots, f2, byId), 'open')
 	assert.equal(findingState(d, roots, f1, byId), 'dismissed', 'earlier decision is not erased')
+})
+
+test('a repeat of a comment already on GitHub: on the same lines it is that comment, raised again it is a reply, elsewhere a comment of its own', async () => {
+	const run1 = await fixtureRun()
+	const f1 = run1.findings[0]
+	const acc = acceptFinding(emptyReview(), f1, findingRoots([run1]))
+	let r = submitDraft(acc.review, acc.draftId!)
+	const posted = r.comments[0]
+	r = {
+		...r,
+		publication: {
+			repo: 'o/r',
+			number: 1,
+			reviews: [],
+			comments: { [posted.id]: { githubId: 'C1', reviewId: 'R1', url: 'u', body: posted.body, at: '' } },
+		},
+	}
+	const run2 = await fixtureRun(run1.findings)
+	const roots = findingRoots([run1, run2])
+	const byId = new Map([...run1.findings, ...run2.findings].map((x) => [x.id, x]))
+	const f2 = run2.findings[0]
+	assert.equal(findingState(r, roots, f2, byId), 'accepted', 'still on the same lines: already said there')
+
+	const moved = { ...f2, anchor: { ...f2.anchor, startLine: 30, endLine: 30 } }
+	assert.equal(findingState(r, roots, moved, byId), 'open', 'on other lines the earlier comment does not say it')
+	const added = acceptFinding(r, moved, roots)
+	assert.equal(added.created, true, 'Add makes a comment instead of pointing back at the old one')
+	assert.equal(added.review.drafts[0].replyTo, undefined)
+	const saved = submitDraft(added.review, added.draftId!)
+	assert.doesNotThrow(() => reviewUpdate(forSave(saved), r, roots), 'the published comment does not count as adding it twice')
+	assert.equal(findingState(saved, roots, moved, byId), 'accepted')
+
+	const again = { ...f2, replyTo: 'PRRT_1' }
+	assert.equal(findingState(r, roots, again, byId), 'open', 'raised again in its thread: the earlier comment is what it answers')
+	const reply = acceptFinding(r, again, roots)
+	assert.equal(reply.review.drafts[0].replyTo, 'PRRT_1')
+	assert.equal(submitDraft(reply.review, reply.draftId!).comments.at(-1)!.replyTo, 'PRRT_1')
+	const back = reviewUpdate(forSave(submitDraft(reply.review, reply.draftId!)), r, roots)
+	assert.equal(back.comments.at(-1)!.replyTo, 'PRRT_1', 'saving keeps where it goes')
+	const auto = autoAddFindings(r, { ...run2, findings: [again] }, [run1, run2], roots, ['blocking'])
+	assert.equal(auto.review.comments.at(-1)!.replyTo, 'PRRT_1', 'an automatic review replies too')
+	assert.doesNotMatch(auto.review.comments.at(-1)!.body, /Follows up on/)
 })
 
 test('runs, findings and decisions are restored after a restart; interrupted runs are marked', async () => {
@@ -4191,5 +4233,75 @@ test('suspicions: at most eight a request, and a failed request leaves them not 
 			['near-miss', 'concern'],
 			['unsettled', 'unsettled'], // cleared without pointing at the code
 		],
+	)
+})
+
+test('replies: a finding raised again in a thread still on its lines goes in that thread, which the reply step then leaves alone', async () => {
+	const s = sources()
+	const c = (author: string, body: string, createdAt: string) => ({
+		id: `${author}-${createdAt}`,
+		author,
+		association: 'NONE',
+		body,
+		bodyTruncated: false,
+		createdAt,
+		url: null,
+		pending: false,
+	})
+	const t = (id: string, line: number): DiscussionThread => ({
+		id,
+		path: 'src/app.ts',
+		subject: 'line',
+		side: 'new',
+		resolved: false,
+		resolvedBy: null,
+		outdated: false,
+		placed: { fileKey: 'src/app.ts', startLine: line, endLine: line },
+		unplaced: null,
+		fileKey: 'src/app.ts',
+		originalLine: line,
+		diffHunk: null,
+		comments: [c('me', 'This subtracts now.', '2026-11-01'), c('alice', 'Leaving it.', '2026-11-03')],
+		commentsOmitted: 0,
+		url: `https://github.com/o/r/pull/1#${id}`,
+	})
+	const discussion: Discussion = {
+		status: 'complete',
+		reason: null,
+		fetchedAt: '',
+		prHead: HEAD,
+		viewer: 'me',
+		threads: [t('here', 4), t('far', 40)],
+		reviews: [],
+		conversation: [],
+		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
+	}
+	const asked: Array<string> = []
+	const script: FakeScript = (req) => {
+		if (req.schema?.name === 'thread_replies') {
+			asked.push(req.input)
+			return { replies: [{ thread: 'R1', stance: 'open', reply: 'Still there.' }] }
+		}
+		return out([
+			finding({ raised_before: { thread_id: 'T1', outcome: 'rejected', why_again: 'The new commit undid the fix.' } }),
+			finding({
+				title: 'Rounding drops cents',
+				category: 'bug',
+				raised_before: { thread_id: 'T2', outcome: 'unanswered', why_again: 'Same cause, new place.' },
+			}),
+		])
+	}
+	const run = await runWith(script, {}, s, { loadBackground: async () => ({ issues: [], discussion, notes: [] }) }).handle.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	const [again, elsewhere] = run.findings
+	assert.equal(again.replyTo, 'here', 'its thread is a line away')
+	assert.equal(elsewhere.replyTo, undefined, 'its thread is 37 lines away: a comment of its own')
+	assert.doesNotMatch(findingCommentBody(again), /Follows up on/, 'a reply needs no link to its own thread')
+	assert.match(findingCommentBody(elsewhere), /Follows up on \[an earlier thread\]\(https:\/\/github\.com\/o\/r\/pull\/1#far\)/)
+	assert.equal(asked.length, 1)
+	assert.doesNotMatch(asked[0], /src\/app\.ts:4\b/, 'the finding is that thread’s reply, so it isn’t asked about')
+	assert.deepEqual(
+		run.replies!.map((r) => r.threadId),
+		['far'],
 	)
 })

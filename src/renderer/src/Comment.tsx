@@ -104,8 +104,9 @@ export function Composer({
 			<div className="composer-head">
 				<b className="ic-who you">You</b>
 				<span className="muted small" title={anchorPath(a)}>
-					{editing ? 'Editing' : 'Commenting on'} {a.side ? rangeLabel({ start: a.startLine!, end: a.endLine! }) : 'the whole file'}
-					{a.side === 'old' ? ' of the old version' : ''}
+					{draft.replyTo
+						? 'Replying in the earlier thread on these lines'
+						: `${editing ? 'Editing' : 'Commenting on'} ${a.side ? rangeLabel({ start: a.startLine!, end: a.endLine! }) : 'the whole file'}${a.side === 'old' ? ' of the old version' : ''}`}
 				</span>
 				<span className="spacer" />
 				{onToggleExtend && a.side && (
@@ -266,6 +267,14 @@ export function CommentCard({
 				)}
 				{pendingEdit && <span className="ic-state accent">Unsaved edit</span>}
 				{comment.findingId && <span className="muted small">from AI</span>}
+				{comment.replyTo && !posted?.url && (
+					<span
+						className="ic-state accent"
+						title="Publishing posts it as a reply in the earlier thread on these lines, not as a new comment."
+					>
+						Reply in thread
+					</span>
+				)}
 				<span className="spacer" />
 				{onAskAi && <AskAiButton onClick={onAskAi} open={!!asking} />}
 				<button className="btn small ghost" onClick={onEdit}>

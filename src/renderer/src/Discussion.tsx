@@ -141,7 +141,7 @@ const OUTCOME_TEXT: Record<RaisedOutcome, string> = {
  * The AI's own account of a GitHub thread that raised the same problem: where it is, what was decided there, and why
  * it raises it again. `thread` is the thread as read now, when it is still there; the link saved with the run is the fallback.
  */
-export function RaisedBeforeNote({ r, thread }: { r: RaisedBefore; thread: DiscussionThread | null }) {
+export function RaisedBeforeNote({ r, thread, reply }: { r: RaisedBefore; thread: DiscussionThread | null; reply?: boolean }) {
 	const url = thread?.url ?? r.url
 	const where = thread?.placed?.startLine
 		? `${r.path}:${thread.placed.startLine}`
@@ -170,6 +170,7 @@ export function RaisedBeforeNote({ r, thread }: { r: RaisedBefore; thread: Discu
 			<div>
 				<b>Raised again because:</b> {r.whyAgain}
 			</div>
+			{reply && <div>That thread is still on these lines, so adding this replies in it instead of starting a new one.</div>}
 		</div>
 	)
 }

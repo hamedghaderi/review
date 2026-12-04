@@ -1752,7 +1752,7 @@ function FindingCard(p: CardProps) {
 					<b>Unread citation:</b> it <RefText text={unreadText(f.unread)} />, so that part is a guess, not something it checked.
 				</div>
 			) : null}
-			{f.raisedBefore && <RaisedBeforeNote r={f.raisedBefore} thread={p.earlier} />}
+			{f.raisedBefore && <RaisedBeforeNote r={f.raisedBefore} thread={p.earlier} reply={!!f.replyTo} />}
 			{f.underNote && (
 				<div
 					className="discussed-note raised-note under-note small"

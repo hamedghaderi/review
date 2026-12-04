@@ -319,7 +319,14 @@ function comment(v: unknown, review: Review): ReviewComment {
 		createdAt: iso(o.createdAt, 'comment date'),
 		updatedAt: iso(o.updatedAt, 'comment date'),
 		findingId: optionalId(o.findingId, 'comment finding id'),
+		...replyTo(o.replyTo, 'comment thread'),
 	}
+}
+
+/** The GitHub thread a comment goes in as a reply (issue #373); kept only when set. */
+function replyTo(v: unknown, what: string): { replyTo?: string } {
+	const id = optionalId(v, what)
+	return id ? { replyTo: id } : {}
 }
 
 function optionalId(v: unknown, what: string): string | null {
@@ -334,6 +341,7 @@ function draft(v: unknown, review: Review): CommentDraft {
 		body: text(o.body, 'draft body', LIMITS.body),
 		commentId: o.commentId === null ? null : str(o.commentId, 'draft comment id', LIMITS.id),
 		findingId: optionalId(o.findingId, 'draft finding id'),
+		...replyTo(o.replyTo, 'draft thread'),
 		updatedAt: iso(o.updatedAt, 'draft date'),
 	}
 }
@@ -358,7 +366,8 @@ export function reviewUpdate(
 	})
 	const drafts = arr(o.drafts, 'drafts').map((d) => draft(d, stored))
 	const findingDecisions = decisions(o.findingDecisions ?? {}, knownFindings)
-	checkFindingLinks(comments, drafts, knownFindings)
+	const published = new Set(comments.filter((c) => stored.publication?.comments[c.id] || c.carried?.published).map((c) => c.id))
+	checkFindingLinks(comments, drafts, knownFindings, published)
 	return { comments, drafts, viewed: [...new Set(viewed)], findingDecisions, context: reviewContext(o.context) }
 }
 
@@ -432,14 +441,21 @@ function decision(raw: unknown): FindingDecision {
 
 /**
  * A finding can be added to the review once: one comment, or one new draft if no comment exists yet. Repeats of a
- * finding from later runs count as the same finding (`roots` maps every known finding id to its original).
+ * finding from later runs count as the same finding (`roots` maps every known finding id to its original). A comment
+ * already on GitHub (`published`) doesn't count: a repeat raised again may answer it or go elsewhere (issue #373).
  */
-export function checkFindingLinks(comments: Array<ReviewComment>, drafts: Array<CommentDraft>, roots: ReadonlyMap<string, string>): void {
+export function checkFindingLinks(
+	comments: Array<ReviewComment>,
+	drafts: Array<CommentDraft>,
+	roots: ReadonlyMap<string, string>,
+	published: ReadonlySet<string> = new Set(),
+): void {
 	const linked = new Set<string>()
 	for (const c of comments) {
 		if (!c.findingId) continue
 		const root = roots.get(c.findingId)
 		if (!root) bad('comment finding link')
+		if (published.has(c.id)) continue
 		if (linked.has(root)) bad('comment finding link (finding added twice)')
 		linked.add(root)
 	}

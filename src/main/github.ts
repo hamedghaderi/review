@@ -1399,24 +1399,31 @@ fragment LinkedIssue on Issue {
 	}
 
 	/**
-	 * Several new threads and comment edits in one request (issue #242): each is its own mutation in one document, which
+	 * Several new threads, replies in threads (issue #373) and comment edits in one request (issue #242): each is its own mutation in one document, which
 	 * GitHub runs one after another, so a batch costs one paced write instead of one per comment. Each write succeeds or
 	 * fails on its own; the results are in the order given. A failure of the whole request throws.
 	 */
 	async reviewWrites(writes: ReadonlyArray<ReviewWrite>): Promise<Array<{ id: string; url: string } | AppFail>> {
 		if (!writes.length) return []
-		const vars = writes.map((w, i) =>
-			w.kind === 'thread' ? `$i${i}: AddPullRequestReviewThreadInput!` : `$i${i}: UpdatePullRequestReviewCommentInput!`,
+		const vars = writes.map(
+			(w, i) =>
+				`$i${i}: ${w.kind === 'thread' ? 'AddPullRequestReviewThreadInput' : w.kind === 'reply' ? 'AddPullRequestReviewThreadReplyInput' : 'UpdatePullRequestReviewCommentInput'}!`,
 		)
 		const fields = writes.map((w, i) =>
 			w.kind === 'thread'
 				? `w${i}: addPullRequestReviewThread(input: $i${i}) { thread { comments(first: 1) { nodes { id url } } } }`
-				: `w${i}: updatePullRequestReviewComment(input: $i${i}) { pullRequestReviewComment { id url } }`,
+				: w.kind === 'reply'
+					? `w${i}: addPullRequestReviewThreadReply(input: $i${i}) { comment { id url } }`
+					: `w${i}: updatePullRequestReviewComment(input: $i${i}) { pullRequestReviewComment { id url } }`,
 		)
 		const variables = Object.fromEntries(
 			writes.map((w, i) => [
 				`i${i}`,
-				w.kind === 'thread' ? { pullRequestReviewId: w.reviewId, ...w.thread } : { pullRequestReviewCommentId: w.commentId, body: w.body },
+				w.kind === 'thread'
+					? { pullRequestReviewId: w.reviewId, ...w.thread }
+					: w.kind === 'reply'
+						? { pullRequestReviewId: w.reviewId, pullRequestReviewThreadId: w.threadId, body: w.body }
+						: { pullRequestReviewCommentId: w.commentId, body: w.body },
 			]),
 		)
 		const ignored: Array<GqlError> = []
@@ -1430,7 +1437,7 @@ fragment LinkedIssue on Issue {
 			const err = ignored.find((e) => e.path?.[0] === `w${i}`)
 			if (err) return gqlFail(err, true)
 			const r = d[`w${i}`]
-			const c = w.kind === 'thread' ? r?.thread?.comments.nodes[0] : r?.pullRequestReviewComment
+			const c = w.kind === 'thread' ? r?.thread?.comments.nodes[0] : w.kind === 'reply' ? r?.comment : r?.pullRequestReviewComment
 			return c ?? new AppFail('github-failed', 'GitHub did not create the comment.')
 		})
 	}
@@ -1546,11 +1553,15 @@ export interface ThreadInput {
 }
 
 /** A write to the pending review: a new thread on it, or a new body for one of its comments. */
-export type ReviewWrite = { kind: 'thread'; reviewId: string; thread: ThreadInput } | { kind: 'update'; commentId: string; body: string }
+export type ReviewWrite =
+	| { kind: 'thread'; reviewId: string; thread: ThreadInput }
+	| { kind: 'reply'; reviewId: string; threadId: string; body: string }
+	| { kind: 'update'; commentId: string; body: string }
 
 interface GqlWriteResult {
 	thread?: { comments: { nodes: Array<{ id: string; url: string }> } } | null
 	pullRequestReviewComment?: { id: string; url: string } | null
+	comment?: { id: string; url: string } | null
 }
 
 export interface ReviewState {

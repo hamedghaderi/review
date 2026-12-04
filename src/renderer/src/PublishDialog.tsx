@@ -663,11 +663,13 @@ export function PublishDialog({
 															tag={
 																i.status === 'changed'
 																	? 'Edited'
-																	: i.placement.kind === 'file'
-																		? 'File comment'
-																		: i.placement.kind === 'outside-diff'
-																			? 'Outside diff'
-																			: 'New'
+																	: i.placement.kind === 'reply'
+																		? 'Reply in thread'
+																		: i.placement.kind === 'file'
+																			? 'File comment'
+																			: i.placement.kind === 'outside-diff'
+																				? 'Outside diff'
+																				: 'New'
 															}
 														/>
 														{i.placement.kind === 'outside-diff' && (

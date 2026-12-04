@@ -40,6 +40,7 @@ export async function carryComments(root: string, src: Review, dst: Comparison, 
 			createdAt: c.createdAt,
 			updatedAt: t,
 			findingId: null, // findings belong to the earlier snapshot's AI runs
+			...(c.replyTo ? { replyTo: c.replyTo } : {}),
 			carried: {
 				reviewId: src.id,
 				commentId: c.id,
