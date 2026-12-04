@@ -29,7 +29,8 @@ export function GitHubHtml({
 	useEffect(() => {
 		const el = box.current
 		if (!el) return
-		const frag = DOMPurify.sanitize(html, { ...sanitizeConfig(media), RETURN_DOM_FRAGMENT: true })
+		// null when the parser gives no body: show it as empty.
+		const frag = DOMPurify.sanitize(html, { ...sanitizeConfig(media), RETURN_DOM_FRAGMENT: true }) ?? document.createDocumentFragment()
 		standIns(frag, document, media)
 		// Nothing left to see (a comment holding only a bot's icon): say so rather than show an empty box.
 		if (!frag.textContent?.trim() && !frag.querySelector(SHOWS_WITHOUT_TEXT))

@@ -203,7 +203,8 @@ export function commentText(c: { body: string; html?: string }): string {
 	const cached = texts.get(c)
 	if (cached?.html === c.html) return cached.text || NOTHING_VISIBLE
 	{
-		const body = DOMPurify.sanitize(c.html, { ...sanitizeConfig(false), RETURN_DOM: true }) as HTMLElement
+		const body = DOMPurify.sanitize(c.html, { ...sanitizeConfig(false), RETURN_DOM: true }) as HTMLElement | null
+		if (!body) return NOTHING_VISIBLE // the parser gave no body
 		// A closed <details> shows only its summary, so that's all the preview reads of it.
 		// Without a <summary>, the browser labels it "Details".
 		for (const d of body.querySelectorAll('details')) {
