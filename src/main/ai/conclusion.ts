@@ -50,7 +50,7 @@ Two to four sentences, from the code. Do not retell the description. If the code
 Was this a good way to solve the problem? Name at most three other ways to build it that a developer on this codebase would really consider. For each one: what it is, what it would make better, what it would make worse, and your verdict (better, worse or about the same). If the chosen approach is the right one, say that in a sentence or two and move on. Never invent alternatives to fill the section.
 
 ## What the findings add up to
-Only when several findings share one cause, or one change of approach would remove them: say which ones and why. Otherwise say in one sentence that they are separate problems, or that there were none. Do not repeat findings one by one; the developer has read them. Never bring back a dismissed finding.
+Only when several findings share one cause, or one change of approach would remove them: say which ones and why. Otherwise say in one sentence that they are separate problems, or that there were none. When the input lists "Code that kept drawing new findings in earlier rounds", say first, plainly, that the review keeps going round on that code: earlier rounds each found new problems in code the base does not have. Say whether the findings now are more of the same, and whether a smaller fix (often the one an earlier thread asked for) would let that code go, with path:line. Do not repeat findings one by one; the developer has read them. Never bring back a dismissed finding.
 
 ${drift ? STILL_WORTH : ''}${overlap ? OVERLAP : ''}${merge ? MERGE : ''}## Follow-ups
 Two short lists, "Before merging" and "Later" (only what deserves its own change). Each item says what to do and why, in one or two sentences, with the file and line when you know them. Leave out an empty list. If both are empty, write "Nothing to follow up."
@@ -119,6 +119,11 @@ export function closingText({ run, decisions, explanation, history, question, dr
 	if (run.takeover && run.dropped?.length) {
 		out.push('', `# What #${run.takeover.number}, which this pull request takes over, did that this one no longer does`)
 		for (const d of run.dropped.slice(0, 10)) out.push(`- ${d.path}:${d.line} in #${run.takeover.number}: ${d.what}`)
+	}
+	if (run.circling?.length) {
+		out.push('', '# Code that kept drawing new findings in earlier rounds (the app counted; code the base does not have)')
+		for (const c of run.circling)
+			for (const r of c.rounds) out.push(`- ${c.path}, round on ${r.headSha.slice(0, 7)}: ${r.titles.map((t) => `"${t}"`).join('; ')}`)
 	}
 	if (run.reaches?.length) {
 		out.push('', '# What the change newly reads or writes outside its code (from the reviewer; not findings)')

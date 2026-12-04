@@ -93,7 +93,19 @@ export interface ContextReference {
  * request; `fileKeys` null means every request, otherwise only requests that carry one of those files.
  */
 export interface ContextFact {
-	kind: 'project' | 'notes' | 'dependencies' | 'coverage' | 'hidden' | 'ci' | 'structure' | 'decisions' | 'earlier' | 'drift' | 'takeover'
+	kind:
+		| 'project'
+		| 'notes'
+		| 'dependencies'
+		| 'coverage'
+		| 'hidden'
+		| 'ci'
+		| 'structure'
+		| 'decisions'
+		| 'earlier'
+		| 'circling'
+		| 'drift'
+		| 'takeover'
 	title: string
 	text: string
 	fileKeys: Array<string> | null
@@ -366,10 +378,11 @@ const FACT_ORDER: Record<ContextFact['kind'], number> = {
 	takeover: 4,
 	decisions: 5,
 	earlier: 6,
-	ci: 7,
-	structure: 8,
-	coverage: 9, // short, and only for the files that have them
-	dependencies: 10,
+	circling: 7, // short, and only for the files that have them
+	ci: 8,
+	structure: 9,
+	coverage: 10, // short, and only for the files that have them
+	dependencies: 11,
 }
 
 /** Facts in order (project context first: every finding may need it; then CI: it is short), cut to fit `budget` characters per request. */

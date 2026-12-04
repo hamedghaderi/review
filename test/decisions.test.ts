@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { FileSource } from '../src/main/ai/context.ts'
-import { decisionFacts, earlierFacts } from '../src/main/ai/decisions.ts'
+import { closingText } from '../src/main/ai/conclusion.ts'
+import { circlingFacts, circlingFiles, decisionFacts, earlierFacts } from '../src/main/ai/decisions.ts'
 import { createFakeProvider, emptyEvaluation } from '../src/main/ai/fake.ts'
 import { startRun } from '../src/main/ai/runner.ts'
 import { reviewUpdate } from '../src/main/validate.ts'
@@ -346,4 +347,59 @@ test('the next run is told what the newest finished run of the same pull request
 		d.repos['/repo'].aiRuns[now.id].push(run('f', now.headSha, '2026-10-15T08:10:00.000Z', []))
 	})
 	assert.equal(earlier(now), null, 'the newest run settled everything, so older notes are stale')
+})
+
+test('a file where three earlier rounds each found new problems in code the base lacks is told to the next run', async () => {
+	const finding = (id: string, title: string, evidence: string, over: Partial<Finding> = {}): Finding =>
+		({
+			id,
+			runId: 'r',
+			excerptId: 'E1',
+			anchor: { side: 'new', newPath: 'src/orders.ts', oldPath: 'src/orders.ts', fileKey: 'k', startLine: 1, endLine: 1 },
+			severity: 'should_fix',
+			title,
+			evidence,
+			repeatOf: null,
+			...over,
+		}) as Finding
+	const round = (sha: string, at: string, findings: Array<Finding>, over: Partial<AiRun> = {}): AiRun =>
+		({ id: sha, headSha: sha.repeat(40), status: 'completed', fixture: false, finishedAt: at, findings, ...over }) as AiRun
+	const base = 'export function load(file) {\n\treturn read(file)\n}'
+	const runs = [
+		round('3', '2026-01-03', [finding('c', 'Stale reservation is never released', 'releaseReservation(file)')]),
+		round('1', '2026-01-01', [finding('a', 'Reservation hides a re-upload', 'reserve(file)')]),
+		round('2', '2026-01-02', [
+			finding('b', 'Recovered reservation skips newer files', 'recover(file)'),
+			// Same problem as round 1, still open: not a new problem this round.
+			finding('b2', 'Reservation hides a re-upload', 'reserve(file)', { previous: {} as Finding['previous'] }),
+		]),
+		// Old code the base already has does not count, nor does a fixture run.
+		round('4', '2026-01-04', [finding('d', 'Read can throw', '\treturn read(file)')]),
+		round('5', '2026-01-05', [finding('e', 'Fixture', 'reserve2(file)')], { fixture: true }),
+	]
+	const [file] = await circlingFiles(runs, 'f'.repeat(40), async () => base)
+	assert.deepEqual(
+		file.rounds.map((r) => r.titles),
+		[['Reservation hides a re-upload'], ['Recovered reservation skips newer files'], ['Stale reservation is never released']],
+	)
+	// Two rounds are normal back-and-forth; the current head's own runs are not an earlier round.
+	assert.deepEqual(await circlingFiles(runs.slice(0, 2), 'f'.repeat(40), async () => base), [])
+	assert.deepEqual(await circlingFiles(runs, '3'.repeat(40), async () => base), [])
+	// A file the base does not have counts whatever its evidence.
+	assert.equal((await circlingFiles(runs, 'f'.repeat(40), async () => null))[0].rounds.length, 4)
+
+	const source = { file: { key: 'k', newPath: 'src/orders.ts', oldPath: 'src/orders.ts' } } as FileSource
+	const [fact] = circlingFacts([file], [source])
+	assert.deepEqual(fact.fileKeys, ['k'])
+	assert.match(fact.text, /Round on commit 1111111: "Reservation hides a re-upload"/)
+	assert.deepEqual(circlingFacts([file], []), [])
+
+	const text = closingText({
+		run: { ...runs[0], circling: [file], limitations: [] },
+		decisions: {},
+		explanation: null,
+		history: [],
+		question: null,
+	} as never)
+	assert.match(text, /# Code that kept drawing new findings in earlier rounds[^\n]*\n- src\/orders.ts, round on 1111111/)
 })
