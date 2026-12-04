@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { cyclePane, pane } from './panes.ts'
 import { blockingSummary, findingRoots, lateUnread, preparedLine, reviewName } from '../../shared/findings.ts'
 import { maskLeaks } from '../../shared/leaks.ts'
@@ -738,13 +739,18 @@ export function App() {
 		await openReview(session.repo.id, { kind: 'target', target: targetOf(comparison), from: comparison.id })
 	}
 
-	const backToBrowser = async (): Promise<void> => {
+	// From the Browse tab the search box takes focus; from Escape (issue #372) the list does, on the PR you were reviewing.
+	const backToBrowser = async (focus: 'search' | 'list' = 'search'): Promise<void> => {
 		await persist()
-		setView('browse')
-		window.setTimeout(() => browserRef.current?.focusSearch(), 0)
+		flushSync(() => setView('browse')) // shown now, so it can take focus
+		const t = comparison && targetOf(comparison)
+		if (focus === 'list') browserRef.current?.focusList(t?.kind === 'pr' ? t.number : undefined)
+		else browserRef.current?.focusSearch()
 	}
 
 	const view = browser?.view ?? 'browse'
+	const leaveReviewRef = useRef<(() => void) | null>(null)
+	leaveReviewRef.current = view === 'review' && !page ? () => void backToBrowser('list') : null
 
 	// A branch review whose branch has a pull request offers to open that instead (publishing needs a PR review).
 	const branchHead =
@@ -938,6 +944,11 @@ export function App() {
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent): void => {
 			if (document.querySelector('.modal')) return
+			// Back to Browse from a review (issue #372), only when nothing has focus, so Escape still leaves a box first.
+			// Decided once the press is done: a menu or popup that closed on it claims it with preventDefault.
+			const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+			if (isKey(e, 'browse') && !isTyping(document.activeElement) && !(e.key === 'Escape' && focused))
+				window.setTimeout(() => !e.defaultPrevented && leaveReviewRef.current?.())
 			// Escape lets go of focus anywhere, so Space and the plain-key shortcuts act on the open file again. Whatever
 			// uses Escape itself (a comment box, a menu, the find bar) claims it first with preventDefault.
 			if (e.key === 'Escape' && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {

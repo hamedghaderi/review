@@ -569,7 +569,9 @@ export function DiffView(p: Props) {
 			if (!sel || sel.isCollapsed || !scroller.current?.contains(sel.anchorNode)) setPicked(null)
 		}
 		const esc = (e: KeyboardEvent): void => {
-			if (e.key === 'Escape') setPicked(null)
+			if (e.key !== 'Escape') return
+			e.preventDefault()
+			setPicked(null)
 		}
 		document.addEventListener('selectionchange', gone)
 		window.addEventListener('keydown', esc)

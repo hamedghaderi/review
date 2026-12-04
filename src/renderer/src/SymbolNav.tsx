@@ -161,7 +161,9 @@ export function SymbolPopover({ pop, onPick, onFindUses, onClose }: PopoverProps
 			if (!ref.current?.contains(e.target as Node) && !isMod(e)) onClose() // a ⌘/Ctrl-click starts the next lookup
 		}
 		const onKey = (e: KeyboardEvent): void => {
-			if (e.key === 'Escape') onClose()
+			if (e.key !== 'Escape') return
+			e.preventDefault()
+			onClose()
 		}
 		window.addEventListener('mousedown', onDown)
 		window.addEventListener('keydown', onKey)

@@ -29,6 +29,7 @@ import { VirtualList } from './VirtualList.tsx'
 
 export interface BrowserHandle {
 	focusSearch(): void
+	focusList(pr?: number): void // and select that PR when the list shows it
 	reveal(sel: { kind: 'pr'; pr: PrSummary } | { kind: 'branch'; branch: BranchRef }): void
 }
 
@@ -268,10 +269,18 @@ export const Browser = forwardRef<BrowserHandle, Props>(function Browser(p, ref)
 		}
 	}
 
+	const openPr = (i: number): void => {
+		if (!p.opening && ghRepo && prRows[i]) p.onOpen({ kind: 'pr', repo: ghRepo, number: prRows[i].pr.number })
+	}
+
 	useImperativeHandle(ref, () => ({
 		focusSearch: () => {
 			search.current?.focus()
 			search.current?.select()
+		},
+		focusList: (pr) => {
+			if (isPrs && pr !== undefined && prRows.some((x) => x.pr.number === pr)) set({ view: 'browse', selected: { kind: 'pr', number: pr } })
+			list.current?.querySelector<HTMLElement>('.vlist')?.focus()
 		},
 		reveal: (sel) => {
 			if (sel.kind === 'pr') {
@@ -515,15 +524,15 @@ export const Browser = forwardRef<BrowserHandle, Props>(function Browser(p, ref)
 									toggleFolder(branchList[i].key)
 								} else selectIndex(i)
 							}}
-							onRowDoubleClick={(i) => {
-								if (isPrs && prRows[i]) p.onOpen({ kind: 'pr', repo: ghRepo!, number: prRows[i].pr.number })
-							}}
+							onRowDoubleClick={(i) => openPr(i)}
 							onMove={(i) => {
 								if (!isPrs && branchList[i]?.t === 'folder') setCursor(i)
 								else selectIndex(i)
 							}}
 							onEnter={(i) => {
-								if (!isPrs && branchList[i]?.t === 'folder') toggleFolder(branchList[i].key)
+								// A pull request opens (issue #372): ↑/↓ already select. A branch may need its base picked first.
+								if (isPrs) openPr(i)
+								else if (branchList[i]?.t === 'folder') toggleFolder(branchList[i].key)
 								else selectIndex(i)
 							}}
 							onKey={(e, i) => {

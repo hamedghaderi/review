@@ -156,7 +156,9 @@ export function StackControl({ guide, number, onOpen }: { guide: StackGuide; num
 		const here = list?.querySelector<HTMLElement>('.stack-item.current')
 		if (list && here) list.scrollTop = Math.max(0, here.offsetTop - list.clientHeight / 2)
 		const close = (e: Event): void => {
-			if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setPos(null)
+			if (!(e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node))) return
+			if (e instanceof KeyboardEvent) e.preventDefault()
+			setPos(null)
 		}
 		const reset = (): void => setPos(null)
 		document.addEventListener('mousedown', close)
