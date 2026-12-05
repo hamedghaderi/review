@@ -84,6 +84,7 @@
 	--region-line: transparent;
 	--pill: color-mix(in srgb, var(--text) 10%, transparent);
 	--field: color-mix(in srgb, var(--text) 6%, transparent);
+	--card-edge: 0px; /* the coloured left edge of cards in the code; the header's name already says whose */
 }
 
 /*
@@ -585,7 +586,7 @@ input[type='checkbox']:disabled {
 	color: var(--text);
 }
 .tab-strip > .panel-min {
-	margin: 0 4px;
+	margin: 0 2px;
 }
 .fl-title {
 	display: flex;
@@ -1227,7 +1228,6 @@ input[type='checkbox']:disabled {
 	padding: 6px 12px;
 }
 .hunk-row {
-	background: var(--hunk-bg);
 	color: var(--text-2);
 	padding-left: 122px;
 }
@@ -1243,8 +1243,6 @@ input[type='checkbox']:disabled {
 	font-family: var(--sans);
 	font-size: 12px;
 	height: 26px;
-	border-top: 1px solid var(--border);
-	border-bottom: 1px solid var(--border);
 }
 .gap-actions {
 	display: inline-flex;
@@ -1267,36 +1265,37 @@ input[type='checkbox']:disabled {
 }
 .file-items {
 	padding: 8px 12px;
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--region-line);
 	background: var(--panel);
 	width: auto;
 	max-width: none;
 }
 
 /*
- * Cards in the code. One shape for all of them; the left edge says whose it is: purple for you (comments, drafts,
- * the composer), blue for someone else's thread on GitHub. The header reads "<who> <state>" in plain words.
+ * Cards in the code. One shape for all of them, a raised fill with no outline; the header reads "<who> <state>" in
+ * plain words, the name coloured by whose it is: purple for you (comments, drafts, the composer), blue for someone
+ * else's thread on GitHub. The high-contrast theme also gives them a left edge in that colour (--card-edge).
  */
 .ic,
 .composer {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	padding: 6px 10px 8px;
-	border: 1px solid var(--border);
-	border-left: 3px solid var(--accent);
-	border-radius: 6px;
-	background: var(--bg);
+	padding: 8px 12px 10px;
+	border: 1px solid var(--control-border);
+	border-left: var(--card-edge) solid var(--accent);
+	border-radius: 10px;
+	background: var(--field);
 	max-width: 760px;
 	user-select: text;
 }
 .ic-gh {
 	border-left-color: var(--gh);
 }
-/* Your private question to the AI: yours (purple) but dashed, since it is never posted. */
+/* Your private question to the AI: dashed, since it is never posted. */
 .ic-ai {
-	border-left-style: dashed;
-	background: var(--panel);
+	border: 1px dashed var(--accent-line);
+	background: transparent;
 }
 .ic-ai .thread-msg {
 	font-size: 13px;
@@ -1360,11 +1359,9 @@ input[type='checkbox']:disabled {
 }
 .ic.is-resolved {
 	border-left-color: var(--border-strong);
-	background: var(--panel);
+	background: transparent;
 }
 .ic-draft {
-	border-style: dashed;
-	border-left-style: solid;
 	padding-bottom: 6px;
 }
 .composer {
@@ -1382,7 +1379,7 @@ input[type='checkbox']:disabled {
 }
 .composer-head {
 	padding: 6px 10px;
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--region-line);
 }
 .ic-who {
 	white-space: nowrap;
@@ -1458,10 +1455,15 @@ a.ic-state:hover {
 }
 .composer-actions {
 	display: flex;
+	flex-wrap: wrap; /* in a narrow code pane the buttons go to a second line rather than past the card's edge */
+	justify-content: flex-end;
 	align-items: center;
 	gap: 6px;
 	padding: 6px 8px;
-	border-top: 1px solid var(--border);
+	border-top: 1px solid var(--region-line);
+}
+.composer-actions > .muted.small {
+	flex: 1 1 220px;
 }
 .comments {
 	display: flex;
@@ -1522,9 +1524,9 @@ a.ic-state:hover {
 	flex-direction: column;
 	gap: 6px;
 	width: 100%;
-	padding: 10px;
-	border: 1px solid var(--border);
-	border-radius: 6px;
+	padding: 10px 12px;
+	border: 1px solid var(--control-border);
+	border-radius: 10px;
 	background: var(--bg);
 	text-align: left;
 	cursor: pointer;
@@ -1549,7 +1551,7 @@ a.ic-state:hover {
 	cursor: default; /* only its buttons do anything */
 }
 .comment-item.static:hover {
-	border-color: var(--border);
+	border-color: var(--control-border);
 }
 .comment-item .read-here {
 	display: flex;
@@ -1728,8 +1730,8 @@ a.ic-state:hover {
 	position: relative; /* the tabs' offsetLeft is measured from the start of the row */
 	display: flex;
 	align-items: center;
-	gap: 2px;
-	padding: 0 6px;
+	gap: 0;
+	padding: 0 4px;
 	flex: 1;
 	min-width: 0;
 	height: 100%;
@@ -1772,13 +1774,13 @@ a.ic-state:hover {
 .tab-strip .tabs button {
 	flex: 1 0 auto;
 	height: 28px;
-	padding: 0 8px;
+	padding: 0 6px;
 	white-space: nowrap;
 	font-size: 12px;
 	border: 0;
 	border-radius: 6px;
 	background: transparent;
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 	display: inline-flex;
 	align-items: center;
@@ -2107,8 +2109,8 @@ a.ic-state:hover {
 	max-height: none;
 }
 .finding-card {
-	border: 1px solid var(--border);
-	border-radius: 6px;
+	border: 1px solid var(--control-border);
+	border-radius: 10px;
 	background: var(--bg);
 	display: flex;
 	flex-direction: column;
@@ -3021,7 +3023,7 @@ kbd,
 }
 .browse-side {
 	flex-shrink: 0;
-	background: var(--panel);
+	background: var(--chrome);
 	overflow: auto;
 	padding: 6px 0;
 }
@@ -3061,9 +3063,7 @@ kbd,
 	background: var(--hover);
 }
 .side-item.on {
-	background: var(--accent-soft);
-	box-shadow: inset 2px 0 0 var(--accent);
-	color: var(--accent);
+	background: var(--pill);
 	font-weight: 600;
 }
 .side-icon {
@@ -3073,24 +3073,28 @@ kbd,
 	flex-shrink: 0;
 }
 .side-item.on .side-icon {
-	color: var(--accent);
+	color: var(--text);
 }
 .side-hint {
 	padding: 2px 10px 4px 22px;
 }
+/* The list sits on a card, like the code in a review. */
 .browse-main {
 	flex: 1;
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
+	margin: 0 6px 6px;
+	border-radius: 10px;
+	background: var(--bg);
+	overflow: hidden;
 }
 .browse-tools {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 	padding: 8px 10px;
-	border-bottom: 1px solid var(--border);
-	background: var(--chrome);
+	border-bottom: 1px solid var(--region-line);
 }
 .search-wrap {
 	position: relative;
@@ -3181,9 +3185,9 @@ input.search.big {
 }
 .vrow {
 	position: absolute;
-	left: 0;
-	right: 0;
-	border-bottom: 1px solid var(--border);
+	left: 6px;
+	right: 6px;
+	border-radius: 8px;
 	cursor: pointer;
 	overflow: hidden;
 }
@@ -3191,16 +3195,13 @@ input.search.big {
 	background: var(--hover);
 }
 .vrow.selected {
-	background: var(--accent-soft);
-	box-shadow: inset 2px 0 0 var(--accent);
+	background: var(--pill);
 }
 .vlist:focus .vrow.cursor:not(.selected) {
 	box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 .vlist:focus .vrow.cursor.selected {
-	box-shadow:
-		inset 2px 0 0 var(--accent),
-		inset 0 0 0 1px var(--accent-line);
+	box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 .list-foot {
 	padding: 8px 12px;
@@ -3312,7 +3313,7 @@ input.search.big {
 	height: 34%;
 	min-height: 150px;
 	max-height: 50%;
-	border-top: 1px solid var(--border-strong);
+	border-top: 1px solid var(--region-line);
 	background: var(--panel);
 	overflow: auto;
 }

@@ -48,6 +48,7 @@
 [data-theme='contrast'] {
 	--control-border: var(--border-strong);
 	--region-line: var(--border);
+	--card-edge: 3px;
 	--bg: #ffffff;
 	--chrome: #f0f0f0;
 	--panel: #fafafa;
@@ -493,6 +494,7 @@
 	[data-theme='contrast'] {
 		--control-border: var(--border-strong);
 		--region-line: var(--border);
+		--card-edge: 3px;
 		--bg: #000000;
 		--chrome: #0b0b0b;
 		--panel: #050505;
