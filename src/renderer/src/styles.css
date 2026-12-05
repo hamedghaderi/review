@@ -2322,22 +2322,21 @@ a.ic-state:hover {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	padding: 8px 8px 4px;
+	padding: 10px 12px 8px;
 	border: 0;
 	background: transparent;
 	text-align: left;
 	cursor: pointer;
-	border-radius: 6px 6px 0 0;
+	border-radius: 9px 9px 0 0; /* the card's 10px, inside its border, for the focus ring */
 }
-.finding-open:hover {
-	background: var(--hover);
+/* Opens the finding in the diff: a link-like underline, not a fill that cuts the card in two */
+.finding-card:not(.gone) .finding-open:hover .finding-title {
+	text-decoration: underline;
+	text-underline-offset: 2px;
 }
 /* Gone since the earlier snapshot: it can't be opened here, and a fixed one needs no action. */
 .finding-card.gone .finding-open {
 	cursor: default;
-}
-.finding-card.gone .finding-open:hover {
-	background: transparent;
 }
 .finding-card.gone.fixed .finding-title {
 	text-decoration: line-through;
@@ -2353,6 +2352,84 @@ a.ic-state:hover {
 }
 .finding-title {
 	font-weight: 600;
+}
+/* Finding card: the comment to post, then why the AI raised it, then notes to read before acting */
+.finding-tags {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	min-width: 0;
+}
+.finding-comment {
+	margin: 0 12px;
+	border: 1px solid var(--border-strong);
+	border-radius: 8px;
+	overflow: hidden;
+}
+.finding-comment-head {
+	padding: 4px 10px;
+	font-size: 11px;
+	color: var(--text-2);
+	background: var(--hover);
+	border-bottom: 1px solid var(--border-strong);
+}
+.finding-comment-text {
+	padding: 8px 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.finding-comment .finding-body {
+	margin: 4px 10px 8px;
+}
+.finding-why {
+	margin: 10px 12px 0;
+	padding: 6px 10px;
+	border-radius: 8px;
+	background: var(--panel);
+	font-size: 12px;
+}
+.finding-why > summary {
+	cursor: pointer;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-2);
+}
+.finding-why > .finding-body {
+	margin: 6px 0 4px;
+	gap: 4px;
+}
+.fact-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.fact-chip {
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: var(--hover);
+	color: var(--text-2);
+	font-size: 11px;
+}
+/* The folder gives way first; the file name shrinks only when it alone is too wide */
+.finding-open .ci-name {
+	flex-shrink: 0;
+	max-width: 100%;
+}
+/* Your decision stays together, at the end; it wraps as one onto the next row */
+.finding-decide {
+	display: flex;
+	gap: 6px;
+	margin-left: auto;
+}
+.finding-notes {
+	margin: 10px 12px 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.finding-notes:empty {
+	display: none;
 }
 .sev {
 	font-size: 10px;
@@ -2404,9 +2481,8 @@ a.ic-state:hover {
 .finding-actions {
 	display: flex;
 	flex-wrap: wrap;
-	justify-content: flex-end;
 	gap: 6px;
-	padding: 8px;
+	padding: 8px 12px 10px;
 }
 .line.finding-hl,
 .line.finding-hl .ln {
@@ -4228,9 +4304,8 @@ h3.small-h {
 	color: var(--warn-fg);
 }
 .cat-tag {
-	font-size: 10px;
-	font-weight: 600;
-	color: var(--accent);
+	font-size: 11px;
+	color: var(--text-2);
 	white-space: nowrap;
 }
 .finding-text {
