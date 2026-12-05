@@ -554,7 +554,7 @@ export function Outcomes({ onOpenNotes }: { onOpenNotes(): void }) {
 			<div className="home-head">
 				<h1>Outcomes</h1>
 				<span className="spacer" />
-				<div className="seg" role="radiogroup" aria-label="Period">
+				<div className="seg fit" role="radiogroup" aria-label="Period">
 					{PERIODS.map(([p, label]) => (
 						<button key={p} role="radio" aria-checked={period === p} className={period === p ? 'on' : ''} onClick={() => setPeriod(p)}>
 							{label}
