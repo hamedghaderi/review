@@ -2554,12 +2554,13 @@ a.ic-state:hover {
 	gap: 2px;
 }
 .settings-search {
+	flex-shrink: 0; /* the page tree below is taller than the column; without this the box was squeezed until you typed */
 	height: 28px;
 	margin-bottom: 6px;
 	padding: 0 8px;
-	border: 1px solid var(--border-strong);
-	border-radius: 6px;
-	background: var(--bg);
+	border: 1px solid var(--control-border);
+	border-radius: 8px;
+	background: var(--field);
 	user-select: text;
 }
 /* The page tree, as in JetBrains IDEs: groups fold, the chosen page is highlighted. */
