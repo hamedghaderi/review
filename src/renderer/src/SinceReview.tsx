@@ -11,7 +11,7 @@ export function SinceReviewLabel({ since: s, open, onToggle }: { since: SinceRev
 	const range = `${s.from.slice(0, 7)} → ${s.to.slice(0, 7)}`
 	if (s.error)
 		return (
-			<span className="agent-share nowrap" title={`${range}: ${s.error}`}>
+			<span className="agent-share fact fact-since nowrap" title={`${range}: ${s.error}`}>
 				Force-pushed since your review
 			</span>
 		)
@@ -20,7 +20,7 @@ export function SinceReviewLabel({ since: s, open, onToggle }: { since: SinceRev
 	if (whole?.state === 'same')
 		return (
 			<span
-				className="agent-share nowrap"
+				className="agent-share fact fact-since nowrap"
 				title={`${range}. The commits were squashed, so they can't be lined up. The whole change is the same as when you reviewed it.`}
 			>
 				Squashed since your review: same change
@@ -29,7 +29,7 @@ export function SinceReviewLabel({ since: s, open, onToggle }: { since: SinceRev
 	if (whole && whole.state !== 'changed') return null // SinceRewrittenBanner says it: you need to act on it
 	return (
 		<button
-			className={`btn small ghost fact-toggle${open ? ' on' : ''}`}
+			className={`btn small ghost fact-toggle fact fact-since${open ? ' on' : ''}`}
 			aria-expanded={open}
 			onClick={onToggle}
 			title={`The branch was force-pushed since your review (${range}). Show what changed, without the base branch's commits.`}

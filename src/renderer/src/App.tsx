@@ -117,6 +117,7 @@ import { ExplainChange } from './ExplainChange.tsx'
 import { EmptyFigure } from './EmptyFigure.tsx'
 import { WhatsNew } from './WhatsNew.tsx'
 import { TabStrip } from './TabStrip.tsx'
+import { MoreMenu } from './MoreMenu.tsx'
 import { FilesPanel, ICONS, LayoutButtons, MinimiseButton, PANEL_STATES, PanelStrip, shown, type PanelState } from './Panels.tsx'
 import { BranchRef } from './BranchRef.tsx'
 import type { NotesRange } from '../../shared/releases.ts'
@@ -2356,152 +2357,166 @@ export function App() {
 							</header>
 							{view === 'review' && comparison && repo && (
 								<div className="target-bar">
-									<TargetLabel
-										comparison={comparison}
-										author={comparison.pr?.author ?? (prReview?.id === comparison.id ? prReview.author : null)}
-									/>
-									{comparison.pr && prReview?.id === comparison.id && (
-										<ReviewBadge review={prReview.value} viewer={github?.login ?? null} short />
-									)}
-									{agents?.reviewId === comparison.id && <AgentShareLabel share={agents.value} />}
-									{uiUnshown && <UiUnshownLabel files={uiUnshown} />}
-									{overlap?.reviewId === comparison.id && <OverlapLabel prs={overlap.value} />}
-									{backportsHere && (
-										<BackportLabel backports={backportsHere} open={backportsOpen} onToggle={() => setBackportsOpen((x) => !x)} />
-									)}
-									{since?.reviewId === comparison.id && (
-										<SinceReviewLabel since={since.value} open={sinceOpen} onToggle={() => setSinceOpen((x) => !x)} />
-									)}
-									{drift?.reviewId === comparison.id && (
-										<DriftLabel drift={drift.value} open={driftOpen} onToggle={() => setDriftOpen((x) => !x)} />
-									)}
-									{takeover?.reviewId === comparison.id && !takeover.value.uncredited?.length && <TakeoverLabel info={takeover.value} />}
-									{comparison.pr && autoRecord?.rounds ? <FollowUpLabel record={autoRecord} /> : null}
-									{comparison.pr && (
-										<button
-											className="btn small ghost"
-											onClick={() => void openInEditor()}
-											title="Checks out this pull request's latest commit in a folder of its own and opens it in your editor (Settings › Editor). Your own folder is not touched."
-										>
-											Open in editor
-										</button>
-									)}
-									{seenable && (
-										<button
-											className="btn small ghost"
-											onClick={() => void markCommitsSeen(seenable)}
-											title={`Nothing in the commits since your review needs a look (e.g. the base branch was merged in). #${seenable.number} stops waiting for you until the next push.`}
-										>
-											Mark new commits seen
-										</button>
-									)}
-									{guide && comparison.pr && session && (
-										<StackControl
-											guide={guide}
-											number={comparison.pr.number}
-											onOpen={(n) =>
-												void openReview(session.repo.id, { kind: 'target', target: { kind: 'pr', repo: comparison.pr!.repo, number: n } })
-											}
+									<div className="tb-top">
+										<TargetTitle
+											comparison={comparison}
+											author={comparison.pr?.author ?? (prReview?.id === comparison.id ? prReview.author : null)}
 										/>
-									)}
-									{snapshotsForTarget.length > 1 && (
-										<label
-											className="hfield shrink snapshot-pick"
-											title="Earlier snapshots of this target stay pinned to their original commits"
-										>
-											<span className="muted">Snapshot</span>
-											<select value={comparison.id} onChange={(e) => void chooseSnapshot(e.target.value)}>
-												{snapshotsForTarget.map((s) => (
-													<option key={s.id} value={s.id}>
-														{short(s.headSha)} · {new Date(s.updatedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-														{s.comments ? ` · ${s.comments} comment${s.comments === 1 ? '' : 's'}` : ''}
-													</option>
-												))}
-											</select>
-										</label>
-									)}
-									{steppable && (
-										<label
-											className="hfield shrink commit-pick"
-											title={
-												commitListError
-													? `Could not list the commits: ${commitListError}`
-													: `Read one commit at a time${keyLabel('commitNext') ? ` (${keyLabel('commitNext')} / ${keyLabel('commitPrev')})` : ''}. Merge commits are left out.`
-											}
-										>
-											<span className="muted">Commit</span>
-											<select
-												value={commitLoading ?? openCommit?.entry.sha ?? ''}
-												disabled={!commitsHere.length}
-												onChange={(e) => void showCommit(e.target.value || null)}
+										{comparison.pr && prReview?.id === comparison.id && (
+											<ReviewBadge review={prReview.value} viewer={github?.login ?? null} short />
+										)}
+										<span className="spacer" />
+										{guide && comparison.pr && session && (
+											<StackControl
+												guide={guide}
+												number={comparison.pr.number}
+												onOpen={(n) =>
+													void openReview(session.repo.id, { kind: 'target', target: { kind: 'pr', repo: comparison.pr!.repo, number: n } })
+												}
+											/>
+										)}
+										{snapshotsForTarget.length > 1 && (
+											<label
+												className="hfield shrink snapshot-pick"
+												title="Earlier snapshots of this target stay pinned to their original commits"
 											>
-												<option value="">
-													{commitListError
-														? 'Commits unavailable'
-														: !commitList
-															? 'Loading commits…'
-															: `All changes · ${commitList.total} commit${commitList.total === 1 ? '' : 's'}${commitList.fixups ? ` (${commitList.fixups} fixup${commitList.fixups === 1 ? '' : 's'} folded in)` : ''}`}
-												</option>
-												{commitsHere.map((x, i) => (
-													<option key={x.sha} value={x.sha}>
-														{seenCommits.has(`${comparison.id}:${x.sha}`) ? '✓ ' : ''}
-														{i + 1}. {(x.folded?.original ?? x.sha).slice(0, 7)} {x.subject}
-														{x.folded ? ` (+${x.folded.fixups.length} fixup${x.folded.fixups.length === 1 ? '' : 's'})` : ''}
-														{backportTag(backportsHere, x.sha)}
-														{commitChecks.checks[x.sha] ? ` · ${VERDICT_SHORT[commitChecks.checks[x.sha].verdict]}` : ''}
+												{ICONS.snapshot}
+												<select aria-label="Snapshot" value={comparison.id} onChange={(e) => void chooseSnapshot(e.target.value)}>
+													{snapshotsForTarget.map((s) => (
+														<option key={s.id} value={s.id}>
+															{short(s.headSha)} · {new Date(s.updatedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+															{s.comments ? ` · ${s.comments} comment${s.comments === 1 ? '' : 's'}` : ''}
+														</option>
+													))}
+												</select>
+											</label>
+										)}
+										{steppable && (
+											<label
+												className="hfield shrink commit-pick"
+												title={
+													commitListError
+														? `Could not list the commits: ${commitListError}`
+														: `Read one commit at a time${keyLabel('commitNext') ? ` (${keyLabel('commitNext')} / ${keyLabel('commitPrev')})` : ''}. Merge commits are left out.`
+												}
+											>
+												{ICONS.commit}
+												<select
+													aria-label="Commit"
+													value={commitLoading ?? openCommit?.entry.sha ?? ''}
+													disabled={!commitsHere.length}
+													onChange={(e) => void showCommit(e.target.value || null)}
+												>
+													<option value="">
+														{commitListError
+															? 'Commits unavailable'
+															: !commitList
+																? 'Loading commits…'
+																: `All changes · ${commitList.total} commit${commitList.total === 1 ? '' : 's'}${commitList.fixups ? ` (${commitList.fixups} fixup${commitList.fixups === 1 ? '' : 's'} folded in)` : ''}`}
 													</option>
-												))}
-											</select>
-											{commitList && commitList.total > commitsHere.length && (
-												<span className="muted small nowrap">first {commitsHere.length}</span>
-											)}
-											{commitLoading && <span className="spinner small" aria-label="Opening the commit" />}
-										</label>
-									)}
-									{steppable && commitsHere.length > 0 && !walking && (
-										// Settings › Reviewing › Offer a walkthrough: the offer is this button, highlighted, not a banner (issue #357).
-										<button
-											className={`btn small${offerWalk ? ' primary' : ''}`}
-											onClick={() => startWalk(null)}
-											title="Go through the commits oldest first, file by file, and say when to move on to the next commit"
-										>
-											{offerWalk ? `Walk through ${commitsHere.length} commits` : 'Walk through'}
-										</button>
-									)}
-									{comparison.files.length > 0 && (
-										<button
-											className={`btn small conclusion-toggle${conclusionOpen ? ' on' : ''}`}
-											aria-pressed={conclusionOpen}
-											onClick={toggleConclusion}
-											disabled={!conclusionOpen && !conclusion && !concludingHere && !!concludeDisabled}
-											title={
-												conclusionOpen
-													? 'Hide the conclusion and go back to the code'
-													: conclusionUnseen
-														? 'A new conclusion is ready. Show it'
-														: conclusion || concludingHere
-															? 'Show the AI’s conclusion on the whole change'
-															: (concludeDisabled ??
-																'The AI steps back and says what the change does, whether the approach was a good one, and what to follow up')
-											}
-										>
-											{concludingHere && <BlockMark activity="reasoning" size={12} />} Conclusion
-											{conclusionUnseen && !concludingHere && (
-												<>
-													<span className="dot new" aria-hidden />
-													<span className="sr-only">, new</span>
-												</>
-											)}
-										</button>
-									)}
-									{repo.uncommitted > 0 && (
-										<span
-											className="pill warn"
-											title="Only committed changes are reviewed. Working-tree and staged changes are not included."
-										>
-											{repo.uncommitted} uncommitted change{repo.uncommitted === 1 ? '' : 's'} excluded
-										</span>
-									)}
+													{commitsHere.map((x, i) => (
+														<option key={x.sha} value={x.sha}>
+															{seenCommits.has(`${comparison.id}:${x.sha}`) ? '✓ ' : ''}
+															{i + 1}. {(x.folded?.original ?? x.sha).slice(0, 7)} {x.subject}
+															{x.folded ? ` (+${x.folded.fixups.length} fixup${x.folded.fixups.length === 1 ? '' : 's'})` : ''}
+															{backportTag(backportsHere, x.sha)}
+															{commitChecks.checks[x.sha] ? ` · ${VERDICT_SHORT[commitChecks.checks[x.sha].verdict]}` : ''}
+														</option>
+													))}
+												</select>
+												{commitList && commitList.total > commitsHere.length && (
+													<span className="muted small nowrap">first {commitsHere.length}</span>
+												)}
+												{commitLoading && <span className="spinner small" aria-label="Opening the commit" />}
+											</label>
+										)}
+										{steppable && commitsHere.length > 0 && !walking && (
+											// Settings › Reviewing › Offer a walkthrough: the offer is this button, highlighted, not a banner (issue #357).
+											<button
+												className={`btn small${offerWalk ? ' primary' : ''}`}
+												onClick={() => startWalk(null)}
+												title="Go through the commits oldest first, file by file, and say when to move on to the next commit"
+											>
+												{ICONS.walk}
+												{offerWalk ? `Walk through ${commitsHere.length} commits` : 'Walk through'}
+											</button>
+										)}
+										{comparison.files.length > 0 && (
+											<button
+												className={`btn small conclusion-toggle${conclusionOpen ? ' on' : ''}`}
+												aria-pressed={conclusionOpen}
+												onClick={toggleConclusion}
+												disabled={!conclusionOpen && !conclusion && !concludingHere && !!concludeDisabled}
+												title={
+													conclusionOpen
+														? 'Hide the conclusion and go back to the code'
+														: conclusionUnseen
+															? 'A new conclusion is ready. Show it'
+															: conclusion || concludingHere
+																? 'Show the AI’s conclusion on the whole change'
+																: (concludeDisabled ??
+																	'The AI steps back and says what the change does, whether the approach was a good one, and what to follow up')
+												}
+											>
+												{concludingHere ? <BlockMark activity="reasoning" size={12} /> : ICONS.conclusion} Conclusion
+												{conclusionUnseen && !concludingHere && (
+													<>
+														<span className="dot new" aria-hidden />
+														<span className="sr-only">, new</span>
+													</>
+												)}
+											</button>
+										)}
+										<MoreMenu
+											items={[
+												...(comparison.pr
+													? [
+															{
+																label: 'Open in editor',
+																title:
+																	"Checks out this pull request's latest commit in a folder of its own and opens it in your editor (Settings › Editor). Your own folder is not touched.",
+																onSelect: () => void openInEditor(),
+															},
+														]
+													: []),
+												...(seenable
+													? [
+															{
+																label: 'Mark new commits seen',
+																title: `Nothing in the commits since your review needs a look (e.g. the base branch was merged in). #${seenable.number} stops waiting for you until the next push.`,
+																onSelect: () => void markCommitsSeen(seenable),
+															},
+														]
+													: []),
+											]}
+										/>
+									</div>
+									{/* Facts about the change: quiet, each explained in its tooltip. Empty, the line takes no room. */}
+									<div className="tb-meta">
+										{comparison.pr && <TargetRefs comparison={comparison} />}
+										{agents?.reviewId === comparison.id && <AgentShareLabel share={agents.value} />}
+										{uiUnshown && <UiUnshownLabel files={uiUnshown} />}
+										{overlap?.reviewId === comparison.id && <OverlapLabel prs={overlap.value} />}
+										{backportsHere && (
+											<BackportLabel backports={backportsHere} open={backportsOpen} onToggle={() => setBackportsOpen((x) => !x)} />
+										)}
+										{since?.reviewId === comparison.id && (
+											<SinceReviewLabel since={since.value} open={sinceOpen} onToggle={() => setSinceOpen((x) => !x)} />
+										)}
+										{drift?.reviewId === comparison.id && (
+											<DriftLabel drift={drift.value} open={driftOpen} onToggle={() => setDriftOpen((x) => !x)} />
+										)}
+										{takeover?.reviewId === comparison.id && !takeover.value.uncredited?.length && <TakeoverLabel info={takeover.value} />}
+										{comparison.pr && autoRecord?.rounds ? <FollowUpLabel record={autoRecord} /> : null}
+										{repo.uncommitted > 0 && (
+											<span
+												className="pill warn"
+												title="Only committed changes are reviewed. Working-tree and staged changes are not included."
+											>
+												{repo.uncommitted} uncommitted change{repo.uncommitted === 1 ? '' : 's'} excluded
+											</span>
+										)}
+									</div>
 								</div>
 							)}
 
@@ -3298,8 +3313,11 @@ export function App() {
 
 /** "Stacked on #123" for a PR whose base branch is another open PR's branch, with the whole stack in the tooltip. */
 /** What the review compares; for a pull request, its number (linking to GitHub), title and author. */
-function TargetLabel({ comparison: c, author }: { comparison: Comparison; author: string | null }) {
-	const title = `Comparing ${short(c.baseSha)}…${short(c.headSha)}\nMerge base ${c.baseSha}\nHead ${c.headSha}\n${c.pr ? `PR base ${c.pr.baseSha}` : `Base tip ${c.baseTipSha}`}`
+/**
+ * What is under review, on the header bar's first line (issue #395): a pull request's title, number and author; for a
+ * branch or a commit range, which have no title, the refs themselves.
+ */
+function TargetTitle({ comparison: c, author }: { comparison: Comparison; author: string | null }) {
 	if (c.target?.kind === 'commits')
 		return (
 			<span
@@ -3310,34 +3328,36 @@ function TargetLabel({ comparison: c, author }: { comparison: Comparison; author
 				<span className="mono ellipsis">{commitsLabel(c.target)}</span>
 			</span>
 		)
+	if (!c.pr) return <TargetRefs comparison={c} />
+	return (
+		<span className="tb-title">
+			<span className="ellipsis target-title" title={c.pr.title}>
+				{c.pr.title}
+			</span>
+			<a
+				className={`pr-num pr-link ${c.pr.state}`}
+				href={c.pr.url}
+				target="_blank"
+				rel="noreferrer"
+				title={`Open ${c.pr.repo}#${c.pr.number} on GitHub${c.pr.state === 'open' ? '' : ` (${c.pr.state})`}`}
+			>
+				#{c.pr.number} ↗
+			</a>
+			{author && (
+				<span className="pr-author nowrap" title={`Opened by @${author}`}>
+					by @{author}
+				</span>
+			)}
+		</span>
+	)
+}
+
+/** The branch under review (with its copy button) into its base. */
+function TargetRefs({ comparison: c }: { comparison: Comparison }) {
+	const title = `Comparing ${short(c.baseSha)}…${short(c.headSha)}\nMerge base ${c.baseSha}\nHead ${c.headSha}\n${c.pr ? `PR base ${c.pr.baseSha}` : `Base tip ${c.baseTipSha}`}`
 	return (
 		<span className="hfield compare shrink" title={title}>
-			{c.pr ? (
-				<>
-					<a
-						className={`pr-state pr-link ${c.pr.state}`}
-						href={c.pr.url}
-						target="_blank"
-						rel="noreferrer"
-						title={`Open ${c.pr.repo}#${c.pr.number} on GitHub`}
-					>
-						#{c.pr.number} ↗
-					</a>
-					<span className="ellipsis target-title" title={c.pr.title}>
-						{c.pr.title}
-					</span>
-					{author && (
-						<span className="pr-author nowrap" title={`Opened by @${author}`}>
-							by @{author}
-						</span>
-					)}
-					<BranchRef name={c.headRef ?? c.pr.headLabel} />
-				</>
-			) : c.headRef ? (
-				<BranchRef name={c.headRef} />
-			) : (
-				<span className="mono ellipsis">{short(c.headSha)}</span>
-			)}
+			{c.headRef || c.pr ? <BranchRef name={c.headRef ?? c.pr!.headLabel} /> : <span className="mono ellipsis">{short(c.headSha)}</span>}
 			<span className="muted">→</span>
 			<span className="mono small base-ref ellipsis selectable" title={`Into ${refName(c.baseRef)}`}>
 				{refName(c.baseRef)}
@@ -3386,14 +3406,14 @@ function ErrorState({ error, onOpen, onRetry, openLabel }: { error: AppError; on
 function DriftLabel({ drift: d, open, onToggle }: { drift: BaseDrift; open: boolean; onToggle(): void }) {
 	if (d.error && d.tip)
 		return (
-			<span className="agent-share nowrap" title={d.error}>
+			<span className="agent-share fact fact-drift nowrap" title={d.error}>
 				{d.baseRef}: not checked
 			</span>
 		)
 	if (!d.touching || d.behind === null) return null
 	return (
 		<button
-			className={`btn small ghost fact-toggle${open ? ' on' : ''}`}
+			className={`btn small ghost fact-toggle fact fact-drift${open ? ' on' : ''}`}
 			aria-expanded={open}
 			onClick={onToggle}
 			title={`${d.baseRef} has ${d.behind} new commit${d.behind === 1 ? '' : 's'} since this pull request branched off, and ${d.touching} touch${d.touching === 1 ? 'es' : ''} its files. Git only conflicts on the same lines, so check that it still fits. CI on this pull request may not have run with them.`}
@@ -3436,7 +3456,7 @@ function DriftList({ drift: d }: { drift: BaseDrift }) {
 	)
 }
 
-/** "Also changing these files: #412, #418", each linking to that PR on GitHub, with the shared files in the tooltip. Never a finding. */
+/** "Overlaps #412 #418", each linking to that PR on GitHub, with the shared files in the tooltip. Never a finding. */
 function OverlapLabel({ prs }: { prs: Array<OverlapPr> }) {
 	const detail = (p: OverlapPr): string => {
 		const shown = p.files.slice(0, 8)
@@ -3445,10 +3465,10 @@ function OverlapLabel({ prs }: { prs: Array<OverlapPr> }) {
 	}
 	return (
 		<span
-			className="agent-share nowrap"
+			className="agent-share fact fact-overlap nowrap"
 			title={`Other open pull requests into the same branch change some of the same files. Lockfiles and generated files aren't counted.\n\n${prs.map(detail).join('\n\n')}`}
 		>
-			Also changing these files:
+			Overlaps
 			{prs.slice(0, 5).map((p) => (
 				<a key={p.number} className="link" href={p.url} target="_blank" rel="noreferrer" title={`Open on GitHub: ${detail(p)}`}>
 					#{p.number} ↗{p.draft ? ' (draft)' : ''}
@@ -3459,28 +3479,28 @@ function OverlapLabel({ prs }: { prs: Array<OverlapPr> }) {
 	)
 }
 
-/** "Changes the UI · no screenshot", with the UI files in the tooltip. A reminder for you, never a finding. */
+/** "UI change, no screenshot", with the UI files in the tooltip. A reminder for you, never a finding. */
 function UiUnshownLabel({ files }: { files: Array<string> }) {
 	const shown = files.slice(0, 12)
 	const more = files.length - shown.length
 	return (
 		<span
-			className="agent-share nowrap"
+			className="agent-share fact fact-ui nowrap"
 			title={`${files.length === 1 ? 'This file changes' : `These ${files.length} files change`} the UI, and no image or video in the description or the conversation shows the result. You could ask for a screenshot.\n\n${shown.join('\n')}${more ? `\n…and ${more} more` : ''}`}
 		>
-			Changes the UI · no screenshot
+			UI change, no screenshot
 		</span>
 	)
 }
 
-/** "Written with an agent: 9 of 12 commits", from the commits' Co-authored-by trailers and authors. A hint, not a verdict. */
+/** "9/12 by an agent", from the commits' Co-authored-by trailers and authors. A hint, not a verdict. */
 function AgentShareLabel({ share: s }: { share: AgentShare }) {
 	return (
 		<span
-			className="agent-share nowrap"
+			className="agent-share fact fact-agent nowrap"
 			title={`${agentShareDetail(s)}.\nFrom the commits' Co-authored-by lines and authors. Merge commits aren't counted.`}
 		>
-			Written with an agent: {s.agentCommits} of {s.commits} {s.commits === 1 ? 'commit' : 'commits'}
+			{s.agentCommits}/{s.commits} by an agent
 		</span>
 	)
 }
@@ -3499,7 +3519,7 @@ function TakeoverLabel({ info: t }: { info: TakeoverInfo }) {
 		.filter(Boolean)
 		.join(' ')
 	return (
-		<span className="agent-share nowrap">
+		<span className="agent-share fact fact-takeover nowrap">
 			Takes over{' '}
 			<a className="link" href={t.url} target="_blank" rel="noreferrer" title={`Open on GitHub. ${detail}`}>
 				#{t.number} ↗
@@ -3553,13 +3573,16 @@ function FollowUpLabel({ record: r }: { record: AutoReviewRecord }) {
 		.join('\n')
 	return r.stopped ? (
 		<span
-			className="agent-share nowrap"
+			className="agent-share fact fact-auto nowrap"
 			title={`Automatic review stopped following this pull request after ${r.rounds} round${r.rounds === 1 ? '' : 's'} of new commits. New commits are yours to review; ask for a review again to start over.${history ? `\n\n${history}` : ''}`}
 		>
 			Automatic review stopped
 		</span>
 	) : (
-		<span className="agent-share nowrap" title={`Automatic review is following new commits here.${history ? `\n\n${history}` : ''}`}>
+		<span
+			className="agent-share fact fact-auto nowrap"
+			title={`Automatic review is following new commits here.${history ? `\n\n${history}` : ''}`}
+		>
 			Automatic review: round {r.rounds} of {r.followLimit ?? 3}
 		</span>
 	)

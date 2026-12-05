@@ -159,6 +159,29 @@ export const ICONS = {
 			<path d="M4 13l8 4.5 8-4.5" />
 		</Icon>
 	),
+	// The header bar's actions (issue #395).
+	commit: (
+		<Icon size={15}>
+			<circle cx="12" cy="12" r="3.5" />
+			<path d="M3 12h5.5M15.5 12H21" />
+		</Icon>
+	),
+	walk: (
+		<Icon size={15}>
+			<path d="M5 12h14M13 6l6 6-6 6" />
+		</Icon>
+	),
+	conclusion: (
+		<Icon size={15}>
+			<path d="M4 6h16M4 12h10M4 18h7" />
+		</Icon>
+	),
+	snapshot: (
+		<Icon size={15}>
+			<circle cx="12" cy="12" r="8.5" />
+			<path d="M12 7.5V12l3 2" />
+		</Icon>
+	),
 }
 
 /** A window outline with the part a panel takes filled in: solid when open, faint when minimised, empty when hidden. */

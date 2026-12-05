@@ -6010,25 +6010,202 @@ textarea.style-edit {
 	font-size: 12px;
 }
 
-/* Review view: what is under review gets its own row below the header, so the actions never squeeze the title away. */
+/*
+ * Review view: what is under review gets its own bar below the header (issue #395). Line 1 is the title, its number,
+ * author and review state, with the actions on the right; line 2 is the branch and the facts, quiet, each explained in
+ * its tooltip. A branch review has no title, so its refs go on line 1.
+ */
 .target-bar {
 	display: flex;
-	flex-wrap: wrap; /* the history chips (issue #357) go to a second line rather than off the edge */
-	align-items: center;
-	gap: 6px 12px;
+	flex-direction: column;
+	gap: 2px;
 	min-width: 0;
 	min-height: 34px;
-	padding: 4px 12px;
+	padding: 4px 12px 8px;
 	background: var(--chrome);
 	border-bottom: 1px solid var(--region-line);
 	flex-shrink: 0;
 }
-.target-bar > * {
+.tb-top {
+	display: flex;
+	align-items: center;
+	gap: 6px 10px;
+	min-width: 0;
+	min-height: 30px;
+}
+.tb-top > * {
 	flex-shrink: 0;
 }
-.target-bar > .hfield.compare {
+.tb-top > .hfield.compare,
+.tb-top > .tb-title {
 	flex: 0 1 auto;
 	min-width: 120px;
+}
+.tb-title {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 8px;
+	overflow: hidden;
+}
+.tb-title .target-title {
+	font-size: 15px;
+	min-width: 0;
+}
+/* The number is quiet for an open pull request; merged and closed keep their colour. */
+/* The title line's actions, as in the mock: quiet text with an icon in front, the pickers as quiet buttons too. */
+.tb-top .btn.small {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 9px;
+	font-size: 13px;
+}
+.tb-top .btn.small:not(.primary):not(.on) {
+	color: var(--text-2);
+}
+.tb-top .btn.small:not(.primary):not(:disabled):hover {
+	color: var(--text);
+}
+.tb-top .btn svg,
+.tb-top .hfield > svg {
+	flex-shrink: 0;
+}
+.tb-top .snapshot-pick,
+.tb-top .commit-pick {
+	gap: 4px;
+	padding-left: 9px;
+	border-radius: 7px;
+	color: var(--text-2);
+}
+.tb-top .snapshot-pick:hover,
+.tb-top .commit-pick:hover {
+	background: var(--hover);
+	color: var(--text);
+}
+.tb-top .snapshot-pick select,
+.tb-top .commit-pick select {
+	field-sizing: content; /* as wide as the chosen option, not the longest commit subject */
+	max-width: 280px;
+	height: 28px;
+	padding: 0 4px;
+	background: transparent;
+	color: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+.pr-num {
+	flex-shrink: 0;
+	color: var(--text-2);
+	font-size: 12px;
+}
+.pr-num.merged {
+	color: var(--accent);
+}
+.pr-num.closed {
+	color: var(--del-fg);
+}
+.tb-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 14px;
+	min-width: 0;
+	font-size: 12px;
+	color: var(--text-2);
+}
+.tb-meta:empty {
+	display: none;
+}
+.tb-meta > .hfield.compare {
+	flex: 0 1 auto;
+	min-width: 120px;
+}
+.target-bar .tb-meta .hfield.compare .branch-ref .mono {
+	max-width: 360px;
+}
+.tb-meta .fact-toggle {
+	height: 22px;
+	padding: 0 4px;
+}
+/* A fact with its icon in front, drawn from --fact-icon. */
+.fact {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+.fact::before {
+	content: '';
+	flex-shrink: 0;
+	width: 14px;
+	height: 14px;
+	background: currentColor;
+	opacity: 0.75;
+	mask: var(--fact-icon) center / contain no-repeat;
+}
+.fact-agent {
+	--fact-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='8' width='14' height='11' rx='3'/%3E%3Cpath d='M12 4v4M9.5 13h.01M14.5 13h.01'/%3E%3C/svg%3E");
+}
+.fact-overlap {
+	--fact-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='12' height='12' rx='2'/%3E%3Crect x='9' y='9' width='12' height='12' rx='2'/%3E%3C/svg%3E");
+}
+.fact-ui {
+	--fact-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='M3 15l5-5 4 4 3-3 6 6M4 4l16 16'/%3E%3C/svg%3E");
+}
+.fact-since {
+	--fact-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/svg%3E");
+}
+.fact-drift {
+	--fact-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='18' r='2.5'/%3E%3Ccircle cx='18' cy='6' r='2.5'/%3E%3Cpath d='M6 3v12.5M18 8.5a9 9 0 0 1-9 9'/%3E%3C/svg%3E");
+}
+.fact-backport {
+	--fact-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'/%3E%3C/svg%3E");
+}
+.fact-takeover {
+	--fact-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3'/%3E%3C/svg%3E");
+}
+.fact-auto {
+	--fact-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5'/%3E%3C/svg%3E");
+}
+/* The ⋯ menu (MoreMenu.tsx). */
+.more-menu {
+	position: relative;
+}
+.more-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	padding: 0;
+	color: var(--text-2);
+}
+.more-list {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	z-index: 30;
+	min-width: 200px;
+	display: flex;
+	flex-direction: column;
+	padding: 4px;
+	border: 1px solid var(--control-border);
+	border-radius: 10px;
+	background: var(--bg);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+.more-list button {
+	height: 30px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	text-align: left;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.more-list button:hover,
+.more-list button:focus-visible {
+	background: var(--hover);
 }
 .target-bar .hfield.compare .ellipsis {
 	max-width: none;
@@ -6036,15 +6213,16 @@ textarea.style-edit {
 .target-bar .target-title {
 	font-weight: 600;
 }
-/* On narrow windows the base branch goes first, then the branch under review; the title keeps the room. */
+/* On narrow windows a branch review's refs on the title line give way: the base first, then the branch. A pull request's refs have their own line. */
 @media (max-width: 1100px) {
-	.target-bar .hfield.compare .base-ref {
+	.tb-top .hfield.compare .base-ref,
+	.tb-top .hfield.compare > .muted:has(+ .base-ref) {
 		display: none;
 	}
 }
 @media (max-width: 800px) {
-	.target-bar .hfield.compare .mono,
-	.target-bar .hfield.compare .branch-ref {
+	.tb-top .hfield.compare .mono,
+	.tb-top .hfield.compare .branch-ref {
 		display: none;
 	}
 }
