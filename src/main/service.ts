@@ -366,18 +366,36 @@ export class ReviewService {
 		return this.requirePublisher(repoId).submit(repoId, reviewId, event, body)
 	}
 
-	replyToThread(repoId: string, reviewId: string, threadId: string, body: string, resolve: boolean): Promise<void> {
+	async replyToThread(repoId: string, reviewId: string, threadId: string, body: string, resolve: boolean): Promise<void> {
 		this.repo(repoId)
 		const pr = this.store.read().repos[repoId]?.reviews[reviewId]?.pr
 		if (!pr) throw new AppFail('not-found', 'Open this pull request review first.')
-		return this.postReply(pr, threadId, body, resolve)
+		// Read before posting: once your reply is the newest comment, the suggestion and what it closes are no longer offered.
+		const closes =
+			threadId === CONVERSATION_THREAD && resolve
+				? ((await this.threadReplies(repoId, reviewId)).find((r) => r.threadId === CONVERSATION_THREAD)?.closes ?? [])
+				: []
+		return this.postReply(pr, threadId, body, resolve, closes)
 	}
 
-	/** A reply in the pull request's conversation (issue #398) is a new comment there; it has nothing to resolve. */
-	private async postReply(pr: { repo: string; number: number }, threadId: string, body: string, resolve: boolean): Promise<void> {
-		if (threadId !== CONVERSATION_THREAD) return this.requireGitHub().replyToThread(pr.repo, pr.number, threadId, body, resolve)
+	/**
+	 * A reply in the pull request's conversation (issue #398) is a new comment there; `resolve` there resolves `closes`,
+	 * your threads it agrees are settled (issue #403). One that can't be resolved stays open: the reply is already out.
+	 */
+	private async postReply(
+		pr: { repo: string; number: number },
+		threadId: string,
+		body: string,
+		resolve: boolean,
+		closes: Array<string> = [],
+	): Promise<void> {
+		const gh = this.requireGitHub()
+		if (threadId !== CONVERSATION_THREAD) return gh.replyToThread(pr.repo, pr.number, threadId, body, resolve)
 		if (!body.trim()) throw new AppFail('invalid-input', 'Write a reply first.')
-		return this.requireGitHub().commentOnPr(pr.repo, pr.number, body)
+		await gh.commentOnPr(pr.repo, pr.number, body)
+		if (resolve)
+			for (const id of closes)
+				await gh.replyToThread(pr.repo, pr.number, id, '', true).catch((e) => console.warn('A thread could not be resolved:', e))
 	}
 
 	/**
@@ -421,7 +439,7 @@ export class ReviewService {
 
 	/**
 	 * Posts the replies automatic review run `runId` suggests (issue #356, Submit mode), each under the AI mark, one at a
-	 * time; an agreeing reply in a thread you started resolves it. A reply with a sign screenReply looks for, or one GitHub
+	 * time; an agreeing reply in a thread you started resolves it, and one in the conversation the threads it closes. A reply with a sign screenReply looks for, or one GitHub
 	 * refuses, isn't posted: it stays offered in the review for you. Only replies still current are posted (see replyRows).
 	 */
 	async postAutoReplies(repoId: string, reviewId: string, runId: string): Promise<{ posted: number; held: number }> {
@@ -438,7 +456,7 @@ export class ReviewService {
 			}
 			try {
 				const body = `${autoMark(r.model ?? run.model)}\n\n${replyText(r)}`
-				await this.postReply(review.pr, r.threadId, body, r.yours && r.stance === 'settled')
+				await this.postReply(review.pr, r.threadId, body, (r.yours && r.stance === 'settled') || !!r.closes?.length, r.closes)
 				out.posted++
 			} catch (e) {
 				console.warn('A suggested reply could not be posted:', e)
@@ -575,7 +593,7 @@ export class ReviewService {
 		const risk = new Map((run?.coverage.files ?? []).map((f) => [f.fileKey, f.risk?.level ?? null]))
 		const findings = (run?.findings ?? [])
 			.filter((f) => !f.mergedInto && !f.heldBack && findingState(stored, roots, f, byId) !== 'dismissed')
-			.filter((f) => !(f.verification?.verdict === 'wrong' && !f.verification.error))
+			.filter((f) => !(f.verification?.verdict === 'wrong' && !f.verification.error) && f.debate?.outcome !== 'withdrawn')
 			.map((f) => ({ title: f.title, severity: f.severity, losesData: !!f.reach?.losesData, fileRisk: risk.get(f.anchor.fileKey) ?? null }))
 		const pr = stored.pr
 		const [ci, others, hidden, drift] = await Promise.all([

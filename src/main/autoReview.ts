@@ -61,16 +61,21 @@ export function autoVerdict(
 	const byId = new Map(runs.flatMap((r) => r.findings.map((f) => [f.id, f] as const)))
 	const state = (f: Finding) => findingState(review, roots, f, byId)
 	const live = run.findings.filter((f) => !f.mergedInto && state(f) !== 'dismissed')
-	const doubted = (f: Finding): boolean => f.verification?.verdict === 'wrong' && !f.verification.error
+	const doubted = (f: Finding): boolean =>
+		(f.verification?.verdict === 'wrong' && !f.verification.error) || f.debate?.outcome === 'withdrawn'
+	// Reviewers still split over it (issue #403): held for a person, so it neither blocks nor lets it approve.
+	const split = (f: Finding): boolean => f.debate?.outcome === 'split'
 	const repo = review.pr?.repo ?? null
 	const screened = new Set(
 		live.filter((f) => state(f) === 'open' && !f.heldBack && screenFinding(f, repo, publicRepo(review.pr)).length).map((f) => f.id),
 	)
-	const blocking = live.filter((f) => f.severity === 'blocking' && !f.heldBack && !doubted(f) && !screened.has(f.id))
+	const blocking = live.filter((f) => f.severity === 'blocking' && !f.heldBack && !doubted(f) && !split(f) && !screened.has(f.id))
 	const concerns = live.filter((f) => CONCERNS.includes(f.severity))
 	const unposted = concerns.filter((f) => state(f) === 'open' && !screened.has(f.id)).length
+	// It approves only when it agrees with every earlier thread and comment (issue #403): one it still disagrees with, at any level, holds it.
+	const disagreed = live.filter((f) => f.raisedBefore && !f.heldBack && !doubted(f)).length
 	const complete = run.status === 'completed'
-	const findingsAllow = !blocking.length && !concerns.length && !screened.size && !posted && complete
+	const findingsAllow = !blocking.length && !concerns.length && !disagreed && !screened.size && !posted && complete
 	const ciStopped = !findingsAllow ? null : !ci ? 'unreadable' : ci.failed.length ? 'failed' : ci.pending.length ? 'pending' : null
 	const moved = !!pr && pr.head !== run.headSha
 	const merges = pr?.autoMerge ?? null
@@ -98,6 +103,10 @@ export function autoVerdict(
 		if (blocking.length) parts.push(`${plural(blocking.length, 'blocking finding')}.`)
 		if (posted) parts.push(`${plural(posted, 'comment')} below.`)
 		if (unposted) parts.push(`${plural(unposted, 'finding')} not posted, left for a person to check.`)
+		if (disagreed)
+			parts.push(
+				`It still disagrees with ${disagreed === 1 ? 'an answer' : `${disagreed} answers`} in earlier threads or comments, so this is not an approval.`,
+			)
 		if (screened.size)
 			parts.push(
 				`${plural(screened.size, 'finding')} not posted because ${screened.size === 1 ? 'its' : 'their'} text needs a person to read it first, so this is not an approval.`,

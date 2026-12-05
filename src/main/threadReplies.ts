@@ -58,8 +58,15 @@ export function replyRows(run: Pick<AiRun, 'replies'>, d: Source, skipped: Recor
 		if (s.stance === 'none' || s.error || !t || !last || t.resolved !== false || last.id !== s.newest || skipped[t.id] === s.newest)
 			continue
 		const line = t.placed?.startLine ?? t.originalLine
+		// Only your own threads still open are resolved with an agreement in the conversation, as with any agreeing reply.
+		const closes = (s.closes ?? []).filter((id) => {
+			const c = d.threads.find((x) => x.id === id)
+			return !!c && c.resolved === false && !!d.viewer && said(c)[0]?.author === d.viewer
+		})
+		const { closes: _, ...rest } = s
 		out.push({
-			...s,
+			...rest,
+			...(closes.length ? { closes } : {}),
 			url: t.url,
 			place: t.id === CONVERSATION_THREAD ? 'the conversation' : line ? `${t.path}:${line}` : t.path,
 			startedBy: said(t)[0].author,

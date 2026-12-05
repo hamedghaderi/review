@@ -8,6 +8,7 @@ import {
 	type TakeoverOriginal,
 } from '../../shared/types.ts'
 import { hasWriteRole, roleOf } from '../../shared/trust.ts'
+import { conversationThread } from '../../shared/conversation.ts'
 import type { LinkedIssue } from '../github.ts'
 
 /**
@@ -17,7 +18,7 @@ import type { LinkedIssue } from '../github.ts'
  * conversation, and anything cut says so.
  */
 export interface Background {
-	sections: Array<{ tag: 'DESCRIPTION' | 'NOTES' | 'ISSUES' | 'TAKEOVER' | 'CONVERSATION'; title: string; text: string }>
+	sections: Array<{ tag: 'DESCRIPTION' | 'NOTES' | 'ISSUES' | 'TAKEOVER' | 'CONVERSATION' | 'ANSWER'; title: string; text: string }>
 	chars: number
 	summary: string | null // for the run's coverage, e.g. "description; issue #12 (closes, 4 comments); conversation: 3 threads (1 open), 2 comments"
 	threads: Map<string, EarlierThread> // the conversation's review threads by the label they were sent under ("T1"), for findings that cite one
@@ -26,10 +27,10 @@ export interface Background {
 }
 
 /**
- * A review thread a finding says it raises again. `settled`: someone with write access, other than the PR author,
- * answered or resolved it; only such a thread may settle a finding (never on an automatic review).
+ * A review thread a finding says it raises again, or ("C") the pull request's conversation. Nobody's word settles one:
+ * only the code does (issue #403), so there is no mark for who answered.
  */
-export type EarlierThread = Pick<DiscussionThread, 'id' | 'url' | 'path'> & { settled: boolean; original?: number }
+export type EarlierThread = Pick<DiscussionThread, 'id' | 'url' | 'path'> & { original?: number }
 
 /** Who wrote the pull request, so the conversation can say whose answer is whose. */
 export interface PrAuthor {
@@ -165,14 +166,12 @@ function takeoverText(t: Takeover): { text: string; summary: string } {
 
 /**
  * Open threads first (they are what is still being discussed), then the PR conversation and review summaries, newest
- * first. Each thread is labelled T1, T2… so a finding can say which one it raises again, and says whether a maintainer
- * (write access, not the PR author) answered it. On an automatic review no thread is marked answered: nobody reads the
- * findings before they are posted, so a reply must not be able to talk the reviewer out of one.
+ * first. Each thread is labelled T1, T2… so a finding can say which one it raises again or a reply which ones it closes,
+ * and the conversation since your last word is "C" (issue #403).
  */
 function conversationText(
 	d: Discussion,
 	pr: string | null,
-	automatic: boolean,
 ): {
 	text: string
 	threads: number
@@ -183,29 +182,19 @@ function conversationText(
 	const threads = d.threads.filter((t) => t.comments.some(visible))
 	const open = threads.filter((t) => t.resolved !== true)
 	const labels = new Map<string, EarlierThread>()
-	// A bot (an AI review bot, say) never speaks for the repository, so it can't settle a thread, whatever its role.
-	const maintainer = (author: string | null, association: string | null | undefined, bot?: boolean) =>
-		roleOf(author, association, pr, bot) === 'write access'
-	// Who resolved a thread is reported without a role; it counts when that login wrote as a maintainer somewhere here.
-	const maintainers = new Set(
-		[...d.threads.flatMap((t) => t.comments), ...d.conversation, ...d.reviews]
-			.filter((c) => c.author && maintainer(c.author, c.association, c.bot))
-			.map((c) => c.author!.toLowerCase()),
-	)
+	const since = conversationThread(d)
+	if (since) labels.set('C', { id: since.id, url: since.url, path: '' })
+	const inC = new Set(since?.comments.map((c) => c.id) ?? [])
 	const blocks = [...open, ...threads.filter((t) => t.resolved === true)].map((t, i) => {
 		const label = `T${i + 1}`
 		const shown = t.comments.filter(visible)
-		const settled =
-			!automatic &&
-			(shown.slice(1).some((c) => maintainer(c.author, c.association, c.bot)) ||
-				(t.resolved === true && !!t.resolvedBy && maintainers.has(t.resolvedBy.toLowerCase())))
-		labels.set(label, { id: t.id, url: t.url, path: t.path, settled })
+		labels.set(label, { id: t.id, url: t.url, path: t.path })
 		const where = `${t.path}${t.originalLine ? `:${t.originalLine}` : ''}`
 		const state = [t.resolved === true ? 'resolved' : t.resolved === false ? 'open' : null, t.outdated ? 'outdated' : null]
 			.filter(Boolean)
 			.join(', ')
 		return [
-			`Thread ${label} on ${where}${state ? ` (${state})` : ''} [${settled ? 'a maintainer answered' : 'no maintainer answer'}]:`,
+			`Thread ${label} on ${where}${state ? ` (${state})` : ''}:`,
 			...shown.map((c) => line(c.author, roleOf(c.author, c.association, pr, c.bot), c.body)),
 		].join('\n')
 	})
@@ -216,13 +205,19 @@ function conversationText(
 				at: r.submittedAt,
 				text: line(r.author, roleOf(r.author, r.association, pr, r.bot), `[review: ${r.state.toLowerCase()}] ${r.body}`, r.submittedAt),
 			})),
-		...d.conversation
-			.filter(visible)
-			.map((c) => ({ at: c.createdAt, text: line(c.author, roleOf(c.author, c.association, pr, c.bot), c.body, c.createdAt) })),
+		...d.conversation.filter(visible).map((c) => {
+			const text = line(c.author, roleOf(c.author, c.association, pr, c.bot), c.body, c.createdAt)
+			return { at: c.createdAt, text: inC.has(c.id) ? text.replace(/^- /, '- [C] ') : text }
+		}),
 	]
 		.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
 		.map((x) => x.text)
-	const lines = [...blocks, ...(notes.length ? ['Comments and review summaries, newest first:', ...notes] : [])]
+	const lines = [
+		...blocks,
+		...(notes.length
+			? [`Comments and review summaries, newest first${inC.size ? ' (C: the ones marked [C], said since your last word)' : ''}:`, ...notes]
+			: []),
+	]
 	const missing = d.status === 'partial' ? ['(GitHub returned only part of the discussion; earlier comments may exist.)'] : []
 	return {
 		text: [...missing, fill(lines, CONVERSATION_MAX).text].join('\n'),
@@ -298,7 +293,6 @@ export function buildBackground(o: {
 	issues: Array<LinkedIssue>
 	discussion: Discussion | null
 	pr?: PrAuthor | null // for pull requests: who opened it
-	automatic?: boolean // nobody reads the findings before they are posted
 	takeover?: Takeover | null // the pull request this one takes over
 }): Background {
 	const sections: Background['sections'] = []
@@ -357,11 +351,11 @@ export function buildBackground(o: {
 	const original = o.takeover?.status === 'read' ? o.takeover.original : null
 	const originalThreads: Array<[string, EarlierThread]> = (original?.threads ?? []).map((th, i) => [
 		`O${i + 1}`,
-		{ id: th.id, url: th.url, path: th.path, settled: false, original: original!.number },
+		{ id: th.id, url: th.url, path: th.path, original: original!.number },
 	])
 	const d = o.discussion
 	if (d && d.status !== 'unavailable') {
-		const c = conversationText(d, prLogin, o.automatic === true)
+		const c = conversationText(d, prLogin)
 		threads = c.labels
 		if (c.threads || c.comments) {
 			sections.push({

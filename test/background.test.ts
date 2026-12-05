@@ -119,15 +119,37 @@ test('background: threads are labelled T1, T2… in the order sent, so a finding
 		}),
 	})
 	const text = b.sections[0].text
-	assert.ok(text.includes('Thread T1 on b.ts:4 (open) [no maintainer answer]:'))
-	assert.ok(text.includes('Thread T2 on a.ts:4 (resolved) [no maintainer answer]:'))
+	assert.ok(text.includes('Thread T1 on b.ts:4 (open):'))
+	assert.ok(text.includes('Thread T2 on a.ts:4 (resolved):'))
+	assert.doesNotMatch(text, /maintainer/, 'nobody’s word settles a point, only the code (issue #403)')
 	assert.equal(b.threads.get('T1')?.id, 'b.ts')
 	assert.deepEqual(b.threads.get('T2'), {
 		id: 'a.ts',
 		url: 'https://github.com/acme/web/pull/7#discussion_r1',
 		path: 'a.ts',
-		settled: false,
 	})
+})
+
+test('background: what others said in the conversation since your last word is C, marked, so a finding can raise it again (issue #403)', () => {
+	const b = buildBackground({
+		description: null,
+		issues: [],
+		discussion: discussion({
+			viewer: 'me',
+			conversation: [
+				comment('Please look again.', { author: 'pat', createdAt: '2026-10-01T00:00:00Z' }),
+				comment('Will do.', { author: 'me', createdAt: '2026-10-02T00:00:00Z' }),
+				comment('I took the retry out again: out of scope.', { author: 'pat', createdAt: '2026-10-03T00:00:00Z', url: 'https://x/c3' }),
+			],
+		}),
+	})
+	const text = b.sections[0].text
+	assert.match(text, /newest first \(C: the ones marked \[C\], said since your last word\):/)
+	assert.match(text, /- \[C\] @pat \[no write access\] \(2026-10-03\): I took the retry out again/)
+	assert.doesNotMatch(text, /\[C\] @pat[^\n]*Please look again/, 'before your last word')
+	assert.deepEqual(b.threads.get('C'), { id: 'conversation', url: 'https://x/c3', path: '' })
+	const none = buildBackground({ description: null, issues: [], discussion: discussion({ conversation: [comment('Hi')] }) })
+	assert.equal(none.threads.get('C'), undefined, 'not without knowing who you are')
 })
 
 test('background: issues and the conversation stay within their budgets and say what was cut', () => {
@@ -231,7 +253,7 @@ test('people: who opened the pull request and wrote its issues and comments, low
 	assert.deepEqual([...b.people].sort(), ['opener', 'pr-author', 'reporter'])
 })
 
-test('bots: named as bots whatever their role, never settle a thread, and are not people a finding can mention', () => {
+test('bots: named as bots whatever their role, and are not people a finding can mention', () => {
 	const b = buildBackground({
 		description: null,
 		issues: [],
@@ -250,8 +272,6 @@ test('bots: named as bots whatever their role, never settle a thread, and are no
 	const text = b.sections[0].text
 	assert.ok(text.includes('@coderabbitai [bot]: Possible null dereference here.'))
 	assert.ok(text.includes('@helper-app [bot]: Resolved in abc123.'))
-	assert.ok(text.includes('Thread T1 on a.ts:4 (open) [no maintainer answer]:'), 'a bot answer settles nothing')
-	assert.equal(b.threads.get('T1')?.settled, false)
 	assert.ok(text.includes('@greptile-apps [bot] (2026-10-01): Walkthrough'))
 	assert.deepEqual([...b.people].sort(), ['author', 'lead'], 'mentioning a bot can make it answer')
 })

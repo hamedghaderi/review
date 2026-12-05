@@ -1731,7 +1731,6 @@ export class AiController {
 				notes: access.reviewerNotes?.() ?? [],
 				earlier: input.retry ? (input.retry.run.earlier ?? null) : (access.earlierLimitations?.() ?? null),
 				circling,
-				earlierReplies: this.runsFor(repoId, reviewId).flatMap((r) => r.replies ?? []),
 			},
 			options,
 			(run) => void this.persist(repoId, background ? { ...run, auto: true } : run),

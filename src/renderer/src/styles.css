@@ -5640,6 +5640,13 @@ textarea.style-edit {
 	border-left-color: var(--warn-fg);
 	background: var(--warn-bg);
 }
+.finding-body .debate summary {
+	cursor: pointer;
+}
+.finding-body .debate ol {
+	margin: 4px 0 0;
+	padding-left: 20px;
+}
 .finding-card .reproducer {
 	margin: 6px 0 0;
 }

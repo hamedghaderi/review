@@ -30,6 +30,7 @@ import type {
 	Finding,
 	FindingDecision,
 	FindingCategory,
+	FindingDebate,
 	FindingVerification,
 	FindingReproducer,
 	FixedPatch,
@@ -1656,6 +1657,41 @@ function Verification({ v, by, sameModel, level }: { v: FindingVerification; by:
 	)
 }
 
+const DEBATE_HEAD: Record<FindingDebate['outcome'], string> = {
+	withdrawn: 'Withdrawn: another reviewer agreed with the answer in the thread, and this one conceded',
+	kept: 'Kept: another reviewer agreed with the answer in the thread, then conceded',
+	split: 'Held for you: the reviewers still disagree about the answer in the thread, so neither is posted',
+}
+
+/** Two reviewers of the run on opposite sides of a thread, and how they settled it (issue #403). */
+function Debate({ d, who }: { d: FindingDebate; who: (memberId: string | null, model: string) => string }) {
+	return (
+		<details className={`verification debate small ${d.outcome === 'kept' ? 'holds' : 'wrong'}`} open={d.outcome === 'split'}>
+			<summary>
+				<b>{DEBATE_HEAD[d.outcome]}.</b>
+			</summary>
+			<div>
+				<b>The agreement:</b> <RefText text={d.agreement} />
+			</div>
+			{d.turns.length ? (
+				<ol>
+					{d.turns.map((t, i) => (
+						<li key={i}>
+							<b>
+								{t.side === 'finding' ? 'For the finding' : 'For the agreement'} ({who(t.memberId, t.model)}),{' '}
+								{t.error ? 'no answer' : t.stance === 'holds' ? 'holds' : 'concedes'}:
+							</b>{' '}
+							<RefText text={t.reason} />
+						</li>
+					))}
+				</ol>
+			) : (
+				<div className="muted">Not talked out: over the limit for one run.</div>
+			)}
+		</details>
+	)
+}
+
 const REACH_LABEL: Record<Reach, string> = {
 	'pr-case': 'the case this change is for',
 	'common-path': 'a path its callers commonly use',
@@ -1835,6 +1871,14 @@ function FindingCard(p: CardProps) {
 									: f.verification.onDemand
 										? f.verification.model
 										: null
+							}
+						/>
+					)}
+					{f.debate && (
+						<Debate
+							d={f.debate}
+							who={(memberId, model) =>
+								team && memberId ? `${team.members.find((m) => m.id === memberId)?.role ?? 'a reviewer'} · ${model}` : model
 							}
 						/>
 					)}

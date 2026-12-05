@@ -15,7 +15,7 @@ export interface ThreadSuggestion {
 	newest: string // the comment it answers; skipping holds until a newer one
 	text: string // the reply as offered; '' for a fixed thread whose reply you emptied is just a resolve
 	resolve: boolean // ticked at first
-	canResolve: boolean // only threads you started are resolved
+	canResolve: boolean // only threads you started are resolved (in the conversation: the ones it closes)
 	note: string // who suggested it, and why
 	fixed: FixedThread | null
 	reply: ThreadReply | null
@@ -56,8 +56,9 @@ export function threadSuggestions(fixed: Array<FixedThread>, replies: Array<Thre
 				threadId: r.threadId,
 				newest: r.newest,
 				text: replyText(r),
-				resolve: r.yours && r.stance === 'settled',
-				canResolve: r.yours,
+				// In the conversation, resolving means the threads it agrees are settled (issue #403).
+				resolve: (r.yours && r.stance === 'settled') || !!r.closes?.length,
+				canResolve: r.yours || !!r.closes?.length,
 				note: `Suggested by ${r.model ?? 'the AI'}${r.stance === 'settled' ? ': it agrees the point is dealt with.' : '.'}`,
 				fixed: null,
 				reply: r,
