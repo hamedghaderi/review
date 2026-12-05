@@ -85,6 +85,8 @@
 	--pill: color-mix(in srgb, var(--text) 10%, transparent);
 	--field: color-mix(in srgb, var(--text) 6%, transparent);
 	--card-edge: 0px; /* the coloured left edge of cards in the code; the header's name already says whose */
+	--thumb: color-mix(in srgb, var(--text) 22%, transparent);
+	--thumb-hover: color-mix(in srgb, var(--text) 40%, transparent);
 }
 
 /*
@@ -261,6 +263,53 @@ textarea {
 	text-align: inherit;
 	white-space: normal;
 	overflow-wrap: anywhere;
+}
+/*
+ * Review's scrollbars (issue #389): a thin rounded thumb in the theme's text colour, no track. It shows while the
+ * pointer is over the pane or while it scrolls (scrollbars.ts adds .scrolling), and widens from 8px to 12px under the
+ * pointer: the bar is 12px and the thumb's transparent border takes 2px from each side until it's hovered.
+ * Chromium ignores these on any element that sets the standard scrollbar-width or scrollbar-color, so only `none` is used.
+ */
+::-webkit-scrollbar {
+	width: 12px;
+	height: 12px;
+}
+/*
+ * Chromium doesn't reliably redraw a custom scrollbar when only its pane's :hover state changes: the thumb showed on
+ * the first hover and then not again. A style change on the pane itself makes it redraw, so hovering sets this flag.
+ * It isn't inherited, so hovering a pane restyles the pane alone, not every row in it.
+ */
+@property --sb-hover {
+	syntax: '<number>';
+	inherits: false;
+	initial-value: 0;
+}
+:hover {
+	--sb-hover: 1;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+::-webkit-scrollbar-thumb {
+	border: 2px solid transparent;
+	border-radius: 6px;
+	background: transparent;
+	background-clip: padding-box;
+	min-height: 32px;
+	min-width: 32px;
+}
+:hover::-webkit-scrollbar-thumb,
+.scrolling::-webkit-scrollbar-thumb {
+	background-color: var(--thumb);
+}
+::-webkit-scrollbar-thumb:hover {
+	border-width: 0;
+	background-color: var(--thumb-hover);
+}
+::-webkit-scrollbar-thumb:active {
+	border-width: 0;
+	background-color: var(--thumb-hover);
 }
 :focus-visible {
 	outline: 2px solid var(--accent);
@@ -5605,7 +5654,6 @@ textarea.style-edit {
 	gap: 1px;
 	min-height: 0;
 	overflow-y: auto;
-	scrollbar-width: thin;
 }
 .sidebar-bottom {
 	display: flex;
