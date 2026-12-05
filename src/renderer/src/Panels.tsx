@@ -176,10 +176,11 @@ export const ICONS = {
 			<path d="M4 6h16M4 12h10M4 18h7" />
 		</Icon>
 	),
+	// Earlier versions of the review, stacked; the clock is "since your review" on the facts line.
 	snapshot: (
 		<Icon size={15}>
-			<circle cx="12" cy="12" r="8.5" />
-			<path d="M12 7.5V12l3 2" />
+			<rect x="4" y="8" width="12" height="12" rx="2" />
+			<path d="M8 4h10a2 2 0 0 1 2 2v10" />
 		</Icon>
 	),
 }

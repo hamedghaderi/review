@@ -6078,6 +6078,16 @@ textarea.style-edit {
 	border-radius: 7px;
 	color: var(--text-2);
 }
+/* The focus ring goes round the whole picker: drawn on the select, the picker's own clipping left only its left edge. */
+.tb-top .snapshot-pick:has(select:focus-visible),
+.tb-top .commit-pick:has(select:focus-visible) {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+.tb-top .snapshot-pick select:focus-visible,
+.tb-top .commit-pick select:focus-visible {
+	outline: none;
+}
 .tb-top .snapshot-pick:hover,
 .tb-top .commit-pick:hover {
 	background: var(--hover);
@@ -6461,16 +6471,6 @@ textarea.style-edit {
 	flex: 0 1 auto;
 	max-width: 220px;
 	color: var(--text-2);
-}
-.target-bar .snapshot-pick {
-	margin-left: auto;
-	flex: 0 1 auto;
-	min-width: 0;
-}
-.target-bar .snapshot-pick select {
-	max-width: 190px;
-	height: 24px;
-	font-size: 12px;
 }
 /* The header's GitHub button: the mark, with a dot for the connection (green connected, red failed, none otherwise). */
 .gh-status {
