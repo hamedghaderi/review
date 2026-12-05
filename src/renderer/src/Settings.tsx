@@ -78,14 +78,18 @@ export function Settings(props: {
 		void window.review.mcpSettings().then((r) => r.ok && setMcp(r.value))
 		return window.review.onMcpSettingsChanged(setMcp)
 	}, [])
+	// The search box gets focus once, when Settings opens. onClose is a new function on every App render, so it is read
+	// through a ref: re-running this on each render pulled focus out of whatever you were typing in.
+	const closeRef = useRef(onClose)
+	closeRef.current = onClose
 	useEffect(() => {
 		search.current?.focus()
 		function onKey(e: KeyboardEvent): void {
-			if (e.key === 'Escape') onClose()
+			if (e.key === 'Escape') closeRef.current()
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
-	}, [onClose])
+	}, [])
 
 	async function run<T extends AiSettingsView>(p: Promise<Result<T>>): Promise<boolean> {
 		setError(null)

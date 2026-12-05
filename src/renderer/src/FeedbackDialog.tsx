@@ -13,15 +13,19 @@ export function FeedbackDialog({ onClose }: { onClose(): void }) {
 	const [os, setOs] = useState<string | null>(null)
 	const first = useRef<HTMLInputElement>(null)
 
+	// Once, when the dialog opens: onClose is a new function on every App render, so it is read through a ref rather
+	// than re-running this, which pulled focus back to the title while you typed.
+	const closeRef = useRef(onClose)
+	closeRef.current = onClose
 	useEffect(() => {
 		first.current?.focus()
 		void window.review.systemInfo().then((r) => r.ok && setOs(r.value))
 		function onKey(e: KeyboardEvent): void {
-			if (e.key === 'Escape') onClose()
+			if (e.key === 'Escape') closeRef.current()
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
-	}, [onClose])
+	}, [])
 
 	const system = `Review ${__APP_VERSION__}${os ? ` · ${os}` : ''}`
 	const send = (): void => {
