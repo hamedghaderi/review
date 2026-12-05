@@ -63,6 +63,7 @@ import { buildBotClaimRequest, buildVerifyRequest, MAX_BOT_CHECKS, MAX_VERIFIED,
 import { withoutBotMentions } from './reply.ts'
 import { CONVERSATION_THREAD, conversationThread } from '../../shared/conversation.ts'
 import { buildDebateRequest, MAX_DEBATES, MAX_ROUNDS, parseDebate, roundOutcome } from './debate.ts'
+import { buildRepeatRequest, LABEL, MAX_REPEAT_CHECKS, parseRepeat, repeatCandidates } from './repeats.ts'
 import { replyCandidates } from '../threadReplies.ts'
 import { buildNearMissRequest, parseNearMissCheck, pickNearMisses, type NearMissCandidate } from './nearMiss.ts'
 import { buildMergeRequest, readGroups } from './merge.ts'
@@ -686,6 +687,7 @@ export function startRun(
 			lateOpen = late.some((w) => w.member?.status === 'running')
 			await checkNearMisses()
 			await mergeDuplicates()
+			await linkRepeats()
 			await verifyBlocking()
 			await checkBotThreads()
 			await settleDisputes()
@@ -1299,29 +1301,116 @@ export function startRun(
 		})
 	}
 
-	/** Still standing as a finding that answers its thread: not folded, held back, shown likely wrong or withdrawn. */
+	/**
+	 * Still standing as a finding that answers its thread: not folded, held back, shown likely wrong, withdrawn, or held
+	 * for you as a repeat with nothing new.
+	 */
 	function stands(f: Finding): boolean {
 		const refuted = f.verification?.verdict === 'wrong' && !f.verification.error
-		return !f.mergedInto && !f.heldBack && !refuted && f.debate?.outcome !== 'withdrawn'
+		return !f.mergedInto && !f.heldBack && !refuted && f.debate?.outcome !== 'withdrawn' && f.repeat?.outcome !== 'nothing-new'
+	}
+
+	/** The review threads the requests were sent, both ways: thread id → label ("T3"), and label → thread id. */
+	function sentThreads(): { labelOf: Map<string, string>; idOf: Map<string, string> } {
+		const sent = [...background.threads].filter(([l]) => /^T\d+$/.test(l))
+		return { labelOf: new Map(sent.map(([l, t]) => [t.id, l])), idOf: new Map(sent.map(([l, t]) => [l, t.id])) }
+	}
+
+	/**
+	 * Findings on an earlier thread's lines that don't say they repeat it (issue #403): the reviewer that raised each is
+	 * asked whether it is the same problem and what is new since (see repeats.ts). Same with something new: linked to the
+	 * thread, so it goes in it as a reply. Nothing new: held for you. A failed question changes nothing. Not on retries.
+	 */
+	async function linkRepeats(): Promise<void> {
+		if (retry || overBudget || controller.signal.aborted || !open() || !discussion) return
+		const { labelOf, idOf } = sentThreads()
+		const all = discussion.threads
+		const todo = run.findings.flatMap((f) => {
+			if (f.repeat || !stands(f)) return []
+			const threads = repeatCandidates(f, all, labelOf, idOf, run.evaluation ?? [])
+			const w = workers.find((x) => x.id === (f.memberId ?? null))
+			return threads.length && w ? [{ f, w, threads: threads.map((t) => ({ label: labelOf.get(t.id)!, thread: t })) }] : []
+		})
+		if (!todo.length) return
+		const queue = todo.slice(0, MAX_REPEAT_CHECKS)
+		if (todo.length > queue.length)
+			notice(
+				`${todo.length - queue.length} finding${todo.length - queue.length === 1 ? '' : 's'} on an earlier thread's lines ${todo.length - queue.length === 1 ? 'was' : 'were'} not asked whether ${todo.length - queue.length === 1 ? 'it repeats' : 'they repeat'} it: at most ${MAX_REPEAT_CHECKS} are asked per run.`,
+			)
+		stage(
+			'repeats',
+			`Asking whether ${queue.length} finding${queue.length === 1 ? '' : 's'} repeat${queue.length === 1 ? 's' : ''} an earlier thread`,
+		)
+		emit()
+		const next = async (): Promise<void> => {
+			for (let x = queue.shift(); x && !controller.signal.aborted && !overBudget; x = queue.shift()) {
+				const r = await askRepeat(x.w, x.f, x.threads)
+				if (controller.signal.aborted || !open()) return
+				const t = r && x.threads.find((y) => y.label === r.label)?.thread
+				if (!r || !t) continue
+				x.f.raisedBefore = {
+					threadId: t.id,
+					url: t.url,
+					path: t.path,
+					outcome: r.outcome,
+					whyAgain: r.whyAgain || 'Nothing new since that thread, by its own reviewer’s answer.',
+				}
+				x.f.repeat = { threadId: t.id, outcome: r.whyAgain ? 'linked' : 'nothing-new', why: r.whyAgain }
+				emit()
+			}
+		}
+		await Promise.all(Array.from({ length: Math.min(options.concurrency, queue.length) }, next))
+	}
+
+	/** Asks `w`, which raised `f`, whether it repeats one of `threads`; null when it doesn't, or the question failed. */
+	async function askRepeat(
+		w: Worker,
+		f: Finding,
+		threads: Array<{ label: string; thread: DiscussionThread }>,
+	): Promise<ReturnType<typeof parseRepeat>> {
+		const batch = w.pkg?.batches.find((b) => b.excerpts.some((e) => e.id === f.excerptId))
+		const excerpt = batch?.excerpts.find((e) => e.id === f.excerptId)?.text ?? null
+		const labels = new Set(threads.map((t) => t.label))
+		for (let attempt = 0; ; attempt++) {
+			try {
+				const response = await w.provider.review(buildRepeatRequest({ finding: f, threads, excerpt }), controller.signal)
+				addUsage(response.usage, w)
+				return parseRepeat(response.output, labels)
+			} catch (error) {
+				const e = asProviderError(error)
+				if (controller.signal.aborted || e.kind === 'cancelled' || !e.retryAfter(attempt, options.maxAttempts)) return null
+				await sleep(options.backoffMs(attempt, e), controller.signal)
+			}
+		}
 	}
 
 	/**
 	 * Reviewers who answered a thread differently talk it out (issue #403): a finding raises a thread again where the
-	 * answering reviewer agreed with the answer, there or by closing it from the conversation. Each side reads the other's
+	 * answering reviewer agreed with the answer, there or by closing it from the conversation, or where another reviewer
+	 * let the point go as a near miss that cites the thread. Each side reads the other's
 	 * argument and the code, and holds or concedes, at most MAX_ROUNDS rounds (see FindingDebate). Over MAX_DEBATES, the
 	 * rest are held for you as split. A finding the double-check found likely wrong has lost already.
 	 */
 	async function settleDisputes(): Promise<void> {
-		if (!answerer || overBudget || controller.signal.aborted || !open()) return
-		const agreedIn = (id: string): Answer | null => {
+		if (overBudget || controller.signal.aborted || !open()) return
+		const { labelOf } = sentThreads()
+		const agreedIn = (id: string, f: Finding): { reply: string; memberId: string | null } | null => {
 			const a = answers.get(id)
 			if (a && a.stance === 'settled' && id !== CONVERSATION_THREAD) return a
-			return [...answers.values()].find((x) => x.closes.includes(id)) ?? null
+			const closing = [...answers.values()].find((x) => x.closes.includes(id))
+			if (closing) return closing
+			const label = labelOf.get(id)
+			for (const e of label ? (run.evaluation ?? []) : []) {
+				if ((e.checkedBy ?? null) === (f.memberId ?? null)) continue
+				const m = e.nearMisses.find((x) => [...x.note.matchAll(LABEL)].some(([, n]) => `T${n}` === label))
+				if (m) return { reply: `Let it go as a near miss: ${m.note}`, memberId: e.checkedBy ?? null }
+			}
+			return null
 		}
 		const todo = run.findings.flatMap((f) => {
 			const id = f.raisedBefore?.threadId
 			if (!id || f.debate || !stands(f)) return []
-			const agreement = agreedIn(id)
+			const agreement = agreedIn(id, f)
 			const finder = workers.find((w) => w.id === (f.memberId ?? null))
 			const agreer = agreement ? workers.find((w) => w.id === agreement.memberId) : undefined
 			return agreement && finder && agreer ? [{ f, id, agreement, finder, agreer }] : []
@@ -1785,6 +1874,7 @@ export function startRun(
 	async function finishLate(pkg: ContextPackage | null): Promise<void> {
 		try {
 			await checkNearMisses()
+			await linkRepeats()
 			await verifyBlocking()
 			await settleDisputes()
 			markReplies()

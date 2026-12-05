@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { parseRepeat, repeatCandidates } from '../src/main/ai/repeats.ts'
+import type { DiscussionThread, Finding, RuleEvaluation } from '../src/shared/types.ts'
+
+const finding = (over: Partial<Finding> = {}): Finding =>
+	({
+		id: 'f',
+		memberId: 'm1',
+		anchor: { fileKey: 'a.ts', oldPath: 'a.ts', newPath: 'a.ts', side: 'new', startLine: 30, endLine: 32, headSha: 'h', excerpt: '' },
+		...over,
+	}) as Finding
+
+const thread = (id: string, over: Partial<DiscussionThread> = {}): DiscussionThread =>
+	({ id, path: 'a.ts', side: 'new', placed: null, originalLine: null, comments: [], ...over }) as DiscussionThread
+
+test('repeat candidates: threads on its lines now or roughly where they were, or cited near it by another reviewer', () => {
+	const threads = [
+		thread('here', { placed: { fileKey: 'a.ts', startLine: 31, endLine: 31 } }),
+		thread('moved', { originalLine: 38 }), // outdated: its line is from an older commit
+		thread('far', { placed: { fileKey: 'a.ts', startLine: 90, endLine: 90 } }),
+		thread('cited', { placed: { fileKey: 'a.ts', startLine: 200, endLine: 200 } }),
+		thread('own', { placed: { fileKey: 'a.ts', startLine: 300, endLine: 300 } }),
+		thread('other-file', { path: 'b.ts', placed: { fileKey: 'b.ts', startLine: 31, endLine: 31 } }),
+		thread('unsent', { placed: { fileKey: 'a.ts', startLine: 30, endLine: 30 } }), // never sent to the reviewers
+	]
+	const labels = ['here', 'moved', 'far', 'cited', 'own', 'other-file'].map((id, i) => [id, `T${i + 1}`] as const)
+	const labelOf = new Map(labels)
+	const idOf = new Map(labels.map(([id, l]) => [l, id]))
+	const ev = (checkedBy: string, note: string, line = 31): RuleEvaluation => ({
+		rule: 'bug',
+		requests: 1,
+		checkedBy,
+		nearMisses: [{ fileKey: 'a.ts', line, note }],
+		why: [],
+	})
+	const evaluation = [ev('m2', 'Raised in T4, answered as intended.'), ev('m1', 'My own: T5 settled it.'), ev('m2', 'T3, far away', 80)]
+	assert.deepEqual(
+		repeatCandidates(finding(), threads, labelOf, idOf, evaluation).map((t) => t.id),
+		['here', 'moved', 'cited'],
+	)
+	const linked = finding({ raisedBefore: { threadId: 'here', url: null, path: 'a.ts', outcome: 'agreed', whyAgain: 'x' } })
+	assert.deepEqual(repeatCandidates(linked, threads, labelOf, idOf, evaluation), [], 'it already says which thread')
+})
+
+test('repeat answers: only a label that was sent counts; an empty reason means nothing new', () => {
+	const labels = new Set(['T1', 'T4'])
+	assert.deepEqual(parseRepeat({ thread: 't4', outcome: 'rejected', why_again: '  ' }, labels), {
+		label: 'T4',
+		outcome: 'rejected',
+		whyAgain: '',
+	})
+	assert.equal(parseRepeat({ thread: null, outcome: 'unclear', why_again: '' }, labels), null)
+	assert.equal(parseRepeat({ thread: 'T9', outcome: 'agreed', why_again: 'New.' }, labels), null)
+	assert.throws(() => parseRepeat({ nope: true }, labels), /did not match/)
+})

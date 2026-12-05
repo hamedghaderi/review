@@ -3936,6 +3936,129 @@ test('reviewers who answer a thread differently talk it out: whoever concedes lo
 	assert.deepEqual([c2.closes, c2.held], [['sum'], undefined])
 })
 
+test('a finding on an earlier thread’s lines is asked whether it repeats it; another reviewer who let it go there talks it out (issue #403)', async () => {
+	const s = sources()
+	const c = (id: string, author: string, body: string) => ({
+		id,
+		author,
+		association: 'NONE',
+		body,
+		bodyTruncated: false,
+		createdAt: '2026-11-01T00:00:00Z',
+		url: null,
+		pending: false,
+	})
+	const discussion: Discussion = {
+		status: 'complete',
+		reason: null,
+		fetchedAt: '',
+		prHead: HEAD,
+		viewer: 'me',
+		threads: [
+			{
+				id: 'race',
+				path: 'src/app.ts',
+				subject: 'line',
+				side: 'new',
+				resolved: true,
+				resolvedBy: 'me',
+				outdated: false,
+				placed: { fileKey: 'src/app.ts', startLine: 3, endLine: 3 },
+				unplaced: null,
+				fileKey: 'src/app.ts',
+				originalLine: 3,
+				diffHunk: null,
+				comments: [c('r1', 'me', 'This adds where it should subtract.'), c('r2', 'alice', 'Out of scope, leaving it.')],
+				commentsOmitted: 0,
+				url: 'https://github.com/o/r/pull/1#race',
+			},
+		],
+		reviews: [],
+		conversation: [],
+		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
+	}
+	const asked: Array<{ model: string; schema: string | undefined; input: string }> = []
+	let whyAgain = 'Line 3 still adds, and callers expect a difference.'
+	const make = (model: string, review: () => ReviewOutput, concede: boolean) =>
+		createFakeProvider({
+			model,
+			script: (req) => {
+				asked.push({ model, schema: req.schema?.name, input: req.input })
+				if (req.schema?.name === 'repeat_check') return { thread: 'T1', outcome: 'rejected', why_again: whyAgain }
+				if (req.schema?.name === 'reviewer_debate') return { stance: concede ? 'concedes' : 'holds', reason: `${model}: see src/app.ts:3.` }
+				return review()
+			},
+		})
+	const rulesOf = (rules: Array<string>) => emptyEvaluation().filter((e) => rules.includes(e.rule))
+	const defects = make('defects-model', () => ({ ...out([finding()]), evaluation: rulesOf(['bug']) }), false)
+	const others = REVIEW_RULES.filter((r) => r !== 'bug')
+	const rest = make(
+		'rest-model',
+		() => ({
+			...out([]),
+			evaluation: rulesOf(others).map((e) =>
+				e.rule === 'convention'
+					? { ...e, near_misses: [{ excerpt_id: 'E1', line: 3, note: 'Raised in T1 and answered as out of scope.' }] }
+					: e,
+			),
+		}),
+		true,
+	)
+	const members = [
+		{ id: 'm1', role: 'Defects', provider: defects, rules: ['bug'] as Array<never> },
+		{ id: 'm2', role: 'Everything else', provider: rest, rules: others as Array<never> },
+	].map((m) => ({ ...m, provenance: { connectionId: `c-${m.id}`, connectionLabel: 'Gateway', endpoint: 'http://x' } }))
+	const go = () =>
+		startRun(
+			{
+				reviewId: s.comp.id,
+				comparison: s.comp,
+				scope: { kind: 'all' },
+				loadSources: async () => s.srcs,
+				previousFindings: [],
+				loadBackground: async () => ({ issues: [], discussion, notes: [] }),
+			},
+			{ ...options(defects), team: { id: 't1', name: 'T', members } },
+			() => {},
+		).done
+
+	const run = await go()
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	const repeat = asked.filter((a) => a.schema === 'repeat_check')
+	assert.deepEqual(
+		repeat.map((a) => a.model),
+		['defects-model'],
+		'asked of the reviewer that raised it',
+	)
+	assert.match(
+		repeat[0].input,
+		/# Thread T1 on src\/app\.ts:3 \(resolved\), oldest first\n- me: This adds[^\n]*\n- alice: Out of scope, leaving it\./,
+	)
+	const f = run.findings[0]
+	assert.deepEqual(f.repeat, { threadId: 'race', outcome: 'linked', why: whyAgain })
+	assert.deepEqual([f.raisedBefore?.threadId, f.raisedBefore?.outcome, f.raisedBefore?.whyAgain], ['race', 'rejected', whyAgain])
+	assert.equal(f.replyTo, 'race', 'it goes in that thread as a reply')
+	// The other reviewer let the same point go: they talk it out, though there was no thread to answer.
+	assert.equal(run.replies, undefined)
+	assert.equal(f.debate?.agreement, 'Let it go as a near miss: Raised in T1 and answered as out of scope.')
+	assert.deepEqual(
+		f.debate?.turns.map((t) => [t.side, t.memberId, t.stance]),
+		[
+			['finding', 'm1', 'holds'],
+			['agreement', 'm2', 'concedes'],
+		],
+	)
+	assert.equal(f.debate?.outcome, 'kept')
+
+	// Nothing new since the thread: held for you, and nothing left to talk out.
+	asked.length = 0
+	whyAgain = ''
+	const held = (await go()).findings[0]
+	assert.equal(held.repeat?.outcome, 'nothing-new')
+	assert.equal(held.debate, undefined)
+	assert.ok(!asked.some((a) => a.schema === 'reviewer_debate'))
+})
+
 test('replies: each one with something to say is counted for Outcomes once, when the run is stored', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'review-ai-'))
 	const s = sources()

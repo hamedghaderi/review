@@ -45,6 +45,7 @@ const STAGE_LABEL: Record<RunStage, string> = {
 	'double-check': 'double-check',
 	'bot-threads': 'bot threads',
 	replies: 'replies',
+	repeats: 'repeats',
 	debate: 'reviewers disagree',
 	finished: 'done',
 	'late-finished': 'late done',

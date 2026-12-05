@@ -283,6 +283,8 @@ export function autoAddFindings(
 		if (f.verification?.verdict === 'wrong' && !f.verification.error) continue
 		// Its reviewer withdrew it after talking with another, or they still disagree: yours to decide (issue #403).
 		if (f.debate && f.debate.outcome !== 'kept') continue
+		// It repeats an earlier thread and its reviewer found nothing new since: yours to decide.
+		if (f.repeat?.outcome === 'nothing-new') continue
 		if (findingState(review, roots, f, byId) !== 'open') continue
 		if (hold(f)) continue
 		const t = new Date().toISOString()

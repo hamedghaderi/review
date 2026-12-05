@@ -126,6 +126,8 @@ test('verdict: it approves only when it agrees with every earlier thread and com
 	const split = run([finding('f1', { severity: 'blocking', raisedBefore, debate: debate('split') })])
 	const s = autoVerdict(split, review(), [split], 0, who, green)
 	assert.equal(s.event, 'COMMENT', 'held for a person: no change request, no approval')
+	const repeat = run([finding('f1', { severity: 'blocking', raisedBefore, repeat: { threadId: 't1', outcome: 'nothing-new', why: '' } })])
+	assert.equal(autoVerdict(repeat, review(), [repeat], 0, who, green).event, 'COMMENT', 'a repeat with nothing new is held too')
 	assert.match(s.body, /still disagrees/)
 })
 

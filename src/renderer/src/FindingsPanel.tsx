@@ -1874,6 +1874,12 @@ function FindingCard(p: CardProps) {
 							}
 						/>
 					)}
+					{f.repeat?.outcome === 'nothing-new' && (
+						<p className="verification wrong small">
+							<b>Held for you: it repeats an earlier thread, and its reviewer found nothing new since.</b> Not added as a comment
+							automatically.
+						</p>
+					)}
 					{f.debate && (
 						<Debate
 							d={f.debate}
