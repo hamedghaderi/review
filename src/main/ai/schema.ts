@@ -420,6 +420,17 @@ export const debateSchema = z.object({
 export const DEBATE_SCHEMA_NAME = 'reviewer_debate'
 export const DEBATE_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(debateSchema, { target: 'draft-7' }))
 
+/** Whether a finding repeats an earlier thread on its lines, asked of the reviewer that raised it (issue #403). */
+export const repeatCheckSchema = z.object({
+	thread: z.string().nullable().describe('The label of the thread that raised the same problem, e.g. "T3". Null when none did.'),
+	outcome: z
+		.enum(RAISED_OUTCOMES)
+		.describe('What that thread decided: "agreed", "rejected" (answered as fine, intended or not worth it), "unanswered", "unclear".'),
+	why_again: z.string().describe('One sentence: what is new since that thread. Empty when nothing is, or when no thread raised it.'),
+})
+export const REPEAT_SCHEMA_NAME = 'repeat_check'
+export const REPEAT_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(repeatCheckSchema, { target: 'draft-7' }))
+
 /** The double-check of a near miss: was the reviewer right to let it go? */
 export const nearMissCheckSchema = z.object({
 	verdict: z

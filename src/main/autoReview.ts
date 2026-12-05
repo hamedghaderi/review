@@ -63,8 +63,8 @@ export function autoVerdict(
 	const live = run.findings.filter((f) => !f.mergedInto && state(f) !== 'dismissed')
 	const doubted = (f: Finding): boolean =>
 		(f.verification?.verdict === 'wrong' && !f.verification.error) || f.debate?.outcome === 'withdrawn'
-	// Reviewers still split over it (issue #403): held for a person, so it neither blocks nor lets it approve.
-	const split = (f: Finding): boolean => f.debate?.outcome === 'split'
+	// Reviewers still split over it, or it repeats a thread with nothing new (issue #403): held for a person, so it neither blocks nor lets it approve.
+	const split = (f: Finding): boolean => f.debate?.outcome === 'split' || f.repeat?.outcome === 'nothing-new'
 	const repo = review.pr?.repo ?? null
 	const screened = new Set(
 		live.filter((f) => state(f) === 'open' && !f.heldBack && screenFinding(f, repo, publicRepo(review.pr)).length).map((f) => f.id),

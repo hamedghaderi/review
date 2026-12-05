@@ -1366,6 +1366,9 @@ export interface Finding {
 	support?: Array<FindingSupport> // evidence the app found after the review (CI messages on these lines, tests); absent on older runs
 	verification?: FindingVerification // a second request that tried to prove it wrong (see FindingVerification)
 	debate?: FindingDebate // it raises a thread again where another reviewer agreed with the answer: how they settled it (issue #403)
+	// It sat on an earlier thread's lines without saying it repeats it; its reviewer was asked (issue #403). "linked": the
+	// same problem with something new, now in raisedBefore; "nothing-new": the same problem, nothing new, held for you.
+	repeat?: { threadId: string; outcome: 'linked' | 'nothing-new'; why: string }
 	// Raised by the double-check of a near miss: the reviewer (memberId) that let it go under `rule`, and its note.
 	fromNearMiss?: { rule: ReviewRule; note: string; memberId: string | null }
 	// A commit run's note whose lines a later commit changed: whether it is still a problem in the final code ('wrong':
@@ -2257,6 +2260,7 @@ export type RunStage =
 	| 'double-check' // blocking findings are being double-checked
 	| 'bot-threads' // open bot threads are being checked against the code
 	| 'replies' // before issue #403: deciding what to say in open threads, after the review
+	| 'repeats' // findings on an earlier thread's lines are asked whether they repeat it (issue #403)
 	| 'debate' // reviewers who answered a thread differently are talking it out (issue #403)
 	| 'finished' // the run finished (the members it waits for are done)
 	| 'late-finished' // the members it did not wait for are done too
