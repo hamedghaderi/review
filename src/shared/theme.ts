@@ -18,6 +18,12 @@ export type ThemeId =
 	| 'go'
 	| 'docker'
 	| 'material'
+	| 'ayu'
+	| 'spacegray'
+	| 'dracula'
+	| 'monokai'
+	| 'one'
+	| 'tokyo'
 
 export interface ThemeSettings {
 	appearance: Appearance
@@ -69,7 +75,7 @@ export const APPEARANCES: ReadonlyArray<{ id: Appearance; label: string }> = [
 
 // `bg` is each theme's background, which the window shows before the page has drawn.
 export const THEMES: ReadonlyArray<{ id: ThemeId; label: string; description: string; bg: { light: string; dark: string } }> = [
-	{ id: 'review', label: 'Review', description: 'The default, with a violet accent.', bg: { light: '#ffffff', dark: '#18191f' } },
+	{ id: 'review', label: 'Review', description: 'The default, with a violet accent.', bg: { light: '#f3f3f6', dark: '#0b0b0e' } },
 	{
 		id: 'github',
 		label: 'GitHub',
@@ -103,6 +109,23 @@ export const THEMES: ReadonlyArray<{ id: ThemeId; label: string; description: st
 		description: 'The Material Theme editor colours: teal on blue-grey, Lighter in light mode.',
 		bg: { light: '#fafafa', dark: '#263238' },
 	},
+	// Editor themes (issue #393): light from each one's light sibling.
+	{ id: 'ayu', label: 'Ayu', description: 'Ayu Dark, and Ayu Light in light mode.', bg: { light: '#f3f4f5', dark: '#0b0e14' } },
+	{
+		id: 'spacegray',
+		label: 'Spacegray',
+		description: 'Spacegray’s ocean greys, and Spacegray Light.',
+		bg: { light: '#e5e8ee', dark: '#232830' },
+	},
+	{ id: 'dracula', label: 'Dracula', description: 'Dracula, and its light sibling Alucard.', bg: { light: '#f5f0dc', dark: '#21222c' } },
+	{
+		id: 'monokai',
+		label: 'Monokai',
+		description: 'Monokai, and its colours on a light background.',
+		bg: { light: '#f0f0ec', dark: '#1e1f1c' },
+	},
+	{ id: 'one', label: 'One Dark', description: 'Atom’s One Dark, and One Light.', bg: { light: '#eaeaeb', dark: '#21252b' } },
+	{ id: 'tokyo', label: 'Tokyo Night', description: 'Tokyo Night, and Tokyo Night Day.', bg: { light: '#d0d5e3', dark: '#16161e' } },
 ]
 
 /** A stored or sent value, with anything unknown replaced by the default. */
