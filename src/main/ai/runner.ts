@@ -34,7 +34,6 @@ import {
 import { createJourney, findingBeat, lookupBeat, verdictTone } from './journey.ts'
 import { createNotebook, settleSuspicions, SUSPICION_INSTRUCTIONS, SUSPICION_TOOL, type Notebook } from './suspicions.ts'
 import { addCost } from '../../shared/cost.ts'
-import { nearAnchor } from '../../shared/findings.ts'
 import type { PersonaId } from '../../shared/personas.ts'
 import type { LinkedIssue } from '../github.ts'
 import type { RequestImage } from './provider.ts'
@@ -1494,18 +1493,17 @@ export function startRun(
 	}
 
 	/**
-	 * A finding that raises an earlier thread again goes in that thread as a reply while the thread still sits on its
-	 * lines; elsewhere it stays a comment of its own that links back (issue #373). The thread then gets nothing else from
-	 * the reply step, so the same point is never made twice.
+	 * A finding that raises an earlier thread of this pull request again goes in that thread as a reply (issue #373),
+	 * wherever the thread now sits: moved, outdated or resolved, it is still where that point was discussed (issue #403).
+	 * Publishing reopens a resolved one, so the reply is seen. A thread on the pull request this one takes over is on
+	 * another pull request: the finding stays a comment of its own that links back. The thread then gets nothing else
+	 * from the reply step, so the same point is never made twice.
 	 */
 	function markReplies(): void {
-		const threads = new Map((discussion?.threads ?? []).map((t) => [t.id, t]))
-		for (const f of run.findings) {
-			const t = f.raisedBefore && !f.mergedInto ? threads.get(f.raisedBefore.threadId) : undefined
-			const p = t?.placed
-			if (t && p && nearAnchor(f.anchor, { fileKey: p.fileKey, side: t.side ?? 'new', startLine: p.startLine, endLine: p.endLine }))
-				f.replyTo = t.id
-		}
+		const threads = new Set((discussion?.threads ?? []).map((t) => t.id))
+		for (const f of run.findings)
+			if (f.raisedBefore && !f.mergedInto && !f.raisedBefore.original && threads.has(f.raisedBefore.threadId))
+				f.replyTo = f.raisedBefore.threadId
 	}
 
 	/** The excerpt of the change under a thread's lines, from whichever member's requests had it, with its file's facts. */

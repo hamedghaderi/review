@@ -4570,7 +4570,7 @@ test('suspicions: at most eight a request, and a failed request leaves them not 
 	)
 })
 
-test('replies: a finding raised again in a thread still on its lines goes in that thread, and is that thread’s answer', async () => {
+test('replies: a finding raised again goes in its thread wherever the thread now sits, and is that thread’s answer (issues #373, #403)', async () => {
 	const s = sources()
 	const c = (author: string, body: string, createdAt: string) => ({
 		id: `${author}-${createdAt}`,
@@ -4626,9 +4626,9 @@ test('replies: a finding raised again in a thread still on its lines goes in tha
 	assert.equal(run.status, 'completed', run.errors.join('; '))
 	const [again, elsewhere] = run.findings
 	assert.equal(again.replyTo, 'here', 'its thread is a line away')
-	assert.equal(elsewhere.replyTo, undefined, 'its thread is 37 lines away: a comment of its own')
+	assert.equal(elsewhere.replyTo, 'far', 'its thread is 37 lines away, but it is where that point was discussed')
 	assert.doesNotMatch(findingCommentBody(again), /Follows up on/, 'a reply needs no link to its own thread')
-	assert.match(findingCommentBody(elsewhere), /Follows up on \[an earlier thread\]\(https:\/\/github\.com\/o\/r\/pull\/1#far\)/)
+	assert.doesNotMatch(findingCommentBody(elsewhere), /Follows up on/)
 	assert.deepEqual(
 		run.replies!.map((r) => [r.threadId, r.stance]),
 		[

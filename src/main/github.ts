@@ -1448,6 +1448,11 @@ fragment LinkedIssue on Issue {
 		if (resolve) await this.graphql(RESOLVE_MUTATION, { input: { threadId } }, undefined, { write: true })
 	}
 
+	/** Reopens a resolved review thread (issue #403): a finding posted in it raises its point again. An open one stays open. */
+	async reopenThread(threadId: string): Promise<void> {
+		await this.graphql(UNRESOLVE_MUTATION, { input: { threadId } }, undefined, { write: true })
+	}
+
 	/** Posts `body` as a new comment in the pull request's conversation (issue #398), straight away. */
 	async commentOnPr(repo: string, number: number, body: string): Promise<void> {
 		checkRepo(repo)
@@ -1717,6 +1722,10 @@ const ADD_COMMENT_MUTATION = `mutation($input: AddCommentInput!) {
 
 const RESOLVE_MUTATION = `mutation($input: ResolveReviewThreadInput!) {
   resolveReviewThread(input: $input) { thread { id } }
+}`
+
+const UNRESOLVE_MUTATION = `mutation($input: UnresolveReviewThreadInput!) {
+  unresolveReviewThread(input: $input) { thread { id } }
 }`
 
 interface GqlError {
