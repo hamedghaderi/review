@@ -175,6 +175,28 @@ test('background: long resolved threads never push out the comments or the open 
 	assert.equal(b.threads.get('T1')?.id, 'open.ts')
 })
 
+test('background: the newest comments go through near whole even after your last word, so an author’s summary keeps its reasons', () => {
+	const long = (tag: string) => `${tag} ${'w'.repeat(1500)} ${tag}-END`
+	const at = (day: number) => `2026-10-0${day}T00:00:00Z`
+	const b = buildBackground({
+		description: null,
+		issues: [],
+		discussion: discussion({
+			viewer: 'me',
+			conversation: [
+				comment(long('oldest'), { author: 'pat', createdAt: at(1) }),
+				comment(long('summary'), { author: 'pat', createdAt: at(2) }),
+				comment(long('other'), { author: 'kim', createdAt: at(3) }),
+				comment('LGTM', { author: 'me', createdAt: at(4) }),
+			],
+		}),
+	})
+	const text = b.sections[0].text
+	assert.match(text, /summary-END/, 'answered by your LGTM, still one of the newest three')
+	assert.match(text, /other-END/)
+	assert.doesNotMatch(text, /oldest-END/, 'older ones keep the short limit')
+})
+
 test('background: issues and the conversation stay within their budgets and say what was cut', () => {
 	const long = 'x'.repeat(5000)
 	const b = buildBackground({

@@ -48,6 +48,7 @@ export const NOTES_MAX = CONTEXT_LIMITS.sent // your notes and files together
 const COMMENT_MAX = 600
 // Open threads and what was said since your last word are what the review answers (issue #403): sent near whole.
 const OPEN_COMMENT_MAX = 3000
+const RECENT_COMMENTS = 3
 
 /**
  * Issue references in a pull request description: `#12`, `owner/name#12` and issue links on github.com, in order,
@@ -187,6 +188,14 @@ function conversationText(
 	const since = conversationThread(d)
 	if (since) labels.set('C', { id: since.id, url: since.url, path: '' })
 	const inC = new Set(since?.comments.map((c) => c.id) ?? [])
+	// The newest comments too: an author's summary since answered by your "LGTM" still says why they changed things.
+	const recent = new Set(
+		d.conversation
+			.filter(visible)
+			.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+			.slice(0, RECENT_COMMENTS)
+			.map((c) => c.id),
+	)
 	const blocks = [...open, ...threads.filter((t) => t.resolved === true)].map((t, i) => {
 		const label = `T${i + 1}`
 		const shown = t.comments.filter(visible)
@@ -215,7 +224,7 @@ function conversationText(
 				roleOf(c.author, c.association, pr, c.bot),
 				c.body,
 				c.createdAt,
-				inC.has(c.id) ? OPEN_COMMENT_MAX : COMMENT_MAX,
+				inC.has(c.id) || recent.has(c.id) ? OPEN_COMMENT_MAX : COMMENT_MAX,
 			)
 			return { at: c.createdAt, text: inC.has(c.id) ? text.replace(/^- /, '- [C] ') : text }
 		}),
