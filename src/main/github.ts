@@ -1461,6 +1461,14 @@ fragment LinkedIssue on Issue {
 		if (resolve) await this.graphql(RESOLVE_MUTATION, { input: { threadId } }, undefined, { write: true })
 	}
 
+	/** Posts `body` as a new comment in the pull request's conversation (issue #398), straight away. */
+	async commentOnPr(repo: string, number: number, body: string): Promise<void> {
+		checkRepo(repo)
+		if (!(await this.token())) throw new AppFail('github-auth', 'Connect GitHub (a token, or your GitHub CLI login) to reply.')
+		const pr = await this.descriptionNode(repo, number)
+		await this.graphql(ADD_COMMENT_MUTATION, { input: { subjectId: pr.id, body } }, undefined, { write: true })
+	}
+
 	async submitReview(reviewId: string, event: ReviewEvent, body: string): Promise<{ id: string; url: string; submittedAt: string | null }> {
 		const d = await this.graphql<{
 			submitPullRequestReview: { pullRequestReview: { id: string; url: string; submittedAt: string | null } }
@@ -1714,6 +1722,10 @@ const THREAD_PR_QUERY = `query($id: ID!) {
 
 const REPLY_MUTATION = `mutation($input: AddPullRequestReviewThreadReplyInput!) {
   addPullRequestReviewThreadReply(input: $input) { comment { id } }
+}`
+
+const ADD_COMMENT_MUTATION = `mutation($input: AddCommentInput!) {
+  addComment(input: $input) { commentEdge { node { id } } }
 }`
 
 const RESOLVE_MUTATION = `mutation($input: ResolveReviewThreadInput!) {

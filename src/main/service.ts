@@ -212,6 +212,7 @@ import { findingBaseline, type Baseline } from './ai/history.ts'
 import { loadFixedPatch } from './fixedPatch.ts'
 import { fixedThread, fixedThreadCandidates, MAX_FIXED_CHECKS } from './fixedThreads.ts'
 import { replyRows } from './threadReplies.ts'
+import { CONVERSATION_THREAD, replyText } from '../shared/conversation.ts'
 import { newestComment, othersConcerns } from './autoReview.ts'
 import type { ContextFact, FileSource } from './ai/context.ts'
 
@@ -371,7 +372,14 @@ export class ReviewService {
 		this.repo(repoId)
 		const pr = this.store.read().repos[repoId]?.reviews[reviewId]?.pr
 		if (!pr) throw new AppFail('not-found', 'Open this pull request review first.')
-		return this.requireGitHub().replyToThread(pr.repo, pr.number, threadId, body, resolve)
+		return this.postReply(pr, threadId, body, resolve)
+	}
+
+	/** A reply in the pull request's conversation (issue #398) is a new comment there; it has nothing to resolve. */
+	private async postReply(pr: { repo: string; number: number }, threadId: string, body: string, resolve: boolean): Promise<void> {
+		if (threadId !== CONVERSATION_THREAD) return this.requireGitHub().replyToThread(pr.repo, pr.number, threadId, body, resolve)
+		if (!body.trim()) throw new AppFail('invalid-input', 'Write a reply first.')
+		return this.requireGitHub().commentOnPr(pr.repo, pr.number, body)
 	}
 
 	/**
@@ -425,15 +433,14 @@ export class ReviewService {
 		if (!run?.replies?.some((r) => r.stance !== 'none') || !review?.pr) return out
 		const d = await this.prDiscussion(repoId, reviewId)
 		if (d.status === 'unavailable') return out
-		const { repo, number } = review.pr
 		for (const r of replyRows(run, d, review.skippedReplies)) {
-			if (screenReply(r.reply, repo).length) {
+			if (screenReply(r.reply, review.pr.repo).length) {
 				out.held++
 				continue
 			}
 			try {
-				const body = `${autoMark(r.model ?? run.model)}\n\n${r.reply}`
-				await this.requireGitHub().replyToThread(repo, number, r.threadId, body, r.yours && r.stance === 'settled')
+				const body = `${autoMark(r.model ?? run.model)}\n\n${replyText(r)}`
+				await this.postReply(review.pr, r.threadId, body, r.yours && r.stance === 'settled')
 				out.posted++
 			} catch (e) {
 				console.warn('A suggested reply could not be posted:', e)

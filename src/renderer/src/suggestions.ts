@@ -1,4 +1,5 @@
 import type { FixedPatch, FixedThread, Result, ThreadReply } from '../../shared/types.ts'
+import { replyText } from '../../shared/conversation.ts'
 
 /**
  * Replies after a run, offered and never sent for you: your threads that a newer run found fixed (issue #193), and what
@@ -54,7 +55,7 @@ export function threadSuggestions(fixed: Array<FixedThread>, replies: Array<Thre
 			out.set(r.threadId, {
 				threadId: r.threadId,
 				newest: r.newest,
-				text: r.reply,
+				text: replyText(r),
 				resolve: r.yours && r.stance === 'settled',
 				canResolve: r.yours,
 				note: `Suggested by ${r.model ?? 'the AI'}${r.stance === 'settled' ? ': it agrees the point is dealt with.' : '.'}`,

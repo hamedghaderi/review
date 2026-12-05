@@ -15,7 +15,17 @@ import { announce } from './announce.ts'
 import { SuggestedReply } from './SuggestedReply.tsx'
 import type { SuggestHandlers } from './suggestions.ts'
 import { ago } from './branches.ts'
-import { asksYou, isNewSince, matchesThread, SINCE_ORDER, sinceMine, type SinceMine, type ThreadFilter } from './discussed.ts'
+import {
+	asksYou,
+	conversationAsks,
+	isNewSince,
+	matchesThread,
+	SINCE_ORDER,
+	sinceMine,
+	type SinceMine,
+	type ThreadFilter,
+} from './discussed.ts'
+import { CONVERSATION_THREAD, conversationThread } from '../../shared/conversation.ts'
 import { rangeLabel } from './diffModel.ts'
 import { hiddenNotes } from './commentHidden.ts'
 import { commentText, NOTHING_VISIBLE } from './commentHtml.ts'
@@ -411,6 +421,7 @@ export function ThreadReplyBox({
 	const ref = useRef<HTMLTextAreaElement>(null)
 	const mention = useMentionCommand(text, ref, (next) => setText(next))
 	if (t.resolved === null) return null
+	const resolvable = t.resolved === false && t.id !== CONVERSATION_THREAD // the conversation has nothing to resolve
 	const key = suggestion && `${suggestion.threadId}:${suggestion.newest}`
 	if (suggestion && suggest && !open && handled !== key)
 		return <SuggestedReply key={key} s={suggestion} handlers={suggest} onReply={onReply} onDone={() => setHandled(key!)} />
@@ -483,7 +494,7 @@ export function ThreadReplyBox({
 					Reply
 				</button>
 				{(asked || refute) && draftButton}
-				{t.resolved === false && (
+				{resolvable && (
 					<button className="btn small ghost" onClick={() => void send(true)} disabled={busy}>
 						{busy ? 'Resolving…' : 'Resolve'}
 					</button>
@@ -528,7 +539,7 @@ export function ThreadReplyBox({
 				<button className="btn small ghost" onClick={() => setOpen(false)} disabled={busy}>
 					Cancel
 				</button>
-				{t.resolved === false && (
+				{resolvable && (
 					<button className="btn small" onClick={() => void send(true)} disabled={busy}>
 						{text.trim() ? 'Reply and resolve' : 'Resolve'}
 					</button>
@@ -787,6 +798,23 @@ export function DiscussionPanel({
 	const showConversation = (state === 'all' ? (d?.conversation ?? []) : state === 'since' ? newConversation : []).filter(
 		(c) => !who || c.author === who,
 	)
+	// The conversation's questions to you (issue #398) are flagged, and put it first under "Since your review". The reply
+	// the AI suggests to it waits under its comments.
+	const asked = d ? conversationAsks(d) : new Set<string>()
+	const convThread = d ? conversationThread(d) : null
+	const conversation = showConversation.length > 0 && (
+		<section>
+			<div className="section-title">Conversation · {showConversation.length}</div>
+			{showConversation.map((c) => (
+				<div key={c.id} className="gh-thread">
+					{asked.has(c.id) && <AsksYou />}
+					<CommentView c={c} />
+				</div>
+			))}
+			{onReply && convThread && suggest?.get(CONVERSATION_THREAD) && <ThreadReplyBox t={convThread} onReply={onReply} suggest={suggest} />}
+		</section>
+	)
+	const conversationFirst = state === 'since' && asked.size > 0
 	const narrowed = state !== 'all' || !!who
 	return (
 		<div className="comments">
@@ -821,7 +849,13 @@ export function DiscussionPanel({
 					)}
 				</div>
 			)}
-			{mine && <SinceLine mine={mine} since={[...since.values()]} comments={newReviews.length + newConversation.length} />}
+			{mine && (
+				<SinceLine
+					mine={mine}
+					since={[...since.values(), ...[...asked].map((): SinceMine => 'asked')]}
+					comments={newReviews.length + newConversation.length - asked.size}
+				/>
+			)}
 			{(threads.length > 0 || authors.length > 1 || mine) && (
 				<div className="list-tools">
 					{(known || mine) && (
@@ -874,6 +908,7 @@ export function DiscussionPanel({
 						</button>
 					</div>
 				)}
+				{conversationFirst && conversation}
 				{shown.length > 0 && (
 					<section>
 						<div className="section-title">
@@ -954,16 +989,7 @@ export function DiscussionPanel({
 						))}
 					</section>
 				)}
-				{showConversation.length > 0 && (
-					<section>
-						<div className="section-title">Conversation · {showConversation.length}</div>
-						{showConversation.map((c) => (
-							<div key={c.id} className="gh-thread">
-								<CommentView c={c} />
-							</div>
-						))}
-					</section>
-				)}
+				{!conversationFirst && conversation}
 			</div>
 		</div>
 	)
