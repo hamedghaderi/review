@@ -87,6 +87,7 @@ import type { PostedState } from './Comment.tsx'
 import { discussedAt, hasReply, ownThread } from './discussed.ts'
 import { NoteSuggestionBanner } from './NoteSuggestions.tsx'
 import { threadSuggestions, type SuggestHandlers } from './suggestions.ts'
+import { conversationThread } from '../../shared/conversation.ts'
 import { ReplyWalk } from './ReplyWalk.tsx'
 import { ActionQueue } from './ActionQueue.tsx'
 import { DiscussionPanel } from './Discussion.tsx'
@@ -1395,7 +1396,7 @@ export function App() {
 					sent: (x, body) => {
 						replyEdits.current.delete(editKey(x))
 						// Emptied and only resolved counts as not sent, as for a drafted reply.
-						if (x.reply?.textId && body) void window.review.aiReplySent(session.repo.id, x.reply.textId, x.reply.reply, body)
+						if (x.reply?.textId && body) void window.review.aiReplySent(session.repo.id, x.reply.textId, x.text, body)
 						setFixedTick((t) => t + 1)
 					},
 					patch: (f) => window.review.fixedPatch(session.repo.id, comparison.id, f.runId, f.findingId),
@@ -1412,10 +1413,15 @@ export function App() {
 					return null
 				}
 			: undefined
+	// The PR's conversation counts as one more thread for suggested replies (issue #398).
+	const replyThreads = useMemo(() => {
+		const c = current?.value ? conversationThread(current.value) : null
+		return c ? [...threads, c] : threads
+	}, [threads, current?.value])
 	// The threads with a suggestion, in file order, and going through them one by one so none is forgotten (issue #373).
 	const suggestedThreads = useMemo(() => {
 		const order = new Map(files.map((f, i) => [f.key, i]))
-		return threads
+		return replyThreads
 			.filter((t) => suggestions.has(t.id))
 			.sort(
 				(a, b) =>
@@ -1423,7 +1429,7 @@ export function App() {
 					a.path.localeCompare(b.path) ||
 					(a.placed?.startLine ?? a.originalLine ?? 0) - (b.placed?.startLine ?? b.originalLine ?? 0),
 			)
-	}, [threads, suggestions, files])
+	}, [replyThreads, suggestions, files])
 	const [walk, setWalk] = useState<Array<string> | null>(null)
 	const [walkDismissed, setWalkDismissed] = useState<Set<string>>(new Set()) // run ids you said "not now" for
 	useEffect(() => setWalk(null), [comparison?.id])
@@ -3222,7 +3228,7 @@ export function App() {
 				{walk && suggest && replyToThread && (
 					<ReplyWalk
 						ids={walk}
-						threads={threads}
+						threads={replyThreads}
 						suggest={suggest}
 						onReply={replyToThread}
 						onShow={(t) => {

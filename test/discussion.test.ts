@@ -9,7 +9,16 @@ import { fromGraphql, fromRest, safeUrl, type Activity, type RawThread } from '.
 import { discussionOf, placeThreads } from '../src/main/discussion.ts'
 import { compareSnapshot } from '../src/main/git.ts'
 import { GitHubService, type TokenStore } from '../src/main/github.ts'
-import { asksYou, discussedAt, hasReply, isNewSince, matchesThread, ownThread, sinceMine } from '../src/renderer/src/discussed.ts'
+import {
+	asksYou,
+	conversationAsks,
+	discussedAt,
+	hasReply,
+	isNewSince,
+	matchesThread,
+	ownThread,
+	sinceMine,
+} from '../src/renderer/src/discussed.ts'
 import type { Anchor, Comparison, CredentialStorageInfo, DiscussionComment, DiscussionThread, MyLastReview } from '../src/shared/types.ts'
 
 function tmp(): string {
@@ -857,4 +866,31 @@ test('asks you: the last word is someone else’s question in your thread, or na
 	assert.equal(asksYou(mine('Do you agree?'), null), false, 'without knowing who you are')
 	const review: MyLastReview = { viewer: 'me', state: 'COMMENTED', at: '2026-10-10T00:00:00Z', commit: null, url: null }
 	assert.equal(sinceMine(mine('Do you agree?'), review), 'asked', 'still waiting, though asked before your last review')
+})
+
+test('asks you in the conversation (issue #398): others’ comments since your last word that name you, or ask once you took part', () => {
+	const c = (id: string, author: string, body: string, at: string): DiscussionComment => ({
+		id,
+		author,
+		association: null,
+		body,
+		bodyTruncated: false,
+		createdAt: `2026-10-${at}T00:00:00Z`,
+		url: null,
+		pending: false,
+	})
+	const omitted = { threads: 0, comments: 0, reviews: 0, conversation: 0 }
+	const review: MyLastReview = { viewer: 'me', state: 'APPROVED', at: '2026-10-10T00:00:00Z', commit: null, url: null }
+	const conversation = [
+		c('old', 'ann', 'Ready?', '05'), // before your review
+		c('named', 'author', '@me may we lower the default?', '11'),
+		c('question', 'ann', 'Should this wait for the release?', '12'),
+		c('plain', 'author', 'Pushed the rename.', '13'),
+	]
+	const d = { conversation, viewer: 'me', mine: review, omitted }
+	assert.deepEqual([...conversationAsks(d)], ['named', 'question'])
+	assert.deepEqual([...conversationAsks({ ...d, mine: null })], ['named'], 'never reviewed or commented: only being named counts')
+	assert.deepEqual([...conversationAsks({ ...d, conversation: [...conversation, c('reply', 'me', 'Yes.', '14')] })], [], 'you answered')
+	assert.deepEqual([...conversationAsks({ ...d, omitted: { ...omitted, conversation: 2 } })], [], 'GitHub left some out')
+	assert.deepEqual([...conversationAsks({ ...d, viewer: null })], [])
 })

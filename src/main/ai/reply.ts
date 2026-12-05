@@ -4,6 +4,7 @@ import { hunkText, near } from './explain.ts'
 import type { LookupBudget, ReviewTools } from './lookup.ts'
 import { fencedStyle, VOICE_HABITS } from './prompt.ts'
 import type { ProviderRequest } from './provider.ts'
+import { CONVERSATION_THREAD } from '../../shared/conversation.ts'
 import {
 	REPLY_JSON_SCHEMA,
 	REPLY_SCHEMA_NAME,
@@ -152,6 +153,7 @@ Reply only where a careful human reviewer would; leave the other threads out. Mo
 - They push back or explain: if they are right, say so plainly and drop the point (settled). If the code shows they are not, say why, from the code (open). Never defend a comment the code does not support.
 - They ask something: answer it from the code. If only they can decide (intent, a product choice, a trade-off), say what would decide it, as a short question back (open).
 - A thread the developer did not start: reply only when the code settles something people there missed or got wrong, or when someone asks the developer. Don't add agreement for its own sake.
+- The pull request's conversation (comments on the pull request itself, not on a line of code; marked as such) holds what people wrote there since the developer's last word, often a question to the developer as its reviewer. Answer what was asked of the developer from the code and the pull request; if it is the developer's own call, say what would decide it. Don't @mention anyone: the reply is posted as a new comment that already names the person it answers.
 - A thread an automated review bot started (marked "a bot"): write for the people reading it, not to the bot, and never put @ before the bot's name: mentioning it can make it answer. When "Review's check of the bot's comment" says it is likely wrong, say why its claim does not hold, from the code, naming the file and line that show it.
 - Leave a thread out when the last word is already right, the point is only waiting on someone else, it is a thank-you or a "will do", or you are not sure the code supports a reply. Never reply only to thank, approve or repeat what was said.
 - Check what anyone says against the code. When it depends on code you cannot see (a caller, a definition, a config value), look it up with the tools if they are offered. Never invent code or facts.
@@ -199,11 +201,15 @@ export function threadRepliesInput(items: Array<ThreadItem>, viewer: string, pr:
 		const said = t.comments.filter((c) => !c.pending)
 		const line = t.placed?.startLine ?? t.originalLine
 		const state = t.outdated ? ' (outdated: the code it was on changed)' : ''
-		out.push(`# ${label}: ${t.path}${line ? `:${line}` : ''}${state}, started by ${who(said[0]?.author ?? null, said[0]?.bot)}`)
+		if (t.id === CONVERSATION_THREAD)
+			out.push(`# ${label}: the pull request's conversation (not on a line of code), what was said since the developer's last word`)
+		else out.push(`# ${label}: ${t.path}${line ? `:${line}` : ''}${state}, started by ${who(said[0]?.author ?? null, said[0]?.bot)}`)
 		if (code) out.push('', '## The change here, as the review saw it', code)
 		else if (t.diffHunk) out.push('', '## The diff GitHub showed when the thread was started (the code may have changed since)', t.diffHunk)
-		out.push('', '## What the review just found here')
-		if (!found.length) out.push('Nothing at these lines.')
+		if (t.id !== CONVERSATION_THREAD) {
+			out.push('', '## What the review just found here')
+			if (!found.length) out.push('Nothing at these lines.')
+		}
 		for (const f of found) {
 			const at = `${f.anchor.newPath ?? f.anchor.oldPath ?? f.anchor.fileKey}${f.anchor.startLine ? `:${f.anchor.startLine}` : ''}`
 			out.push(`- ${f.title} (${at}): ${clip((f.body ?? f.evidence).replace(/\n+/g, ' '), FOUND_CHARS)}`)

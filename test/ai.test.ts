@@ -3732,6 +3732,52 @@ test('replies: the run ends with one request about the open threads where someon
 	assert.equal(asked.length, 0)
 })
 
+test('replies: the pull request’s conversation since your last word is asked about too, as one item (issue #398)', async () => {
+	const s = sources()
+	const c = (id: string, author: string, body: string, createdAt: string) => ({
+		id,
+		author,
+		association: 'NONE',
+		body,
+		bodyTruncated: false,
+		createdAt,
+		url: null,
+		pending: false,
+	})
+	const discussion: Discussion = {
+		status: 'complete',
+		reason: null,
+		fetchedAt: '',
+		prHead: HEAD,
+		viewer: 'me',
+		threads: [],
+		reviews: [],
+		conversation: [
+			c('k1', 'me', 'Looks good.', '2026-11-01T00:00:00Z'),
+			c('k2', 'alice', '@me may we lower the default to info?', '2026-11-02T00:00:00Z'),
+		],
+		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
+	}
+	const asked: Array<string> = []
+	const script: FakeScript = (req) => {
+		if (req.schema?.name !== 'thread_replies') return out([finding()])
+		asked.push(req.input)
+		return { replies: [{ thread: 'R1', stance: 'open', reply: 'Yes, info is enough here.' }] }
+	}
+	const run = await runWith(script, {}, s, { loadBackground: async () => ({ issues: [], discussion, notes: [] }) }).handle.done
+	assert.match(asked[0], /# R1: the pull request's conversation \(not on a line of code\)/)
+	assert.match(asked[0], /### alice, 2026-11-02\n@me may we lower the default to info\?/)
+	assert.doesNotMatch(
+		asked[0],
+		/Looks good\.|What the review just found here/,
+		'only what came after your last word; no lines to find things at',
+	)
+	assert.deepEqual(
+		run.replies!.map((r) => [r.threadId, r.newest, r.reply]),
+		[['conversation', 'k2', 'Yes, info is enough here.']],
+	)
+})
+
 test('replies: each one with something to say is counted for Outcomes once, when the run is stored', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'review-ai-'))
 	const s = sources()

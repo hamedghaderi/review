@@ -230,3 +230,70 @@ test('going through suggested replies moves to the next one not yet done, wrappi
 		-1,
 	)
 })
+
+test('the conversation (issue #398): what others said since your last word is one more thread, posted as a new comment', async () => {
+	const { CONVERSATION_THREAD, conversationThread, replyText } = await import('../src/shared/conversation.ts')
+	const mine = { viewer: 'me', state: 'APPROVED', at: '2026-12-02T12:00:00Z', commit: null, url: null }
+	const conversation = [
+		c('k1', 'ann', '1'), // before your review: answered by it
+		c('k2', 'me', '2', { createdAt: '2026-12-02T09:00:00Z' }),
+		c('k3', 'author', '3', { body: '@me may we lower the default?', url: 'https://github.com/o/n/pull/1#k3' }),
+		c('k4', 'coderabbitai', '4', { bot: true }),
+	]
+	const d = { threads: [], viewer: 'me', mine, conversation, omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 } }
+	const conv = conversationThread(d)!
+	assert.deepEqual(
+		conv.comments.map((x) => x.id),
+		['k3', 'k4'],
+	)
+	assert.equal(conv.url, null, 'the newest comment’s link (none here)')
+	assert.deepEqual(
+		replyCandidates(d, 'author').map((t) => t.id),
+		[CONVERSATION_THREAD],
+	)
+	assert.equal(conversationThread({ ...d, conversation: [...conversation, c('k5', 'me', '5')] }), null, 'you had the last word')
+	assert.equal(conversationThread({ ...d, mine: { ...mine, at: '2026-12-09T00:00:00Z' } }), null, 'your review came after')
+	assert.equal(conversationThread({ ...d, omitted: { ...d.omitted, conversation: 3 } })?.commentsOmitted, 3)
+	assert.deepEqual(replyCandidates({ ...d, omitted: { ...d.omitted, conversation: 3 } }, 'author'), [], 'GitHub cut it short')
+
+	const reply = {
+		threadId: CONVERSATION_THREAD,
+		newest: 'k4',
+		stance: 'open',
+		reply: 'Yes, go ahead.',
+		model: 'm',
+		connectionId: 'c',
+	} as const
+	const rows = replyRows({ replies: [reply] }, d)
+	assert.deepEqual(
+		rows.map((r) => [r.place, r.yours, r.last.author]),
+		[['the conversation', false, 'coderabbitai']],
+	)
+	assert.equal(replyText(rows[0]), 'Yes, go ahead.', 'a bot is not called by name')
+	const toAuthor = replyRows({ replies: [{ ...reply, newest: 'k3' }] }, { ...d, conversation: conversation.slice(0, 3) })
+	assert.equal(replyText(toAuthor[0]), '@author Yes, go ahead.')
+
+	const store = ReviewStore.in(mkdtempSync(join(tmpdir(), 'replies-')))
+	await store.load()
+	await store.update((x) => {
+		x.repos.r = {
+			repoId: 'r',
+			root: '/x',
+			selectedBase: null,
+			activeReviewId: null,
+			reviews: { rv: { pr: { repo: 'octo/app', number: 7 }, comments: [] } as unknown as Review },
+			aiRuns: {
+				rv: [{ id: 'run1', status: 'completed', model: 'm', findings: [], replies: [{ ...reply, newest: 'k3' }] } as unknown as AiRun],
+			},
+		}
+	})
+	const posted: Array<[string, number, string]> = []
+	const gh = {
+		replyToThread: async () => assert.fail('the conversation has no thread to reply in'),
+		commentOnPr: async (repo: string, n: number, body: string) => void posted.push([repo, n, body]),
+	}
+	const svc = new ReviewService(store, gh as never)
+	svc.prDiscussion = async () => ({ ...d, conversation: conversation.slice(0, 3), status: 'complete' }) as unknown as Discussion
+	assert.deepEqual(await svc.postAutoReplies('r', 'rv', 'run1'), { posted: 1, held: 0 })
+	assert.deepEqual(posted, [['octo/app', 7, '🤖 Written by AI (m) and posted automatically.\n\n@author Yes, go ahead.']])
+})

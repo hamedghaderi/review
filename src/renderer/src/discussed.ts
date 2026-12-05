@@ -1,4 +1,5 @@
-import type { Anchor, DiscussionThread, MyLastReview } from '../../shared/types.ts'
+import type { Anchor, Discussion, DiscussionThread, MyLastReview } from '../../shared/types.ts'
+import { sinceYourLastWord } from '../../shared/conversation.ts'
 
 /**
  * Threads on GitHub that already cover `a`: line threads placed on overlapping lines of the same side, or file
@@ -59,9 +60,29 @@ export function asksYou(t: DiscussionThread, viewer: string | null): boolean {
 	const said = t.comments.filter((c) => !c.pending)
 	const last = said[said.length - 1]
 	if (!last?.author || last.author === viewer) return false
-	const text = prose(last.body)
+	return asks(
+		last.body,
+		viewer,
+		said.some((c) => c.author === viewer),
+	)
+}
+
+/**
+ * The comments in the pull request's conversation that wait for your answer (issue #398): written by others since your
+ * last word there or your last review, they @mention you, or ask a question once you've reviewed or commented.
+ */
+export function conversationAsks(d: Pick<Discussion, 'conversation' | 'viewer' | 'mine' | 'omitted'>): Set<string> {
+	const viewer = d.viewer
+	if (!viewer || d.omitted.conversation > 0) return new Set()
+	const tookPart = d.mine?.viewer === viewer || d.conversation.some((c) => c.author === viewer)
+	return new Set(sinceYourLastWord(d).flatMap((c) => (c.author && asks(c.body, viewer, tookPart) ? [c.id] : [])))
+}
+
+/** `body` @mentions `viewer`, or asks a question where they took part. */
+function asks(body: string, viewer: string, tookPart: boolean): boolean {
+	const text = prose(body)
 	const named = new RegExp(`(^|[^\\w/-])@${viewer}(?![\\w-])`, 'i').test(text) // logins are letters, digits and "-"
-	return named || (said.some((c) => c.author === viewer) && isQuestion(text))
+	return named || (tookPart && isQuestion(text))
 }
 
 /** A question mark ending a sentence, or "wdyt". `text` is prose, without code or quotes (see `prose`). */

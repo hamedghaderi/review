@@ -3,6 +3,7 @@ import type { DiscussionThread } from '../../shared/types.ts'
 import { announce } from './announce.ts'
 import { CommentView, MoreOnGitHub, ThreadState, hunkTail, placeLabel, type ReplyFn } from './Discussion.tsx'
 import { SuggestedReply } from './SuggestedReply.tsx'
+import { CONVERSATION_THREAD } from '../../shared/conversation.ts'
 import { nextOpen, type SuggestHandlers } from './suggestions.ts'
 
 /**
@@ -78,9 +79,15 @@ export function ReplyWalk({
 					) : (
 						<>
 							<div className="reply-walk-loc">
-								<span className="mono ellipsis">{t.path}</span>
-								<span className="muted small nowrap">{placeLabel(t)}</span>
-								<ThreadState t={t} />
+								{t.id === CONVERSATION_THREAD ? (
+									<span className="ellipsis">The pull request’s conversation</span>
+								) : (
+									<>
+										<span className="mono ellipsis">{t.path}</span>
+										<span className="muted small nowrap">{placeLabel(t)}</span>
+										<ThreadState t={t} />
+									</>
+								)}
 								<span className="spacer" />
 								{t.fileKey && (
 									<button className="btn small ghost" onClick={() => onShow(t)}>
