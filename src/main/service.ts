@@ -450,7 +450,7 @@ export class ReviewService {
 		const d = await this.prDiscussion(repoId, reviewId)
 		if (d.status === 'unavailable') return out
 		for (const r of replyRows(run, d, review.skippedReplies)) {
-			if (screenReply(r.reply, review.pr.repo).length) {
+			if (r.held || screenReply(r.reply, review.pr.repo).length) {
 				out.held++
 				continue
 			}

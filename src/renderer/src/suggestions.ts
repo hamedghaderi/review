@@ -59,7 +59,9 @@ export function threadSuggestions(fixed: Array<FixedThread>, replies: Array<Thre
 				// In the conversation, resolving means the threads it agrees are settled (issue #403).
 				resolve: (r.yours && r.stance === 'settled') || !!r.closes?.length,
 				canResolve: r.yours || !!r.closes?.length,
-				note: `Suggested by ${r.model ?? 'the AI'}${r.stance === 'settled' ? ': it agrees the point is dealt with.' : '.'}`,
+				note: r.held
+					? `Suggested by ${r.model ?? 'the AI'}, held for you: it agrees on a point a finding of this run still raises. Edit that part before sending.`
+					: `Suggested by ${r.model ?? 'the AI'}${r.stance === 'settled' ? ': it agrees the point is dealt with.' : '.'}`,
 				fixed: null,
 				reply: r,
 			})

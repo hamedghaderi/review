@@ -1728,6 +1728,7 @@ export interface SuggestedReply {
 	stance: 'none' | 'settled' | 'open' // none: nothing worth saying; settled: the point is dealt with; open: it still stands
 	reply: string // '' with stance none, or when it couldn't be asked
 	closes?: Array<string> // DiscussionThread ids an agreement in the conversation settles: yours are resolved with it (issue #403)
+	held?: boolean // it agreed on a point a finding of the run still raises: offered for you to edit, never posted for you (issue #403)
 	model: string | null
 	connectionId: string | null
 	textId?: string // its record for Outcomes (issue #289), made once it is stored; only for a reply with something to say

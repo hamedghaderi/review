@@ -3913,7 +3913,7 @@ test('reviewers who answer a thread differently talk it out: whoever concedes lo
 	stances = { finding: ['holds', 'concedes'], agreement: ['holds', 'holds'] }
 	assert.equal((await go()).findings[0].debate?.outcome, 'withdrawn', 'settled in the second round')
 
-	// Agreeing by closing the thread from the conversation is a dispute too; kept, the whole reply would contradict it.
+	// Agreeing by closing the thread from the conversation is a dispute too; kept, the reply is held for you to edit.
 	viaC = true
 	discussion.conversation = [c('k1', 'alice', 'I left the subtraction as it was, out of scope.', '2026-11-03T00:00:00Z')]
 	debates.length = 0
@@ -3923,15 +3923,17 @@ test('reviewers who answer a thread differently talk it out: whoever concedes lo
 	assert.match(debates[1].input, /# The agreement[^\n]*\nBoth points are fine\./)
 	assert.equal(fromC.findings[0].debate?.outcome, 'kept')
 	assert.deepEqual(
-		fromC.replies!.map((r) => [r.threadId, r.stance]),
+		fromC.replies!.map((r) => [r.threadId, r.stance, r.closes, r.held]),
 		[
-			['sum', 'none'],
-			['conversation', 'none'],
+			['sum', 'none', undefined, undefined],
+			['conversation', 'settled', undefined, true],
 		],
+		'offered, closing nothing disputed, never posted for you',
 	)
 	stances = { finding: ['concedes'], agreement: ['holds'] }
 	const conceded = await go()
-	assert.deepEqual(conceded.replies!.find((r) => r.threadId === 'conversation')?.closes, ['sum'])
+	const c2 = conceded.replies!.find((r) => r.threadId === 'conversation')!
+	assert.deepEqual([c2.closes, c2.held], [['sum'], undefined])
 })
 
 test('replies: each one with something to say is counted for Outcomes once, when the run is stored', async () => {

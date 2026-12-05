@@ -129,6 +129,7 @@ test('automatic replies (Submit): under the AI mark, resolving only your threads
 			s('linky', 'l2', 'open', 'See https://evil.example for why.'), // held back
 			s('refused', 'r2', 'open', 'GitHub refuses this one.'),
 			s('quiet', 'q2', 'none', ''),
+			{ ...s('disputed', 'x2', 'settled', 'Agreed on every point.'), held: true }, // a finding still raises one: yours to edit
 		],
 	} as unknown as AiRun
 	await store.update((d) => {
@@ -157,9 +158,10 @@ test('automatic replies (Submit): under the AI mark, resolving only your threads
 		thread('linky', [c('l1', 'me', '1'), c('l2', 'author', '2')]),
 		thread('refused', [c('r1', 'me', '1'), c('r2', 'author', '2')]),
 		thread('quiet', [c('q1', 'me', '1'), c('q2', 'author', '2')]),
+		thread('disputed', [c('x1', 'me', '1'), c('x2', 'author', '2')]),
 	]
 	svc.prDiscussion = async () => ({ status: 'complete', threads, viewer: 'me' }) as unknown as Discussion
-	assert.deepEqual(await svc.postAutoReplies('r', 'rv', 'run1'), { posted: 3, held: 2 })
+	assert.deepEqual(await svc.postAutoReplies('r', 'rv', 'run1'), { posted: 3, held: 3 })
 	assert.deepEqual(posted, [
 		['mine', '🤖 Written by AI (claude-sonnet-5-5) and posted automatically.\n\nRight, `total()` checks it now.', true],
 		['theirs', '🤖 Written by AI (claude-sonnet-5-5) and posted automatically.\n\nAgreed, `total()` covers it.', false],

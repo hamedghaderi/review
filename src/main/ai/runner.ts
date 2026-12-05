@@ -1275,7 +1275,8 @@ export function startRun(
 	 * The replies the review wrote, as the run offers them (issue #403). A finding that raises a thread again is that
 	 * thread's answer, so an agreement there is dropped, unless the double-check found the finding likely wrong or its
 	 * reviewer withdrew it (see settleDisputes). The conversation's reply goes point by point and its findings are
-	 * comments of their own, so it stays, unless it agreed on a point that is still disputed: then it would contradict them.
+	 * comments of their own, so it stays; one that agreed on a point still disputed is held for you to edit, never posted
+	 * for you, and closes only the rest.
 	 */
 	function buildReplies(): void {
 		if (!answerer) return
@@ -1284,15 +1285,16 @@ export function startRun(
 		run.replies = toAnswer.map((t): SuggestedReply => {
 			const at = { ...base, threadId: t.id, newest: t.comments.filter((c) => !c.pending).at(-1)!.id }
 			const a = answers.get(t.id)
-			const contradicts = t.id === CONVERSATION_THREAD ? a?.closes.some((id) => disputed.has(id)) : disputed.has(t.id)
-			if (!a || contradicts) return { ...at, stance: 'none', reply: '' }
+			if (!a || (t.id !== CONVERSATION_THREAD && disputed.has(t.id))) return { ...at, stance: 'none', reply: '' }
+			const closes = a.closes.filter((id) => !disputed.has(id))
 			return {
 				...at,
 				model: a.model,
 				connectionId: a.connectionId,
 				stance: a.stance,
 				reply: withoutBotMentions(a.reply, t),
-				...(a.closes.length ? { closes: a.closes } : {}),
+				...(closes.length ? { closes } : {}),
+				...(closes.length < a.closes.length ? { held: true } : {}),
 			}
 		})
 	}
