@@ -477,9 +477,6 @@ function registerIpc(): void {
 	handle(IPC.overlappingPrs, (repoId: unknown, reviewId: unknown) =>
 		service.overlappingPrs(str(repoId, 'repository'), comparisonId(reviewId)),
 	)
-	handle(IPC.unsquashedFixups, (repoId: unknown, reviewId: unknown) =>
-		service.unsquashedFixups(str(repoId, 'repository'), comparisonId(reviewId)),
-	)
 	handle(IPC.backports, (repoId: unknown, reviewId: unknown) => service.backports(str(repoId, 'repository'), comparisonId(reviewId)))
 	handle(IPC.sinceReview, (repoId: unknown, reviewId: unknown, from: unknown) =>
 		service.sinceReview(str(repoId, 'repository'), comparisonId(reviewId), str(from, 'commit')),
@@ -546,8 +543,6 @@ function registerIpc(): void {
 	handle(IPC.loadPatch, (cid: unknown, key: unknown, force: unknown) =>
 		service.loadPatch(comparisonId(cid), str(key, 'file'), bool(force, 'force')),
 	)
-	handle(IPC.hiddenChars, (cid: unknown) => service.hiddenChars(comparisonId(cid)))
-	handle(IPC.filesToView, (cid: unknown) => service.filesToView(comparisonId(cid)))
 	handle(IPC.loadFileLines, (cid: unknown, key: unknown) => service.loadFileLines(comparisonId(cid), str(key, 'file')))
 	handle(IPC.loadFileAt, (cid: unknown, path: unknown, side: unknown) =>
 		service.loadFileAt(comparisonId(cid), repoPath(path), side === 'old' ? 'old' : 'new'),

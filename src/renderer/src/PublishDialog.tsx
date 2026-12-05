@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { fixupWarning } from '../../shared/fixups.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MergeScore } from './MergeScore.tsx'
 import { describeLeaks, findLeaks, maskLeaks } from '../../shared/leaks.ts'
-import { describeHiddenChars, type HiddenLine } from '../../shared/hiddenChars.ts'
 import type {
 	AppError,
 	CitationCheck,
@@ -26,7 +24,6 @@ import { useMentionCommand } from './Mention.tsx'
 import { tabKey } from './tabKey.ts'
 import { insertGif } from '../../shared/gif.ts'
 import { plainPreview } from './reviewOps.ts'
-import { newApprovalRisk } from './approvalRisks.ts'
 
 interface Props {
 	repoId: string
@@ -42,8 +39,6 @@ interface Props {
 	onMaskComment?(commentId: string): Promise<void> // masks what looks private in a comment (see maskLeaks) and saves it
 	prepared?: PreparedReview | null // an automatic review left for you: its verdict and summary start the dialog
 	onSubmitted?(review: PublishedReview): void // then the dialog closes
-	viewed: ReadonlySet<string> // file keys you marked viewed
-	onGoToFile(fileKey: string): void // closes the dialog and opens the file
 	initialEvent?: ReviewEvent | null // the verdict asked for in the Console ("approve"); still yours to change before submitting
 }
 
@@ -81,8 +76,6 @@ export function PublishDialog({
 	onMaskComment,
 	prepared,
 	onSubmitted,
-	viewed,
-	onGoToFile,
 	initialEvent,
 }: Props) {
 	const [plan, setPlan] = useState<PublishPlan | null>(null)
@@ -114,7 +107,6 @@ export function PublishDialog({
 		checks: Array<CitationCheck>
 		dropped: Array<string>
 	} | null>(null)
-	const [confirmSubmit, setConfirmSubmit] = useState(false)
 	const [showSent, setShowSent] = useState(false)
 	const [checkedAt, setCheckedAt] = useState<string | null>(null)
 	const [ci, setCi] = useState<HeadChecks | null>(null)
@@ -247,41 +239,6 @@ export function PublishDialog({
 		void loadCi()
 	}, [loadCi])
 
-	// Added lines with hidden or direction-changing characters (issue #223): an approval says you read code you couldn't see.
-	const [hidden, setHidden] = useState<Array<HiddenLine>>([])
-	useEffect(() => {
-		let live = true
-		void window.review.hiddenChars(reviewId).then((r) => live && r.ok && setHidden(r.value))
-		return () => {
-			live = false
-		}
-	}, [reviewId])
-	// Files you haven't marked viewed (issue #273): approving says you read the change. Read once; awaited before approving.
-	const [toView, setToView] = useState<Array<{ key: string; path: string }>>([])
-	const toViewRead = useRef<Promise<Array<{ key: string; path: string }>> | null>(null)
-	useEffect(() => {
-		let live = true
-		const read = window.review.filesToView(reviewId).then((r) => (r.ok ? r.value : []))
-		toViewRead.current = read
-		void read.then((files) => live && setToView(files))
-		return () => {
-			live = false
-		}
-	}, [reviewId])
-	// fixup! commits that would land on the base branch as they are (issue #276). Read once; awaited before approving.
-	const [fixups, setFixups] = useState<Array<{ sha: string; subject: string }>>([])
-	const fixupsRead = useRef<Promise<Array<{ sha: string; subject: string }>> | null>(null)
-	useEffect(() => {
-		let live = true
-		const read = window.review.unsquashedFixups(repoId, reviewId).then((r) => (r.ok ? r.value : []))
-		fixupsRead.current = read
-		void read.then((list) => live && setFixups(list))
-		return () => {
-			live = false
-		}
-	}, [repoId, reviewId])
-	const unviewedOf = (files: Array<{ key: string; path: string }>) => files.filter((f) => !viewed.has(f.key))
-	const unviewed = unviewedOf(toView)
 	const stillReviewingText = stillReviewing?.length
 		? `${stillReviewing.join(' and ')} ${stillReviewing.length === 1 ? 'is' : 'are'} still reviewing this change. Anything ${stillReviewing.length === 1 ? 'it finds' : 'they find'} after you submit won't be part of this review.`
 		: null
@@ -297,63 +254,6 @@ export function PublishDialog({
 					: ''
 			}. Add or dismiss ${blocking.open === 1 ? 'it' : 'them'} in the Findings panel first, or submit without them.`
 		: null
-	// Everything an approval would go out over, as one list under the verdict (issue #357). With another verdict, the
-	// blocking and still-reviewing notes show above it on their own.
-	const beforeApproving: Array<{ key: string; title?: string; body: ReactNode }> =
-		event !== 'APPROVE'
-			? []
-			: [
-					blocking?.added
-						? {
-								key: 'added',
-								body: `You are approving while your comments include ${blocking.added} blocking finding${blocking.added === 1 ? '' : 's'}.`,
-							}
-						: null,
-					openBlockingText ? { key: 'open', body: openBlockingText } : null,
-					ci && (ci.failed.length > 0 || ci.pending.length > 0)
-						? {
-								key: 'ci',
-								title: [...ci.failed.map((f) => failedLine(f, ci)), ...ci.pending.map((n) => `◌ ${n}`)].join('\n'),
-								body: (
-									<>
-										CI: {ciWarning(ci)}{' '}
-										<button className="link" disabled={!!running} onClick={() => void loadCi()}>
-											Refresh
-										</button>
-									</>
-								),
-							}
-						: null,
-					hidden.length
-						? {
-								key: 'hidden',
-								title: hidden.map((l) => `${l.path}:${l.line}: ${l.found.map((h) => h.name).join('; ')}`).join('\n'),
-								body: `${hiddenWarning(hidden)} They change how the code looks, not what it does, so check them in the diff.`,
-							}
-						: null,
-					unviewed.length
-						? {
-								key: 'unviewed',
-								title: unviewed.map((f) => f.path).join('\n'),
-								body: (
-									<>
-										{unviewedWarning(unviewed, toView.length)}{' '}
-										<button className="link" disabled={!!running} onClick={() => onGoToFile(unviewed[0].key)}>
-											Go to {unviewed.length === 1 ? 'it' : 'the first'}
-										</button>
-									</>
-								),
-							}
-						: null,
-					fixups.length
-						? {
-								key: 'fixups',
-								title: fixups.map((f) => `${f.sha.slice(0, 7)} ${f.subject}`).join('\n'),
-								body: `${fixupWarning(fixups)} Unless the pull request is squash-merged, they’d land on the base branch as they are.`,
-							}
-						: null,
-					stillReviewingText ? { key: 'still', body: stillReviewingText } : null,
-				].filter((x) => x !== null)
 
 	useEffect(() => {
 		dialog.current?.focus()
@@ -415,23 +315,10 @@ export function PublishDialog({
 
 	/**
 	 * One click, as on GitHub (issue #243): the ticked comments go into your pending review, then it is submitted with
-	 * your summary and verdict, and the dialog closes. An approval reads CI again first and asks once more only when
-	 * something stands against it that Before approving didn't show yet (issue #370). If a comment doesn't make it, nothing is submitted: the dialog stays, saying which.
+	 * your summary and verdict, and the dialog closes. An approval just approves: nothing asks again. If a comment doesn't
+	 * make it, nothing is submitted: the dialog stays, saying which.
 	 */
-	async function send(confirmed = false): Promise<void> {
-		if (event === 'APPROVE' && !confirmed) {
-			setRunning('Checking CI…')
-			const [fresh, files, fix] = await Promise.all([
-				loadCi(),
-				toViewRead.current ?? Promise.resolve(toView),
-				fixupsRead.current ?? Promise.resolve(fixups),
-			])
-			setRunning(null)
-			const shown = { ci, hidden: hidden.length, unviewed: unviewed.length, fixups: fixups.length }
-			if (newApprovalRisk(shown, { ci: fresh, hidden: hidden.length, unviewed: unviewedOf(files).length, fixups: fix.length }))
-				return setConfirmSubmit(true)
-		}
-		setConfirmSubmit(false)
+	async function send(): Promise<void> {
 		if (toPublish.length && !(await addComments())) {
 			setRunning('Checking GitHub…')
 			await load(true)
@@ -500,8 +387,8 @@ export function PublishDialog({
 				tabIndex={-1}
 				ref={dialog}
 				onKeyDown={(e) => {
-					// The main button; a risky approval's "Approve anyway" still takes a click.
-					if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSubmit && leaksOk && !confirmSubmit) {
+					// The main button.
+					if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSubmit && leaksOk) {
 						e.preventDefault()
 						void send()
 					}
@@ -777,27 +664,12 @@ export function PublishDialog({
 											disabled={!!running}
 											onClick={() => {
 												setEvent(k)
-												setConfirmSubmit(false) // the confirm counts what is under Before approving, which only Approve shows
 											}}
 										>
 											{label}
 										</button>
 									))}
 								</div>
-								{beforeApproving.length > 0 && (
-									<section className="before-approving small" aria-labelledby="before-approving-title">
-										<h4 id="before-approving-title">
-											Before approving: {beforeApproving.length} thing{beforeApproving.length === 1 ? '' : 's'}
-										</h4>
-										<ul>
-											{beforeApproving.map((r) => (
-												<li key={r.key} title={r.title}>
-													{r.body}
-												</li>
-											))}
-										</ul>
-									</section>
-								)}
 								<div className="gif-anchor summary-box">
 									<textarea
 										ref={summaryRef}
@@ -861,15 +733,10 @@ export function PublishDialog({
 					)}
 				</div>
 				{plan && (
-					<div className={`publish-footer${confirmSubmit ? ' confirm' : ''}`}>
+					<div className="publish-footer">
 						{running ? (
 							<span className="small muted" role="status">
 								<span className="spinner small" aria-hidden /> {running}
-							</span>
-						) : confirmSubmit ? (
-							<span className="small warn-text" role="alert">
-								<strong>Something new is under Before approving since you looked.</strong> Approve anyway? Everyone on the pull request will
-								see it, and it can’t be unsent.
 							</span>
 						) : (
 							<span className="publish-footer-alt small">
@@ -889,31 +756,20 @@ export function PublishDialog({
 							</span>
 						)}
 						<span className="spacer" />
-						{confirmSubmit ? (
-							<>
-								<button className="btn" onClick={() => setConfirmSubmit(false)} disabled={!!running}>
-									Cancel
-								</button>
-								<button className={`btn primary ${event.toLowerCase()}`} onClick={() => void send(true)} disabled={!!running}>
-									Approve anyway
-								</button>
-							</>
-						) : (
-							<button
-								className={`btn primary ${event.toLowerCase()}`}
-								disabled={!canSubmit || !leaksOk}
-								onClick={() => void send()}
-								title={
-									!leaksOk
-										? 'Mask what looks private above, or tick that you checked it'
-										: !canSubmit && !running && !plan.blocked
-											? 'Write a summary, or tick comments to post'
-											: `Posts ${total ? `${total === 1 ? 'the comment' : `the ${total} comments`} and ` : ''}your review on the pull request. Everyone on it will see it.`
-								}
-							>
-								{sendLabel}
-							</button>
-						)}
+						<button
+							className={`btn primary ${event.toLowerCase()}`}
+							disabled={!canSubmit || !leaksOk}
+							onClick={() => void send()}
+							title={
+								!leaksOk
+									? 'Mask what looks private above, or tick that you checked it'
+									: !canSubmit && !running && !plan.blocked
+										? 'Write a summary, or tick comments to post'
+										: `Posts ${total ? `${total === 1 ? 'the comment' : `the ${total} comments`} and ` : ''}your review on the pull request. Everyone on it will see it.`
+							}
+						>
+							{sendLabel}
+						</button>
 					</div>
 				)}
 			</div>
@@ -945,44 +801,6 @@ function ItemBody({ label, body, tag, url }: { label: string; body: string; tag:
 			</span>
 		</span>
 	)
-}
-
-/**
- * "1 check failed on this commit (Unit tests, 18 s ago), 1 more fails at base abc1234 too (Lint) and 3 haven’t
- * finished." Failures the base has too are listed apart, never left out.
- */
-function ciWarning(ci: HeadChecks): string {
-	const parts: Array<string> = []
-	const fresh = ci.failed.filter((f) => f.atBase !== 'fails')
-	const old = ci.failed.filter((f) => f.atBase === 'fails')
-	const names = (xs: HeadChecks['failed'], when: boolean) =>
-		`${xs[0].name}${when && xs[0].at ? `, ${ago(xs[0].at)}` : ''}${xs.length > 1 ? ` and ${xs.length - 1} more` : ''}`
-	if (fresh.length) parts.push(`${fresh.length} check${fresh.length === 1 ? '' : 's'} failed on this commit (${names(fresh, true)})`)
-	if (old.length) {
-		const at = baseLabel(ci.base!)
-		parts.push(
-			fresh.length
-				? `${old.length} more ${old.length === 1 ? 'fails' : 'fail'} at ${at} too (${names(old, false)})`
-				: `${old.length} check${old.length === 1 ? '' : 's'} failed on this commit, but ${old.length === 1 ? 'it fails' : 'they fail'} at ${at} too (${names(old, false)})`,
-		)
-	}
-	if (ci.pending.length) parts.push(`${ci.pending.length} ${ci.pending.length === 1 ? 'hasn’t' : 'haven’t'} finished`)
-	return `${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`
-}
-
-/** "This change adds 1 bidirectional control (RLO) in src/a.ts:12." */
-function hiddenWarning(lines: Array<HiddenLine>): string {
-	const where = lines.slice(0, 3).map((l) => `${l.path}:${l.line}`)
-	const more = lines.length > 3 ? ` and ${lines.length - 3} more line${lines.length - 3 === 1 ? '' : 's'}` : ''
-	return `This change adds ${describeHiddenChars(lines.flatMap((l) => l.found))} in ${where.join(', ')}${more}.`
-}
-
-/** "7 of 21 files aren't marked viewed (src/a.ts, src/b.ts, src/c.ts and 4 more)." */
-function unviewedWarning(files: Array<{ path: string }>, total: number): string {
-	const n = files.length
-	const names = files.slice(0, 3).map((f) => f.path)
-	const more = n > 3 ? ` and ${n - 3} more` : ''
-	return `${n} of ${total} file${total === 1 ? '' : 's'} ${n === 1 ? 'isn’t' : 'aren’t'} marked viewed (${names.join(', ')}${more}).`
 }
 
 /** "✕ Lint: also fails at base abc1234" for the tooltip. */
