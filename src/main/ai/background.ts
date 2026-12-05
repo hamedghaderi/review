@@ -41,11 +41,13 @@ export interface PrAuthor {
 export const DESCRIPTION_MAX = 8000
 export const ISSUES_MAX = 10_000
 export const ISSUE_BODY_MAX = 3000
-export const CONVERSATION_MAX = 8000
+export const CONVERSATION_MAX = 16_000
 export const TAKEOVER_MAX = 8000 // the pull request this one takes over: its description and open threads together
 export const TAKEOVER_BODY_MAX = 3000
 export const NOTES_MAX = CONTEXT_LIMITS.sent // your notes and files together
 const COMMENT_MAX = 600
+// Open threads and what was said since your last word are what the review answers (issue #403): sent near whole.
+const OPEN_COMMENT_MAX = 3000
 
 /**
  * Issue references in a pull request description: `#12`, `owner/name#12` and issue links on github.com, in order,
@@ -74,17 +76,17 @@ function clipText(s: string, n: number): string {
 }
 
 /** One comment: who wrote it with their role (PR author, write access, no write access), when, and what. */
-function line(author: string | null, role: string, body: string, at: string | null = null): string {
+function line(author: string | null, role: string, body: string, at: string | null = null, max = COMMENT_MAX): string {
 	const who = author ? `@${author}` : 'deleted user'
-	return `- ${who} [${role}]${at ? ` (${at.slice(0, 10)})` : ''}: ${clipText(body, COMMENT_MAX).replace(/\n+/g, ' ⏎ ')}`
+	return `- ${who} [${role}]${at ? ` (${at.slice(0, 10)})` : ''}: ${clipText(body, max).replace(/\n+/g, ' ⏎ ')}`
 }
 
-/** Adds lines until the budget runs out, then one line saying how many were left out. */
+/** Adds lines in order while the budget lasts, skipping one too long so a later shorter one still fits, then says how many were left out. */
 function fill(lines: Array<string>, budget: number): { text: string; left: number } {
 	const kept: Array<string> = []
 	let used = 0
 	for (const l of lines) {
-		if (used + l.length + 1 > budget) break
+		if (used + l.length + 1 > budget) continue
 		kept.push(l)
 		used += l.length + 1
 	}
@@ -166,7 +168,7 @@ function takeoverText(t: Takeover): { text: string; summary: string } {
 
 /**
  * Open threads first (they are what is still being discussed), then the PR conversation and review summaries, newest
- * first. Each thread is labelled T1, T2… so a finding can say which one it raises again or a reply which ones it closes,
+ * first, then resolved threads. Each thread is labelled T1, T2… so a finding can say which one it raises again or a reply which ones it closes,
  * and the conversation since your last word is "C" (issue #403).
  */
 function conversationText(
@@ -195,7 +197,9 @@ function conversationText(
 			.join(', ')
 		return [
 			`Thread ${label} on ${where}${state ? ` (${state})` : ''}:`,
-			...shown.map((c) => line(c.author, roleOf(c.author, c.association, pr, c.bot), c.body)),
+			...shown.map((c) =>
+				line(c.author, roleOf(c.author, c.association, pr, c.bot), c.body, null, t.resolved === true ? COMMENT_MAX : OPEN_COMMENT_MAX),
+			),
 		].join('\n')
 	})
 	const notes = [
@@ -206,17 +210,25 @@ function conversationText(
 				text: line(r.author, roleOf(r.author, r.association, pr, r.bot), `[review: ${r.state.toLowerCase()}] ${r.body}`, r.submittedAt),
 			})),
 		...d.conversation.filter(visible).map((c) => {
-			const text = line(c.author, roleOf(c.author, c.association, pr, c.bot), c.body, c.createdAt)
+			const text = line(
+				c.author,
+				roleOf(c.author, c.association, pr, c.bot),
+				c.body,
+				c.createdAt,
+				inC.has(c.id) ? OPEN_COMMENT_MAX : COMMENT_MAX,
+			)
 			return { at: c.createdAt, text: inC.has(c.id) ? text.replace(/^- /, '- [C] ') : text }
 		}),
 	]
 		.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
 		.map((x) => x.text)
+	// Resolved threads go last: long settled threads must not push out what is still being discussed.
 	const lines = [
-		...blocks,
+		...blocks.slice(0, open.length),
 		...(notes.length
 			? [`Comments and review summaries, newest first${inC.size ? ' (C: the ones marked [C], said since your last word)' : ''}:`, ...notes]
 			: []),
+		...blocks.slice(open.length),
 	]
 	const missing = d.status === 'partial' ? ['(GitHub returned only part of the discussion; earlier comments may exist.)'] : []
 	return {
