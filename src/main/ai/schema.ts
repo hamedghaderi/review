@@ -83,7 +83,9 @@ export const modelFindingSchema = z.object({
 				.describe(
 					'What the thread decided: "agreed" (they accepted it should change), "rejected" (they answered that it is fine, intended or not worth it), "unanswered" (no answer yet), "unclear".',
 				),
-			why_again: z.string().describe('One sentence: what is new since that thread, so this is worth raising again.'),
+			why_again: z
+				.string()
+				.describe('One sentence: what is new since that thread, such as the claim it was answered with that the code shows false.'),
 		})
 		.nullable()
 		.default(null)
@@ -427,6 +429,11 @@ export const repeatCheckSchema = z.object({
 		.enum(RAISED_OUTCOMES)
 		.describe('What that thread decided: "agreed", "rejected" (answered as fine, intended or not worth it), "unanswered", "unclear".'),
 	why_again: z.string().describe('One sentence: what is new since that thread. Empty when nothing is, or when no thread raised it.'),
+	reply: z
+		.string()
+		.describe(
+			'When you name a thread and something is new: your finding rewritten as your next comment in that thread, in Markdown. Otherwise empty.',
+		),
 })
 export const REPEAT_SCHEMA_NAME = 'repeat_check'
 export const REPEAT_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(repeatCheckSchema, { target: 'draft-7' }))

@@ -265,6 +265,11 @@ export class Publisher {
 					}
 				})
 			})
+			// A finding that raises a resolved thread again reopens it, so the reply is seen (issue #403). The reply is out
+			// either way: a thread that can't be reopened only stays collapsed.
+			for (const [j, s] of batch.entries())
+				if (s.write === 'reply' && s.c.replyTo && s.c.findingId && !(results[j] instanceof AppFail))
+					await this.github.reopenThread(s.c.replyTo).catch((e) => console.warn('A thread could not be reopened:', e))
 			batch.forEach((s, j) => {
 				const res = results[j]
 				if (res instanceof AppFail) done(s.c.id, 'failed', res.message, null)

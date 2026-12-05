@@ -184,6 +184,27 @@ test('findings: the current branch picks the review; dismissed left out unless a
 	assert.match(detached.text, /detached HEAD/)
 })
 
+test('findings: says when one is held back, raises an earlier thread, or how reviewers settled a disagreement over it (issue #403)', async () => {
+	const raisedBefore = { threadId: 't', url: null, path: 'src/cart.ts', outcome: 'rejected', whyAgain: 'Line 12 still adds.' }
+	const extra = [
+		finding('h', { heldBack: 'Over the limit of 3 line findings per file; more severe ones were kept.' }),
+		finding('k', { raisedBefore, debate: { threadId: 't', agreement: 'Fair.', outcome: 'kept', turns: [] } } as never),
+		finding('n', { raisedBefore, repeat: { threadId: 't', outcome: 'nothing-new', why: '' } } as never),
+	]
+	const d = store()
+	d.repos['/repo'].aiRuns['pr-snap'][0].findings.push(...extra)
+	const r = await text('findings', {}, deps({ readStore: async () => d }))
+	assert.match(
+		r.text,
+		/Problem h[\s\S]*?Held back: Over the limit of 3 line findings per file; more severe ones were kept\. It is not listed as open/,
+	)
+	assert.match(
+		r.text,
+		/Problem k[\s\S]*?Raises an earlier thread again: Line 12 still adds\.\nAnother reviewer agreed with the answer in that thread, then conceded: kept\./,
+	)
+	assert.match(r.text, /Problem n[\s\S]*?Held for the reviewer: it repeats an earlier thread and found nothing new since\./)
+})
+
 test('run: the newest run by default, saying a run that sent nothing yet is still reading; or one by id', async () => {
 	const now = Date.parse('2026-11-10T10:12:00Z')
 	const { runText, pickReview, repoAt } = await import('../src/main/agentData.ts')

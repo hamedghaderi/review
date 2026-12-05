@@ -281,6 +281,10 @@ async function mockGitHub(
 					},
 				})
 			}
+			if (query.includes('unresolveReviewThread(')) {
+				writes.push({ op: 'reopen', input })
+				return send({ data: { unresolveReviewThread: { thread: { id: input.threadId } } } })
+			}
 			if (query.includes('submitPullRequestReview')) {
 				writes.push({ op: 'submit', input })
 				const r = reviews.find((x) => x.id === input.pullRequestReviewId)!
@@ -746,9 +750,10 @@ test('carried comments: one published from an earlier snapshot is not posted aga
 	}
 })
 
-test('a comment that answers an earlier thread goes into the pending review as a reply in it, whatever lines it is on', async () => {
-	const reply = { ...comment('c1', 'Still adds here.', { startLine: 20, endLine: 21 }), replyTo: 'PRRT_9' }
-	const { mock, id, pub, one } = await setup({}, [reply, comment('c2', 'new point')])
+test('a comment that answers an earlier thread goes into the pending review as a reply in it, whatever lines it is on; a finding reopens it', async () => {
+	const reply = { ...comment('c1', 'Still adds here.', { startLine: 20, endLine: 21 }), replyTo: 'PRRT_9', findingId: 'f1' }
+	const yours = { ...comment('c3', 'Thanks, fine now.', { startLine: 30, endLine: 30 }), replyTo: 'PRRT_8' }
+	const { mock, id, pub, one } = await setup({}, [reply, comment('c2', 'new point'), yours])
 	try {
 		const plan = await pub.plan('/r', id)
 		assert.deepEqual(
@@ -756,16 +761,19 @@ test('a comment that answers an earlier thread goes into the pending review as a
 			[
 				['c1', 'reply'],
 				['c2', 'line'],
+				['c3', 'reply'],
 			],
 			'lines 20–21 are outside the diff, which a reply does not need',
 		)
 		assert.equal((await one('c1', 'skip')).status, 'published')
 		assert.equal((await one('c2', 'skip')).status, 'published')
+		assert.equal((await one('c3', 'skip')).status, 'published')
 		assert.deepEqual(
 			mock.writes.map((w) => w.op),
-			['review', 'reply', 'thread'],
-			'one pending review holds both',
+			['review', 'reply', 'reopen', 'thread', 'reply'],
+			'one pending review holds them all; only the finding reopens its thread, right after its reply (issue #403)',
 		)
+		assert.deepEqual(mock.writes[2].input, { threadId: 'PRRT_9' })
 		assert.deepEqual(mock.writes[1].input, {
 			pullRequestReviewId: mock.reviews[0].id,
 			pullRequestReviewThreadId: 'PRRT_9',

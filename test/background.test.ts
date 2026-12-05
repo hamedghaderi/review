@@ -153,7 +153,7 @@ test('background: what others said in the conversation since your last word is C
 })
 
 test('background: long resolved threads never push out the comments or the open threads; what is answered is sent near whole (issue #403)', () => {
-	const resolved = Array.from({ length: 30 }, (_, i) =>
+	const resolved = Array.from({ length: 60 }, (_, i) =>
 		thread(`old${i}.ts`, true, [comment(`${i} ${'r'.repeat(590)}`), comment(`fixed ${i}`)]),
 	)
 	const summary = `I took the retry and the guard out again, on purpose: ${'s'.repeat(2000)} END`
@@ -173,6 +173,57 @@ test('background: long resolved threads never push out the comments or the open 
 	assert.ok(text.indexOf('[C] @pat') < text.indexOf('(resolved)'), 'then the comments, then resolved threads')
 	assert.match(text, /\(\d+ more not shown: over the size limit\)/, 'only resolved threads were left out')
 	assert.equal(b.threads.get('T1')?.id, 'open.ts')
+})
+
+test('background: the newest comments go through near whole even after your last word, so an author’s summary keeps its reasons', () => {
+	const long = (tag: string) => `${tag} ${'w'.repeat(1500)} ${tag}-END`
+	const at = (day: number) => `2026-10-0${day}T00:00:00Z`
+	const b = buildBackground({
+		description: null,
+		issues: [],
+		discussion: discussion({
+			viewer: 'me',
+			conversation: [
+				comment(long('oldest'), { author: 'pat', createdAt: at(1) }),
+				comment(long('summary'), { author: 'pat', createdAt: at(2) }),
+				comment(long('other'), { author: 'kim', createdAt: at(3) }),
+				comment('LGTM', { author: 'me', createdAt: at(4) }),
+			],
+		}),
+	})
+	const text = b.sections[0].text
+	assert.match(text, /summary-END/, 'answered by your LGTM, still one of the newest three')
+	assert.match(text, /other-END/)
+	assert.doesNotMatch(text, /oldest-END/, 'older ones keep the short limit')
+})
+
+test('background: a resolved thread keeps its replies, where the decision is, over its long opening comment', () => {
+	const b = buildBackground({
+		description: null,
+		issues: [],
+		discussion: discussion({
+			threads: [thread('a.ts', true, [comment(`${'o'.repeat(500)} OPENING-END`), comment(`${'r'.repeat(500)} REPLY-END`)])],
+		}),
+	})
+	const text = b.sections[0].text
+	assert.doesNotMatch(text, /OPENING-END/, 'the opening comment is cut to 300')
+	assert.match(text, /REPLY-END/, 'the answer keeps 600')
+})
+
+test('background: your own comments are marked [you], so a choice you agreed to reads as decided (issue #403)', () => {
+	const b = buildBackground({
+		description: null,
+		issues: [],
+		discussion: discussion({
+			viewer: 'me',
+			threads: [thread('a.ts', true, [comment('Add a transaction?', { author: 'me' }), comment('Out on purpose.', { author: 'pat' })])],
+			conversation: [comment('Makes sense, LGTM', { author: 'me', createdAt: '2026-10-02T00:00:00Z' })],
+		}),
+		pr: { login: 'pat', association: 'MEMBER' },
+	})
+	const text = b.sections[0].text
+	assert.match(text, /- @me \[you\]: Add a transaction\?\n- @pat \[PR author\]: Out on purpose\./)
+	assert.match(text, /- @me \[you\] \(2026-10-02\): Makes sense, LGTM/, 'your last word, so not part of C')
 })
 
 test('background: issues and the conversation stay within their budgets and say what was cut', () => {

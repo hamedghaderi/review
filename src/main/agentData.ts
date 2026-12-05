@@ -134,6 +134,12 @@ function relationLine(rel: HeadRelation, reviewed: string): string {
 	return `Whether your checkout contains the reviewed commit ${short(reviewed)} couldn't be told.`
 }
 
+const DEBATE_LINE = {
+	withdrawn: 'Another reviewer agreed with the answer in that thread, and this finding’s reviewer conceded: withdrawn.',
+	kept: 'Another reviewer agreed with the answer in that thread, then conceded: kept.',
+	split: 'Reviewers still disagree about it: held for the reviewer, not posted.',
+} as const
+
 export function findingsText(repo: StoredRepo, r: Review, rel: HeadRelation, q: FindingsQuery = {}): string {
 	const { finished, all } = runsOf(repo, r.id)
 	const run = finished[0]
@@ -172,6 +178,10 @@ export function findingsText(repo: StoredRepo, r: Review, rel: HeadRelation, q: 
 						`Double-check: ${v.error ? 'failed' : v.verdict === 'wrong' ? 'likely wrong' : v.verdict === 'holds' ? 'not disproved' : 'not settled'}. ${v.reason}`,
 					]
 				: []),
+			...(f.heldBack ? [`Held back: ${f.heldBack} It is not listed as open in Review and never posted automatically.`] : []),
+			...(f.raisedBefore ? [`Raises an earlier thread again: ${f.raisedBefore.whyAgain}`] : []),
+			...(f.repeat?.outcome === 'nothing-new' ? ['Held for the reviewer: it repeats an earlier thread and found nothing new since.'] : []),
+			...(f.debate ? [DEBATE_LINE[f.debate.outcome]] : []),
 			`Your decision: ${state === 'dismissed' ? `dismissed${decision?.reason ? ` (${decision.reason}${decision.note ? `: ${decision.note}` : ''})` : ''}` : state === 'accepted' ? (posted ? 'accepted, posted on GitHub' : 'accepted, not posted yet') : 'not decided'}`,
 		)
 	})

@@ -34,7 +34,6 @@ import {
 import { createJourney, findingBeat, lookupBeat, verdictTone } from './journey.ts'
 import { createNotebook, settleSuspicions, SUSPICION_INSTRUCTIONS, SUSPICION_TOOL, type Notebook } from './suspicions.ts'
 import { addCost } from '../../shared/cost.ts'
-import { nearAnchor } from '../../shared/findings.ts'
 import type { PersonaId } from '../../shared/personas.ts'
 import type { LinkedIssue } from '../github.ts'
 import type { RequestImage } from './provider.ts'
@@ -1356,6 +1355,8 @@ export function startRun(
 					whyAgain: r.whyAgain || 'Nothing new since that thread, by its own reviewer’s answer.',
 				}
 				x.f.repeat = { threadId: t.id, outcome: r.whyAgain ? 'linked' : 'nothing-new', why: r.whyAgain }
+				// Written before it knew of the thread: posted there, it must answer what was said last (issue #403).
+				if (r.reply) x.f.body = r.reply
 				emit()
 			}
 		}
@@ -1373,7 +1374,10 @@ export function startRun(
 		const labels = new Set(threads.map((t) => t.label))
 		for (let attempt = 0; ; attempt++) {
 			try {
-				const response = await w.provider.review(buildRepeatRequest({ finding: f, threads, excerpt }), controller.signal)
+				const response = await w.provider.review(
+					buildRepeatRequest({ finding: f, threads, excerpt, style: options.style ?? null, viewer: discussion?.viewer ?? null }),
+					controller.signal,
+				)
 				addUsage(response.usage, w)
 				return parseRepeat(response.output, labels)
 			} catch (error) {
@@ -1434,7 +1438,14 @@ export function startRun(
 				const turns: Array<DebateTurn> = []
 				for (let round = 1; ; round++) {
 					const ask = (side: DebateTurn['side'], w: Worker) =>
-						debateTurn(w, x.finder, { side, finding: x.f, agreement: x.agreement.reply, thread, turns: [...turns] })
+						debateTurn(w, x.finder, {
+							side,
+							finding: x.f,
+							agreement: x.agreement.reply,
+							thread,
+							turns: [...turns],
+							viewer: discussion?.viewer ?? null,
+						})
 					const [mine, theirs] = await Promise.all([ask('finding', x.finder), ask('agreement', x.agreer)])
 					if (controller.signal.aborted || !open()) return
 					turns.push(mine, theirs)
@@ -1489,18 +1500,17 @@ export function startRun(
 	}
 
 	/**
-	 * A finding that raises an earlier thread again goes in that thread as a reply while the thread still sits on its
-	 * lines; elsewhere it stays a comment of its own that links back (issue #373). The thread then gets nothing else from
-	 * the reply step, so the same point is never made twice.
+	 * A finding that raises an earlier thread of this pull request again goes in that thread as a reply (issue #373),
+	 * wherever the thread now sits: moved, outdated or resolved, it is still where that point was discussed (issue #403).
+	 * Publishing reopens a resolved one, so the reply is seen. A thread on the pull request this one takes over is on
+	 * another pull request: the finding stays a comment of its own that links back. The thread then gets nothing else
+	 * from the reply step, so the same point is never made twice.
 	 */
 	function markReplies(): void {
-		const threads = new Map((discussion?.threads ?? []).map((t) => [t.id, t]))
-		for (const f of run.findings) {
-			const t = f.raisedBefore && !f.mergedInto ? threads.get(f.raisedBefore.threadId) : undefined
-			const p = t?.placed
-			if (t && p && nearAnchor(f.anchor, { fileKey: p.fileKey, side: t.side ?? 'new', startLine: p.startLine, endLine: p.endLine }))
-				f.replyTo = t.id
-		}
+		const threads = new Set((discussion?.threads ?? []).map((t) => t.id))
+		for (const f of run.findings)
+			if (f.raisedBefore && !f.mergedInto && !f.raisedBefore.original && threads.has(f.raisedBefore.threadId))
+				f.replyTo = f.raisedBefore.threadId
 	}
 
 	/** The excerpt of the change under a thread's lines, from whichever member's requests had it, with its file's facts. */

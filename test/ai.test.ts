@@ -1034,7 +1034,12 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.1')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.2')
+	// An answer is weighed by whether its claims hold in the code, likelihood and impact included; yours decides a choice (issue #403).
+	assert.ok(REVIEWER_INSTRUCTIONS.includes('Weigh an answer by its claims'))
+	assert.ok(REVIEWER_INSTRUCTIONS.includes('Claims about likelihood or impact count too'))
+	assert.ok(REVIEWER_INSTRUCTIONS.includes('[you] (the reviewer you write for)'))
+	assert.doesNotMatch(REVIEWER_INSTRUCTIONS, /never settles a point, whoever says it/)
 })
 
 test('accepted findings become result-first comments with the disproof and collapsed background', async () => {
@@ -3871,8 +3876,8 @@ test('reviewers who answer a thread differently talk it out: whoever concedes lo
 	assert.equal(withdrawn.status, 'completed', withdrawn.errors.join('; '))
 	assert.equal(debates.length, 2, 'one round, both sides at once')
 	assert.match(debates[0].instructions, /You are the reviewer who raised the finding/)
-	assert.match(debates[0].instructions, /Nobody's word settles it/)
-	assert.match(debates[0].input, /# The thread, oldest first\n- me: This adds\.\n- alice: Out of scope\./)
+	assert.match(debates[0].instructions, /Weigh an answer by its claims/, 'the thread’s claims decide it, not whether the fix is there')
+	assert.match(debates[0].input, /# The thread, oldest first\n- me \[you\]: This adds\.\n- alice: Out of scope\./)
 	assert.match(debates[0].input, /# The agreement \(what the other side would reply in the thread\)\nFair, out of scope\./)
 	assert.match(debates[1].instructions, /You are the reviewer who agreed with the answer in the thread/)
 	assert.equal(withdrawn.findings[0].debate?.outcome, 'withdrawn')
@@ -3984,7 +3989,13 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 			model,
 			script: (req) => {
 				asked.push({ model, schema: req.schema?.name, input: req.input })
-				if (req.schema?.name === 'repeat_check') return { thread: 'T1', outcome: 'rejected', why_again: whyAgain }
+				if (req.schema?.name === 'repeat_check')
+					return {
+						thread: 'T1',
+						outcome: 'rejected',
+						why_again: whyAgain,
+						reply: 'Out of scope, but line 3 still adds and callers expect a difference.',
+					}
 				if (req.schema?.name === 'reviewer_debate') return { stance: concede ? 'concedes' : 'holds', reason: `${model}: see src/app.ts:3.` }
 				return review()
 			},
@@ -4032,12 +4043,13 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 	)
 	assert.match(
 		repeat[0].input,
-		/# Thread T1 on src\/app\.ts:3 \(resolved\), oldest first\n- me: This adds[^\n]*\n- alice: Out of scope, leaving it\./,
+		/# Thread T1 on src\/app\.ts:3 \(resolved\), oldest first\n- me \[you\]: This adds[^\n]*\n- alice: Out of scope, leaving it\./,
 	)
 	const f = run.findings[0]
 	assert.deepEqual(f.repeat, { threadId: 'race', outcome: 'linked', why: whyAgain })
 	assert.deepEqual([f.raisedBefore?.threadId, f.raisedBefore?.outcome, f.raisedBefore?.whyAgain], ['race', 'rejected', whyAgain])
 	assert.equal(f.replyTo, 'race', 'it goes in that thread as a reply')
+	assert.equal(f.body, 'Out of scope, but line 3 still adds and callers expect a difference.', 'worded as one')
 	// The other reviewer let the same point go: they talk it out, though there was no thread to answer.
 	assert.equal(run.replies, undefined)
 	assert.equal(f.debate?.agreement, 'Let it go as a near miss: Raised in T1 and answered as out of scope.')
@@ -4563,7 +4575,7 @@ test('suspicions: at most eight a request, and a failed request leaves them not 
 	)
 })
 
-test('replies: a finding raised again in a thread still on its lines goes in that thread, and is that thread’s answer', async () => {
+test('replies: a finding raised again goes in its thread wherever the thread now sits, and is that thread’s answer (issues #373, #403)', async () => {
 	const s = sources()
 	const c = (author: string, body: string, createdAt: string) => ({
 		id: `${author}-${createdAt}`,
@@ -4619,9 +4631,9 @@ test('replies: a finding raised again in a thread still on its lines goes in tha
 	assert.equal(run.status, 'completed', run.errors.join('; '))
 	const [again, elsewhere] = run.findings
 	assert.equal(again.replyTo, 'here', 'its thread is a line away')
-	assert.equal(elsewhere.replyTo, undefined, 'its thread is 37 lines away: a comment of its own')
+	assert.equal(elsewhere.replyTo, 'far', 'its thread is 37 lines away, but it is where that point was discussed')
 	assert.doesNotMatch(findingCommentBody(again), /Follows up on/, 'a reply needs no link to its own thread')
-	assert.match(findingCommentBody(elsewhere), /Follows up on \[an earlier thread\]\(https:\/\/github\.com\/o\/r\/pull\/1#far\)/)
+	assert.doesNotMatch(findingCommentBody(elsewhere), /Follows up on/)
 	assert.deepEqual(
 		run.replies!.map((r) => [r.threadId, r.stance]),
 		[

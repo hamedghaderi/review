@@ -48,6 +48,9 @@ export const NOTES_MAX = CONTEXT_LIMITS.sent // your notes and files together
 const COMMENT_MAX = 600
 // Open threads and what was said since your last word are what the review answers (issue #403): sent near whole.
 const OPEN_COMMENT_MAX = 3000
+const RECENT_COMMENTS = 3
+// A resolved thread: its opening comment (often a long AI-written one) is cut shortest; the replies hold what was decided.
+const RESOLVED_OPENING_MAX = 300
 
 /**
  * Issue references in a pull request description: `#12`, `owner/name#12` and issue links on github.com, in order,
@@ -182,11 +185,23 @@ function conversationText(
 	labels: Map<string, EarlierThread>
 } {
 	const threads = d.threads.filter((t) => t.comments.some(visible))
+	// Your own comments are the reviewer's word (issue #403): a choice you agreed to is decided.
+	const you = d.viewer?.toLowerCase() ?? null
+	const role = (author: string | null, association: string | null | undefined, bot?: boolean): string =>
+		author && you && author.toLowerCase() === you ? 'you' : roleOf(author, association, pr, bot)
 	const open = threads.filter((t) => t.resolved !== true)
 	const labels = new Map<string, EarlierThread>()
 	const since = conversationThread(d)
 	if (since) labels.set('C', { id: since.id, url: since.url, path: '' })
 	const inC = new Set(since?.comments.map((c) => c.id) ?? [])
+	// The newest comments too: an author's summary since answered by your "LGTM" still says why they changed things.
+	const recent = new Set(
+		d.conversation
+			.filter(visible)
+			.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+			.slice(0, RECENT_COMMENTS)
+			.map((c) => c.id),
+	)
 	const blocks = [...open, ...threads.filter((t) => t.resolved === true)].map((t, i) => {
 		const label = `T${i + 1}`
 		const shown = t.comments.filter(visible)
@@ -197,8 +212,14 @@ function conversationText(
 			.join(', ')
 		return [
 			`Thread ${label} on ${where}${state ? ` (${state})` : ''}:`,
-			...shown.map((c) =>
-				line(c.author, roleOf(c.author, c.association, pr, c.bot), c.body, null, t.resolved === true ? COMMENT_MAX : OPEN_COMMENT_MAX),
+			...shown.map((c, k) =>
+				line(
+					c.author,
+					role(c.author, c.association, c.bot),
+					c.body,
+					null,
+					t.resolved !== true ? OPEN_COMMENT_MAX : k === 0 ? RESOLVED_OPENING_MAX : COMMENT_MAX,
+				),
 			),
 		].join('\n')
 	})
@@ -207,15 +228,15 @@ function conversationText(
 			.filter((r) => r.body.trim())
 			.map((r) => ({
 				at: r.submittedAt,
-				text: line(r.author, roleOf(r.author, r.association, pr, r.bot), `[review: ${r.state.toLowerCase()}] ${r.body}`, r.submittedAt),
+				text: line(r.author, role(r.author, r.association, r.bot), `[review: ${r.state.toLowerCase()}] ${r.body}`, r.submittedAt),
 			})),
 		...d.conversation.filter(visible).map((c) => {
 			const text = line(
 				c.author,
-				roleOf(c.author, c.association, pr, c.bot),
+				role(c.author, c.association, c.bot),
 				c.body,
 				c.createdAt,
-				inC.has(c.id) ? OPEN_COMMENT_MAX : COMMENT_MAX,
+				inC.has(c.id) || recent.has(c.id) ? OPEN_COMMENT_MAX : COMMENT_MAX,
 			)
 			return { at: c.createdAt, text: inC.has(c.id) ? text.replace(/^- /, '- [C] ') : text }
 		}),

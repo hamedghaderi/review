@@ -357,7 +357,11 @@ function bugTeam(seen: Seen, fail: Set<string> = new Set()): Array<TeamRunMember
  * Defects lets one place go in each of login.ts (high risk) and Button.tsx, under "bug"; whoever is asked to check a
  * near miss answers with `verdict`, and with "problem" describes it as a finding on login.ts.
  */
-function nearMissTeam(verdict: 'safe' | 'problem' | 'unsure', asked: Array<{ member: string; input: string }>): Array<TeamRunMember> {
+function nearMissTeam(
+	verdict: 'safe' | 'problem' | 'unsure',
+	asked: Array<{ member: string; input: string }>,
+	note = (path: string) => `Only the checkout page calls ${path}, once per order.`,
+): Array<TeamRunMember> {
 	return TEAM.map((m, i) => ({
 		id: m.id,
 		role: m.role,
@@ -367,6 +371,16 @@ function nearMissTeam(verdict: 'safe' | 'problem' | 'unsure', asked: Array<{ mem
 			model: `model-${i}`,
 			limits: { contextWindow: m.window, maxOutputTokens: 2000 },
 			script: (req) => {
+				// The reviewer that let it go concedes when the two talk it out (issue #403).
+				if (req.schema?.name === 'reviewer_debate')
+					return { stance: m.id === 'defects' ? 'concedes' : 'holds', reason: 'src/webhook.ts:40 retries it.' }
+				if (req.schema?.name === 'repeat_check')
+					return {
+						thread: 'T1',
+						outcome: 'rejected',
+						why_again: 'The webhook retries it, which the thread did not know.',
+						reply: 'It is intended for the checkout page, but src/webhook.ts:40 retries the same call, so a refund can go out twice.',
+					}
 				if (req.schema?.name === 'near_miss_check') {
 					asked.push({ member: m.id, input: req.input })
 					const e = req.batch.excerpts[0]
@@ -401,7 +415,7 @@ function nearMissTeam(verdict: 'safe' | 'problem' | 'unsure', asked: Array<{ mem
 				if (m.id === 'defects') {
 					const near = ['src/auth/login.ts', 'src/ui/Button.tsx'].flatMap((path) => {
 						const e = req.batch.excerpts.find((ex) => ex.file.newPath === path)
-						return e ? [{ excerpt_id: e.id, line: 1, note: `Only the checkout page calls ${path}, once per order.` }] : []
+						return e ? [{ excerpt_id: e.id, line: 1, note: note(path) }] : []
 					})
 					evaluation.find((x) => x.rule === 'bug')!.near_misses = near
 				}
@@ -480,6 +494,65 @@ test('near misses on high-risk files are challenged by another member; a problem
 	assert.deepEqual(f.anchor.startLine, 2)
 	assert.equal(run.verification?.total, 1)
 	assert.equal(run.verification?.done, 1)
+})
+
+test('a near miss that let it go citing an earlier thread: the problem the check traces raises that thread again (issue #403)', async () => {
+	const comment = (id: string, author: string, body: string) => ({
+		id,
+		author,
+		association: 'MEMBER',
+		body,
+		bodyTruncated: false,
+		createdAt: '2026-11-01T00:00:00Z',
+		url: null,
+		pending: false,
+	})
+	const discussion = {
+		status: 'complete',
+		reason: null,
+		fetchedAt: '',
+		prHead: null,
+		viewer: 'me',
+		threads: [
+			{
+				id: 'old',
+				path: 'src/auth/login.ts',
+				subject: 'line',
+				side: 'new',
+				resolved: true,
+				resolvedBy: 'me',
+				outdated: false,
+				placed: { fileKey: 'src/auth/login.ts', startLine: 2, endLine: 2 },
+				unplaced: null,
+				fileKey: 'src/auth/login.ts',
+				originalLine: 2,
+				diffHunk: null,
+				comments: [comment('o1', 'me', 'Can a retry refund twice?'), comment('o2', 'bob', 'No, intended.')],
+				commentsOmitted: 0,
+				url: 'https://github.com/o/r/pull/1#old',
+			},
+		],
+		reviews: [],
+		conversation: [],
+		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
+	} as const
+	const asked: Array<{ member: string; input: string }> = []
+	const team = nearMissTeam('problem', asked, (path) => `Raised in T1 about ${path} and answered as intended.`)
+	const run = await startRun(
+		{ ...input(), loadBackground: async () => ({ issues: [], discussion: discussion as never, notes: [] }) },
+		options(team),
+		() => {},
+	).done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	const f = run.findings.find((x) => x.fromNearMiss)!
+	assert.deepEqual(
+		[f.raisedBefore?.threadId, f.raisedBefore?.outcome, f.raisedBefore?.whyAgain],
+		['old', 'rejected', 'The webhook retries it, which the thread did not know.'],
+		'its reviewer was asked, like any finding on a thread’s lines',
+	)
+	assert.equal(f.body, 'It is intended for the checkout page, but src/webhook.ts:40 retries the same call, so a refund can go out twice.')
+	assert.equal(f.replyTo, 'old', 'a reply in that thread, not a thread of its own')
+	assert.equal(f.debate?.outcome, 'kept', 'the reviewer that let it go talked it out, and conceded')
 })
 
 test('a near miss the check finds safe adds no finding; with double-checking off nothing is checked', async () => {
