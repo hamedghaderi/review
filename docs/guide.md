@@ -89,6 +89,10 @@ The old snapshot is not changed. Each comment is carried from a snapshot once, s
 
 Publishing: a comment already published from an earlier snapshot shows as published and isn't posted again, since GitHub keeps it on the PR itself. An outdated comment is treated like one outside the diff: skipped, or posted as a file comment that names its old lines and commit (`**lines 20–21 at 1a2b3c4:** …`).
 
+### Making room for the code
+
+The changed files list and the side panel can each be minimised or hidden. **«** in the changed files header and **»** next to the side panel's tabs minimise a panel to a thin strip of icons with their counts; click an icon to open the panel again, on that tab for the side panel. The layout buttons in the top bar show or hide the changed files, the Run drawer and the side panel, and the last one turns on **focus mode**, which hides everything but the code, the sidebar included. Pressing it again brings back what was open. The shortcuts are **⇧⌘B** (changed files), **⌥⌘B** (side panel), **⌘J** (Run drawer) and **⌘.** (focus mode), or Ctrl in place of ⌘ on Windows and Linux; change them in **Settings → Keymap**. Showing a panel leaves focus mode. The app remembers how you left each panel.
+
 ## Following code: go to definition and find uses
 
 To follow a path through a change (which function calls which, who else uses the one that changed) without leaving the app:

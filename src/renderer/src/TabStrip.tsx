@@ -6,7 +6,7 @@ import { scrollBehavior } from './motion.ts'
  * shows on each side that has tabs out of sight, so none of them can sit hidden past the edge. The selected tab is
  * scrolled into view, and a mouse wheel or a click and drag scrolls the row.
  */
-export function TabStrip({ active, children }: { active: string; children: ReactNode }) {
+export function TabStrip({ active, children, end }: { active: string; children: ReactNode; end?: ReactNode }) {
 	const ref = useRef<HTMLDivElement>(null)
 	const [more, setMore] = useState({ left: false, right: false })
 
@@ -105,20 +105,23 @@ export function TabStrip({ active, children }: { active: string; children: React
 
 	return (
 		<div className="panel-title tab-strip">
-			<div ref={ref} className="tabs" role="tablist">
-				{children}
+			<div className="tab-scroll">
+				<div ref={ref} className="tabs" role="tablist">
+					{children}
+				</div>
+				{/* Mouse-only: keyboard focus already scrolls a tab into view. */}
+				{more.left && (
+					<button className="tab-more left" tabIndex={-1} aria-hidden onClick={() => step(-1)} title="More tabs">
+						‹
+					</button>
+				)}
+				{more.right && (
+					<button className="tab-more right" tabIndex={-1} aria-hidden onClick={() => step(1)} title="More tabs">
+						›
+					</button>
+				)}
 			</div>
-			{/* Mouse-only: keyboard focus already scrolls a tab into view. */}
-			{more.left && (
-				<button className="tab-more left" tabIndex={-1} aria-hidden onClick={() => step(-1)} title="More tabs">
-					‹
-				</button>
-			)}
-			{more.right && (
-				<button className="tab-more right" tabIndex={-1} aria-hidden onClick={() => step(1)} title="More tabs">
-					›
-				</button>
-			)}
+			{end}
 		</div>
 	)
 }

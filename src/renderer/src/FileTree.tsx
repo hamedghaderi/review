@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangedFile } from '../../shared/types.ts'
 import { keyLabel } from './keymap.ts'
 import { useFileList } from './theme.ts'
+import { MinimiseButton } from './Panels.tsx'
 import { buildTree, displayPath, flatten, folderParts, type DirNode } from './tree.ts'
 
 type Filter = 'all' | 'unreviewed' | 'commented'
@@ -15,6 +16,7 @@ interface Props {
 	// Both absent: no viewed checkboxes, Unreviewed filter or progress (a commit's files, where viewed doesn't apply).
 	onToggleViewed?(key: string): void
 	onNextUnreviewed?(): void
+	onMinimise?(): void // minimises the panel to a strip (issue #384)
 }
 
 const STATUS_LETTER: Record<ChangedFile['status'], string> = {
@@ -36,7 +38,7 @@ const STATUS_WORD: Record<ChangedFile['status'], string> = {
 	'type-changed': 'type changed',
 }
 
-export function FileTree({ files, selected, viewed, commented, onSelect, onToggleViewed, onNextUnreviewed }: Props) {
+export function FileTree({ files, selected, viewed, commented, onSelect, onToggleViewed, onNextUnreviewed, onMinimise }: Props) {
 	const [query, setQuery] = useState('')
 	const [filter, setFilter] = useState<Filter>('all')
 	const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
@@ -177,7 +179,10 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 		return (
 			<div className="tree file-list" ref={rootRef} onKeyDown={onKeyDown}>
 				<div className="fl-head">
-					<h2>Changed files</h2>
+					<div className="fl-title">
+						<h2>Changed files</h2>
+						{onMinimise && <MinimiseButton side="left" label="changed files" onClick={onMinimise} />}
+					</div>
 					<label className="fl-search">
 						<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
 							<circle cx="7" cy="7" r="4.75" />
@@ -303,14 +308,17 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 	return (
 		<div className="tree" ref={rootRef} onKeyDown={onKeyDown}>
 			<div className="tree-tools">
-				<input
-					className="search"
-					type="search"
-					placeholder="Filter files by name or path"
-					data-search
-					value={query}
-					onChange={(e) => setQuery(e.target.value)}
-				/>
+				<div className="tree-search">
+					<input
+						className="search"
+						type="search"
+						placeholder="Filter files by name or path"
+						data-search
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+					/>
+					{onMinimise && <MinimiseButton side="left" label="changed files" onClick={onMinimise} />}
+				</div>
 				<div className="seg" role="tablist">
 					{filters.map(([k, label]) => (
 						<button key={k} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>

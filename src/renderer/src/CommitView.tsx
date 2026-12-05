@@ -4,7 +4,7 @@ import type { Anchor, Comparison, CommitView as CommitData, Finding, Review } fr
 import { anchorToCommit, anchorToHead, type CommitFileMap } from '../../shared/commitStep.ts'
 import { DiffView } from './DiffView.tsx'
 import { FileTree } from './FileTree.tsx'
-import { Splitter } from './Splitter.tsx'
+import { FilesPanel, type PanelState } from './Panels.tsx'
 import type { PostedState } from './Comment.tsx'
 import type { SymbolRequest } from './SymbolNav.tsx'
 import { keyLabel } from './keymap.ts'
@@ -35,6 +35,8 @@ interface Props {
 	activeDraftId: string | null
 	drafts: DraftHandlers
 	leftWidth: number
+	filesPanel: PanelState // open, minimised or hidden, as for all the changes (issue #384)
+	onFilesPanel(s: PanelState): void
 	onSplitter(e: React.PointerEvent): void
 	onStep(dir: 1 | -1): void
 	onAllChanges(): void
@@ -229,10 +231,25 @@ export function CommitView(p: Props) {
 	const date = new Date(commit.entry.at)
 	return (
 		<>
-			<aside className="side left" {...pane('Commit files')} style={{ width: p.leftWidth }}>
-				<FileTree files={c.files} selected={selected} viewed={NO_VIEWED} commented={commented} onSelect={setSelected} />
-			</aside>
-			<Splitter onPointerDown={p.onSplitter} />
+			<FilesPanel
+				state={p.filesPanel}
+				label="Commit files"
+				count={c.files.length}
+				width={p.leftWidth}
+				onSplitter={p.onSplitter}
+				onState={p.onFilesPanel}
+			>
+				{(onMinimise) => (
+					<FileTree
+						files={c.files}
+						selected={selected}
+						viewed={NO_VIEWED}
+						commented={commented}
+						onSelect={setSelected}
+						onMinimise={onMinimise}
+					/>
+				)}
+			</FilesPanel>
 			<section className="center" {...pane('Code')}>
 				<div className="commit-head">
 					<div className="commit-title">
