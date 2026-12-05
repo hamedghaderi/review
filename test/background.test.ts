@@ -152,6 +152,29 @@ test('background: what others said in the conversation since your last word is C
 	assert.equal(none.threads.get('C'), undefined, 'not without knowing who you are')
 })
 
+test('background: long resolved threads never push out the comments or the open threads; what is answered is sent near whole (issue #403)', () => {
+	const resolved = Array.from({ length: 30 }, (_, i) =>
+		thread(`old${i}.ts`, true, [comment(`${i} ${'r'.repeat(590)}`), comment(`fixed ${i}`)]),
+	)
+	const summary = `I took the retry and the guard out again, on purpose: ${'s'.repeat(2000)} END`
+	const b = buildBackground({
+		description: null,
+		issues: [],
+		discussion: discussion({
+			viewer: 'me',
+			threads: [...resolved, thread('open.ts', false, [comment(`why? ${'o'.repeat(1500)} OPEN-END`)])],
+			conversation: [comment('LGTM', { author: 'me' }), comment(summary, { author: 'pat', createdAt: '2026-10-05T00:00:00Z' })],
+		}),
+	})
+	const text = b.sections[0].text
+	assert.ok(text.length <= CONVERSATION_MAX + 100, `conversation ${text.length}`)
+	assert.match(text, /^Thread T1 on open\.ts:4 \(open\):\n[^\n]*OPEN-END/, 'open threads first, near whole')
+	assert.match(text, /- \[C\] @pat [^\n]*END/, 'what was said since your last word, near whole')
+	assert.ok(text.indexOf('[C] @pat') < text.indexOf('(resolved)'), 'then the comments, then resolved threads')
+	assert.match(text, /\(\d+ more not shown: over the size limit\)/, 'only resolved threads were left out')
+	assert.equal(b.threads.get('T1')?.id, 'open.ts')
+})
+
 test('background: issues and the conversation stay within their budgets and say what was cut', () => {
 	const long = 'x'.repeat(5000)
 	const b = buildBackground({
