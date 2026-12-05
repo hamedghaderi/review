@@ -1366,8 +1366,8 @@ export interface Finding {
 	support?: Array<FindingSupport> // evidence the app found after the review (CI messages on these lines, tests); absent on older runs
 	verification?: FindingVerification // a second request that tried to prove it wrong (see FindingVerification)
 	debate?: FindingDebate // it raises a thread again where another reviewer agreed with the answer: how they settled it (issue #403)
-	// It sat on an earlier thread's lines without saying it repeats it; its reviewer was asked (issue #403). "linked": the
-	// same problem with something new, now in raisedBefore; "nothing-new": the same problem, nothing new, held for you.
+	// It sat in a file an earlier thread is on without saying it repeats it; its reviewer was asked (issue #403). "linked": the
+	// same problem with something new, now in raisedBefore; "nothing-new": the same problem, nothing new: yours to decide, said on its comment.
 	repeat?: { threadId: string; outcome: 'linked' | 'nothing-new'; why: string }
 	questionChecked?: boolean // a "question" the helper looked up before it could be posted (issue #408); one it answered is held back
 	// Raised by the double-check of a near miss: the reviewer (memberId) that let it go under `rule`, and its note.
@@ -2261,7 +2261,7 @@ export type RunStage =
 	| 'double-check' // blocking findings are being double-checked
 	| 'bot-threads' // open bot threads are being checked against the code
 	| 'replies' // before issue #403: deciding what to say in open threads, after the review
-	| 'repeats' // findings on an earlier thread's lines are asked whether they repeat it (issue #403)
+	| 'repeats' // findings in a file an earlier thread is on are asked whether they repeat it (issue #403)
 	| 'questions' // the helper looks up "question" findings before they can be posted (issue #408)
 	| 'debate' // reviewers who answered a thread differently are talking it out (issue #403)
 	| 'finished' // the run finished (the members it waits for are done)
@@ -2386,7 +2386,14 @@ export interface AiRun {
 	botChecks?: Array<BotThreadCheck> // open threads AI review bots started, checked against the code (with double-check on)
 	replies?: Array<SuggestedReply> // what the AI would say in open threads after this run (issue #356); added by the app
 	// The helper model's part (issue #408): questions the reviewers asked it, answered or not, and the simple steps it took.
-	helper?: { model: string; asked: number; answered: number; failed: number }
+	// `log`: each question with its answer and how long it took, to judge the helper afterwards; absent on older runs.
+	helper?: {
+		model: string
+		asked: number
+		answered: number
+		failed: number
+		log?: Array<{ question: string; found: boolean; answer: string; ms: number; failed?: boolean }>
+	}
 	merged?: { groups: number; findings: number } | null // findings folded under another as the same problem
 	retrying?: Array<ReviewRule> | null // the rules a running retry asks about; the run's other rules are not being checked
 	queued?: boolean // waiting for a slot: other reviews hold all MAX_PARALLEL_RUNS
@@ -2436,8 +2443,12 @@ export interface ProviderDescriptor {
 	development: boolean
 }
 
-/** Requests at once on one CLI login: its plan's limits are shared by every reviewer, pass and run that uses it. */
-export const CLI_CONCURRENCY = 2
+/**
+ * Requests at once on one CLI login: its plan's limits are shared by every reviewer, pass and run that uses it. Six, so
+ * a run's near-miss checks (often all for one member) run together and a helper question rarely waits behind the
+ * reviewer that asked it; at two, those checks were half of a real run's wait.
+ */
+export const CLI_CONCURRENCY = 6
 /** AI reviews running at once, each on its own review; more wait their turn, in the order they were started. */
 export const MAX_PARALLEL_RUNS = 3
 

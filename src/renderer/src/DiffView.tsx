@@ -133,10 +133,28 @@ export function DiffView(p: Props) {
 	// The comment or draft whose Ask AI is open, in its own card; nonce: focus the box again on each click.
 	const [askOpen, setAskOpen] = useState<{ id: string; nonce: number } | null>(null)
 	// A comment made from a finding the reviewers still disagree about shows both sides, privately (issue #403).
-	const heldFor = (findingId: string | null): React.ReactNode => {
+	// So does one that repeats an earlier thread with nothing new, by its own reviewer's answer.
+	const heldFor = (findingId: string | null): { label: string; why: string; body: React.ReactNode } | undefined => {
 		const hit = findingId && p.findingFor ? p.findingFor(findingId) : null
 		const d = hit?.finding.debate
-		return d && d.outcome === 'split' ? <Disagreement d={d} who={hit.who} private /> : undefined
+		if (d && d.outcome === 'split')
+			return {
+				label: 'Reviewers disagree',
+				why: 'The reviewers disagreed about this finding. Read both sides below before you publish.',
+				body: <Disagreement d={d} who={hit.who} private />,
+			}
+		if (hit?.finding.repeat?.outcome === 'nothing-new')
+			return {
+				label: 'Repeats this thread',
+				why: 'Its reviewer says this repeats the thread and nothing changed since. Decide before you publish.',
+				body: (
+					<p className="repeat-note small">
+						<b>Repeats this thread · your call.</b> Asked afterwards, its reviewer said this is the same point and nothing changed since the
+						answer. Delete it if that answer settled it. <span className="muted">Only you see this.</span>
+					</p>
+				),
+			}
+		return undefined
 	}
 	const askAbout = (itemId: string, findingId: string | null): { onAskAi?(): void; asking?: React.ReactNode } => {
 		const hit = findingId && p.findingFor ? p.findingFor(findingId) : null

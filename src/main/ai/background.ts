@@ -22,6 +22,9 @@ export interface Background {
 	chars: number
 	summary: string | null // for the run's coverage, e.g. "description; issue #12 (closes, 4 comments); conversation: 3 threads (1 open), 2 comments"
 	threads: Map<string, EarlierThread> // the conversation's review threads by the label they were sent under ("T1"), for findings that cite one
+	// The comments on the pull request as a whole and review summaries, newest first; '' when none. For the steps after
+	// the review that judge one thread: an author's "I took this out on purpose" is often said here, not in the thread.
+	comments: string
 	outside: Array<string> // text in the run written by people without write access, e.g. "the pull request by @x"; empty: none
 	people: Set<string> // lowercased logins of who opened the pull request and wrote its issues and comments: the only ones a finding may @mention
 }
@@ -49,6 +52,7 @@ const COMMENT_MAX = 600
 // Open threads and what was said since your last word are what the review answers (issue #403): sent near whole.
 const OPEN_COMMENT_MAX = 3000
 const RECENT_COMMENTS = 3
+export const GENERAL_COMMENTS_MAX = 8000 // the comments on the whole pull request, for the repeat check and the reviewers' argument
 // A resolved thread: its opening comment (often a long AI-written one) is cut shortest; the replies hold what was decided.
 const RESOLVED_OPENING_MAX = 300
 
@@ -167,6 +171,36 @@ function takeoverText(t: Takeover): { text: string; summary: string } {
 		].join('\n'),
 		summary: `takes over #${o.number} (${o.threads.length} open thread${o.threads.length === 1 ? '' : 's'}${cut ? `, ${cut} cut for size` : ''})`,
 	}
+}
+
+/** The comments on the pull request as a whole and review summaries with text, newest first, your own marked [you]. */
+function generalComments(d: Discussion, pr: string | null): string {
+	const you = d.viewer?.toLowerCase() ?? null
+	const role = (author: string | null, association: string | null | undefined, bot?: boolean): string =>
+		author && you && author.toLowerCase() === you ? 'you' : roleOf(author, association, pr, bot)
+	const notes = [
+		...d.reviews
+			.filter((r) => r.body.trim())
+			.map((r) => ({
+				at: r.submittedAt,
+				text: line(
+					r.author,
+					role(r.author, r.association, r.bot),
+					`[review: ${r.state.toLowerCase()}] ${r.body}`,
+					r.submittedAt,
+					OPEN_COMMENT_MAX,
+				),
+			})),
+		...d.conversation
+			.filter(visible)
+			.map((c) => ({ at: c.createdAt, text: line(c.author, role(c.author, c.association, c.bot), c.body, c.createdAt, OPEN_COMMENT_MAX) })),
+	].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
+	return notes.length
+		? fill(
+				notes.map((x) => x.text),
+				GENERAL_COMMENTS_MAX,
+			).text
+		: ''
 }
 
 /**
@@ -406,6 +440,7 @@ export function buildBackground(o: {
 		chars: sections.reduce((n, s) => n + s.title.length + s.text.length + 30, 0),
 		summary: parts.length ? parts.join('; ') : null,
 		threads: new Map([...threads, ...originalThreads]),
+		comments: d && d.status !== 'unavailable' ? generalComments(d, prLogin) : '',
 		outside: outsiders(o.pr ?? null, o.issues, o.discussion, o.takeover?.status === 'read' ? o.takeover.original : null),
 		people: participants(prLogin, o.issues, o.discussion),
 	}

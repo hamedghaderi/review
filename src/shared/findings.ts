@@ -271,9 +271,9 @@ export function autoAddFindings(
 	levels: ReadonlyArray<FindingLevel>,
 	hold: (f: Finding) => boolean = () => false,
 	mark: (f: Finding) => string | null = () => null,
-	// Add one the reviewers still disagree about too, with both sides shown on it to you: your run, or one you publish
-	// (Prepare). Not when nobody reads it before it is posted (issue #403).
-	addSplit = true,
+	// Add one held for you too (the reviewers still disagree about it, or it repeats a thread with nothing new), with the
+	// reason shown on it to you: your run, or one you publish (Prepare). Not when nobody reads it before it is posted (issue #403).
+	addHeld = true,
 ): { review: Review; added: number; commentIds: Array<string> } {
 	const byId = new Map(runs.flatMap((x) => x.findings.map((f) => [f.id, f] as const)))
 	let review = r
@@ -286,10 +286,9 @@ export function autoAddFindings(
 		if (f.verification?.verdict === 'wrong' && !f.verification.error) continue
 		// Its reviewer withdrew it after talking with another (issue #403).
 		if (f.debate?.outcome === 'withdrawn') continue
-		// The reviewers still disagree: added for you to read both sides, unless nobody reads it before it is posted.
-		if (f.debate?.outcome === 'split' && !addSplit) continue
-		// It repeats an earlier thread and its reviewer found nothing new since: yours to decide.
-		if (f.repeat?.outcome === 'nothing-new') continue
+		// The reviewers still disagree, or it repeats an earlier thread and its reviewer found nothing new since: added
+		// with that shown to you, unless nobody reads it before it is posted.
+		if ((f.debate?.outcome === 'split' || f.repeat?.outcome === 'nothing-new') && !addHeld) continue
 		if (findingState(review, roots, f, byId) !== 'open') continue
 		if (hold(f)) continue
 		const t = new Date().toISOString()

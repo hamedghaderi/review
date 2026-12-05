@@ -180,7 +180,9 @@ export function findingsText(repo: StoredRepo, r: Review, rel: HeadRelation, q: 
 				: []),
 			...(f.heldBack ? [`Held back: ${f.heldBack} It is not listed as open in Review and never posted automatically.`] : []),
 			...(f.raisedBefore ? [`Raises an earlier thread again: ${f.raisedBefore.whyAgain}`] : []),
-			...(f.repeat?.outcome === 'nothing-new' ? ['Held for the reviewer: it repeats an earlier thread and found nothing new since.'] : []),
+			...(f.repeat?.outcome === 'nothing-new'
+				? ['It repeats an earlier thread and found nothing new since: the reviewer decides; never posted automatically.']
+				: []),
 			...(f.debate ? [DEBATE_LINE[f.debate.outcome]] : []),
 			`Your decision: ${state === 'dismissed' ? `dismissed${decision?.reason ? ` (${decision.reason}${decision.note ? `: ${decision.note}` : ''})` : ''}` : state === 'accepted' ? (posted ? 'accepted, posted on GitHub' : 'accepted, not posted yet') : 'not decided'}`,
 		)

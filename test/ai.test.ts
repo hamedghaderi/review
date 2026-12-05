@@ -1034,7 +1034,9 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.2')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.3')
+	// An answer is judged by its reason: a loosely worded sentence does not reopen a point whose reason still holds.
+	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the reason they gave, not its exact wording'))
 	// An answer is weighed by whether its claims hold in the code, likelihood and impact included; yours decides a choice (issue #403).
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Weigh an answer by its claims'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Claims about likelihood or impact count too'))
@@ -1162,13 +1164,18 @@ test('auto-add: a finished run adds its open findings at the chosen levels as co
 	const debate = (outcome: 'split' | 'withdrawn' | 'kept') => ({ debate: { threadId: 't', agreement: 'Fair.', outcome, turns: [] } })
 	const argued = {
 		id: 'run2',
-		findings: [mk('s', 'should_fix', debate('split')), mk('w', 'should_fix', debate('withdrawn')), mk('k', 'should_fix', debate('kept'))],
+		findings: [
+			mk('s', 'should_fix', debate('split')),
+			mk('w', 'should_fix', debate('withdrawn')),
+			mk('k', 'should_fix', debate('kept')),
+			mk('n', 'should_fix', { repeat: { threadId: 't', outcome: 'nothing-new', why: '' } }),
+		],
 	} as AiRun
 	const yours = ops.autoAddFindings(emptyReview(), argued, [argued], findingRoots([argued]), ['should_fix'])
 	assert.deepEqual(
 		yours.review.comments.map((c) => c.findingId),
-		['s', 'k'],
-		'split and kept added; withdrawn not',
+		['s', 'k', 'n'],
+		'split, kept and a repeat with nothing new added; withdrawn not',
 	)
 	const submitted = ops.autoAddFindings(
 		emptyReview(),
@@ -1183,7 +1190,7 @@ test('auto-add: a finished run adds its open findings at the chosen levels as co
 	assert.deepEqual(
 		submitted.review.comments.map((c) => c.findingId),
 		['k'],
-		'posted unread: a split one stays held',
+		'posted unread: a split one and a repeat stay held',
 	)
 })
 
@@ -4170,7 +4177,13 @@ test('helper model: a reviewer asks it to find code; it reads in its own session
 	assert.match(helperAsked[0].instructions, /You help a code reviewer by finding things in a repository/)
 	assert.match(helperAsked[0].input, /# The question\nWho calls add\(\)\?/)
 	assert.deepEqual(helperAsked[0].tools, ['read_file'], 'it reads the repository, and cannot ask itself')
-	assert.deepEqual(run.helper, { model: 'small-model', asked: 1, answered: 1, failed: 0 })
+	// Each question is kept with its answer and how long it took, to judge the helper afterwards.
+	const { log, ...counts } = run.helper!
+	assert.deepEqual(counts, { model: 'small-model', asked: 1, answered: 1, failed: 0 })
+	assert.deepEqual(
+		log?.map(({ ms, ...x }) => ({ ...x, timed: ms >= 0 })),
+		[{ question: 'Who calls add()?', found: true, answer: 'src/app.ts:3 returns a + b; run() at line 7 is the only caller.', timed: true }],
+	)
 	assert.ok((run.usage?.inputTokens ?? 0) > 0)
 
 	// Without lookups there is no helper: it reads for the reviewers, and they may not read.
@@ -4242,7 +4255,8 @@ test('helper model: an answer that takes too long counts as unanswered, and the 
 		.done
 	assert.equal(run.status, 'completed', run.errors.join('; '))
 	assert.match(seen, /The helper could not answer/)
-	assert.deepEqual(run.helper, { model: 'small-model', asked: 1, answered: 0, failed: 1 })
+	assert.deepEqual({ ...run.helper, log: undefined }, { model: 'small-model', asked: 1, answered: 0, failed: 1, log: undefined })
+	assert.equal(run.helper?.log?.[0].failed, true, 'a failed one is kept too')
 })
 
 test('helper model: a question the code answers is held back with the answer; grouping duplicates goes to the helper (issue #408)', async () => {
@@ -4288,7 +4302,11 @@ test('helper model: a question the code answers is held back with the answer; gr
 	assert.ok(byTitle('Is this cached?').questionChecked)
 	assert.ok(helperSchemas.includes('finding_groups'), 'grouping duplicates is the helper’s')
 	assert.ok(!reviewerSchemas.includes('finding_groups'))
-	assert.deepEqual(run.helper, { model: 'small-model', asked: 2, answered: 1, failed: 0 })
+	assert.deepEqual({ ...run.helper, log: undefined }, { model: 'small-model', asked: 2, answered: 1, failed: 0, log: undefined })
+	assert.deepEqual(
+		run.helper?.log?.map((x) => x.found).sort(), // asked side by side: whichever finishes first is logged first
+		[false, true],
+	)
 })
 
 test('context ceiling: no request uses more than 400,000 tokens of a model’s window, whatever it lists (issue #408)', () => {

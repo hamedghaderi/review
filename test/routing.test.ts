@@ -553,6 +553,12 @@ test('a near miss that let it go citing an earlier thread: the problem the check
 	assert.equal(f.body, 'It is intended for the checkout page, but src/webhook.ts:40 retries the same call, so a refund can go out twice.')
 	assert.equal(f.replyTo, 'old', 'a reply in that thread, not a thread of its own')
 	assert.equal(f.debate?.outcome, 'kept', 'the reviewer that let it go talked it out, and conceded')
+	// The check reads what was said there, not only the note that mentions it: otherwise it re-derives an answered point.
+	const check = asked.find((a) => /The reviewer's note:/.test(a.input))!
+	assert.match(
+		check.input,
+		/# Thread T1 on src\/auth\/login\.ts:2 \(resolved\), oldest first\n- me \[you\]: Can a retry refund twice\?\n- bob: No, intended\./,
+	)
 })
 
 test('a near miss the check finds safe adds no finding; with double-checking off nothing is checked', async () => {

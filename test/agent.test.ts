@@ -202,7 +202,10 @@ test('findings: says when one is held back, raises an earlier thread, or how rev
 		r.text,
 		/Problem k[\s\S]*?Raises an earlier thread again: Line 12 still adds\.\nAnother reviewer agreed with the answer in that thread, then conceded: kept\./,
 	)
-	assert.match(r.text, /Problem n[\s\S]*?Held for the reviewer: it repeats an earlier thread and found nothing new since\./)
+	assert.match(
+		r.text,
+		/Problem n[\s\S]*?It repeats an earlier thread and found nothing new since: the reviewer decides; never posted automatically\./,
+	)
 })
 
 test('run: the newest run by default, saying a run that sent nothing yet is still reading; or one by id', async () => {

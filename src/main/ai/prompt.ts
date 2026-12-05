@@ -4,7 +4,7 @@ import type { Background } from './background.ts'
 import { manifestText, type ContextBatch } from './context.ts'
 
 // Bump when the instructions or the output contract change; stored with every run.
-export const PROMPT_VERSION = 'reviewer-2026-12-05.2'
+export const PROMPT_VERSION = 'reviewer-2026-12-05.3'
 
 // The review policy follows the pr-narrative skill's reviewer mode (pre-seed §2, §2c, §2d, §2e). The budgets it
 // states are also enforced in findings.ts, so a model that ignores them cannot exceed them.
@@ -12,6 +12,7 @@ export const PROMPT_VERSION = 'reviewer-2026-12-05.2'
 export const CLAIMS_RULE = `Weigh an answer by its claims, each checked against the code (look up what you need): "fixed in abc123", "handled in X", "can't happen: the worker only starts after the import is done", "worst case is one invoice emailed twice". Claims about likelihood or impact count too.
 - A true claim counts. When the true claims answer the point (fixed, handled, can't happen, or the worst case is what they said and they accepted it), it is settled.
 - A false claim does not. Raising the point again means quoting the claim and citing the code against it.
+- Judge the reason they gave, not its exact wording. A sentence that is false as written does not reopen the point while the reason behind it holds: if they said it takes an unusual input ("only an admin can send this") and your problem still takes that same input, their answer stands, however loosely they put it. Another consequence of the same condition is not new. Name what in their reason fails, or let it go.
 - A choice the code can't settle (scope, priority, a trade-off with the facts right) is theirs. Agreed to by [you], it is decided, and so is every other consequence of that choice; made only by the author, it is at most a "question".
 - "The fix is not in the code" is never a reason alone: it may be out on purpose. A resolved thread or a bare "fixed" settles nothing.`
 

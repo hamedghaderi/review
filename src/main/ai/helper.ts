@@ -13,12 +13,13 @@ import { HELPER_JSON_SCHEMA, HELPER_SCHEMA_NAME, helperAnswerSchema } from './sc
 
 // One session reads at most about 30,000 tokens of code: far under the 100,000-token prompts where cheap models cost more.
 export const HELPER_BUDGET: LookupBudget = { maxCalls: 20, maxChars: 120_000 }
-export const MAX_HELPER_QUESTIONS = 6 // per review request
+export const MAX_HELPER_QUESTIONS = 12 // per review request: the helper is the cheap part, so it is not rationed hard
 // One question's answer, retries included: past this it counts as unanswered and the reviewer goes on. Kept well under
 // a CLI reviewer's whole-request limit, which also covers the time it waits on the helper.
 export const HELPER_TIMEOUT_MS = 120_000
 export const MAX_QUESTION_CHECKS = 8 // "question" findings looked up per run
-const MAX_ANSWER_CHARS = 1500
+// About 1,000 tokens against a 400,000 ceiling. At 1,500 characters a real run cut 10 of 27 answers.
+const MAX_ANSWER_CHARS = 4000
 
 export const HELPER_TOOL: ToolDefinition = {
 	name: 'ask_helper',

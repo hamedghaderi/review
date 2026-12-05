@@ -173,6 +173,11 @@ test('background: long resolved threads never push out the comments or the open 
 	assert.ok(text.indexOf('[C] @pat') < text.indexOf('(resolved)'), 'then the comments, then resolved threads')
 	assert.match(text, /\(\d+ more not shown: over the size limit\)/, 'only resolved threads were left out')
 	assert.equal(b.threads.get('T1')?.id, 'open.ts')
+	// For the repeat check and the reviewers' argument: the comments on the whole pull request alone, your own marked.
+	assert.match(b.comments, /@pat [^\n]*took the retry and the guard out again, on purpose[^\n]*END/)
+	assert.match(b.comments, /- @me \[you\][^\n]*: LGTM/)
+	assert.doesNotMatch(b.comments, /Thread T1/)
+	assert.equal(buildBackground({ description: null, issues: [], discussion: null }).comments, '')
 })
 
 test('background: the newest comments go through near whole even after your last word, so an author’s summary keeps its reasons', () => {
@@ -267,6 +272,7 @@ test('background: an unreadable discussion and an empty one add nothing; only th
 		chars: 0,
 		summary: null,
 		threads: new Map(),
+		comments: '',
 		outside: [],
 		people: new Set(),
 	})

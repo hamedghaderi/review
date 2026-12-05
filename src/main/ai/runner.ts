@@ -73,7 +73,7 @@ import { buildBotClaimRequest, buildVerifyRequest, MAX_BOT_CHECKS, MAX_VERIFIED,
 import { withoutBotMentions } from './reply.ts'
 import { CONVERSATION_THREAD, conversationThread } from '../../shared/conversation.ts'
 import { buildDebateRequest, MAX_DEBATES, MAX_ROUNDS, parseDebate, roundOutcome } from './debate.ts'
-import { buildRepeatRequest, LABEL, MAX_REPEAT_CHECKS, parseRepeat, repeatCandidates } from './repeats.ts'
+import { buildRepeatRequest, LABEL, MAX_REPEAT_CHECKS, parseRepeat, repeatCandidates, threadLines } from './repeats.ts'
 import { replyCandidates } from '../threadReplies.ts'
 import { buildNearMissRequest, parseNearMissCheck, pickNearMisses, type NearMissCandidate } from './nearMiss.ts'
 import { buildMergeRequest, readGroups } from './merge.ts'
@@ -492,6 +492,10 @@ export function startRun(
 		const record = (run.helper ??= { model: h.provider.model, asked: 0, answered: 0, failed: 0 })
 		record.asked++
 		emit()
+		const began = Date.now()
+		const logged = (found: boolean, answer: string, failed?: true): void => {
+			;(record.log ??= []).push({ question: question.slice(0, 1000), found, answer, ms: Date.now() - began, ...(failed ? { failed } : {}) })
+		}
 		const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(options.helper?.timeoutMs ?? HELPER_TIMEOUT_MS)])
 		for (let attempt = 0; ; attempt++) {
 			const tools = input.tools!(HELPER_BUDGET, false) // no MCP tools: the helper only reads the repository
@@ -500,11 +504,13 @@ export function startRun(
 				addUsage(response.usage, h)
 				const a = parseHelperAnswer(response.output)
 				if (a.found) record.answered++
+				logged(a.found, a.answer)
 				return { ...a, seen: tools.log.seen }
 			} catch (error) {
 				const e = asProviderError(error)
 				if (signal.aborted || e.kind === 'cancelled' || !e.retryAfter(attempt, options.maxAttempts)) {
 					record.failed++
+					logged(false, e.message.slice(0, 300), true)
 					return null
 				}
 				await sleep(options.backoffMs(attempt, e), signal)
@@ -1233,7 +1239,7 @@ export function startRun(
 			const excerpt = batch?.excerpts.find((e) => e.id === c.miss.excerptId)
 			if (!raiser || !batch || !excerpt) return []
 			const facts = batch.facts.filter((x) => x.fileKeys?.includes(excerpt.file.key))
-			return [{ c, excerpt, facts, checker: checkerFor(raiser) }]
+			return [{ c, excerpt, facts, checker: checkerFor(raiser), said: saidAbout(excerpt, c.miss.note) }]
 		})
 		if (!queue.length) return
 		const progress = (run.verification ??= { total: 0, done: 0, failed: 0 })
@@ -1242,7 +1248,7 @@ export function startRun(
 		emit()
 		const next = async (): Promise<void> => {
 			for (let item = queue.shift(); item && !controller.signal.aborted && !overBudget; item = queue.shift()) {
-				const check = await checkNearMiss(item.c, item.excerpt, item.facts, item.checker)
+				const check = await checkNearMiss(item.c, item.excerpt, item.facts, item.checker, item.said)
 				if (controller.signal.aborted || !open()) return
 				item.c.miss.check = check
 				journey.add(item.checker.id, {
@@ -1260,7 +1266,9 @@ export function startRun(
 				emit()
 			}
 		}
-		await Promise.all(Array.from({ length: Math.min(options.concurrency, queue.length) }, next))
+		// All at once, not `concurrency` at a time: at most MAX_NEAR_MISS_CHECKS, each a slow request with its own lookups,
+		// and often all for one member (the only other maker). A CLI login still caps them at CLI_CONCURRENCY.
+		await Promise.all(Array.from({ length: queue.length }, next))
 	}
 
 	/**
@@ -1429,7 +1437,7 @@ export function startRun(
 	}
 
 	/**
-	 * Findings on an earlier thread's lines that don't say they repeat it (issue #403): the reviewer that raised each is
+	 * Findings in a file an earlier thread is on that don't say they repeat it (issue #403): the reviewer that raised each is
 	 * asked whether it is the same problem and what is new since (see repeats.ts). Same with something new: linked to the
 	 * thread, so it goes in it as a reply. Nothing new: held for you. A failed question changes nothing. Not on retries.
 	 */
@@ -1447,7 +1455,7 @@ export function startRun(
 		const queue = todo.slice(0, MAX_REPEAT_CHECKS)
 		if (todo.length > queue.length)
 			notice(
-				`${todo.length - queue.length} finding${todo.length - queue.length === 1 ? '' : 's'} on an earlier thread's lines ${todo.length - queue.length === 1 ? 'was' : 'were'} not asked whether ${todo.length - queue.length === 1 ? 'it repeats' : 'they repeat'} it: at most ${MAX_REPEAT_CHECKS} are asked per run.`,
+				`${todo.length - queue.length} finding${todo.length - queue.length === 1 ? '' : 's'} in a file with an earlier thread ${todo.length - queue.length === 1 ? 'was' : 'were'} not asked whether ${todo.length - queue.length === 1 ? 'it repeats' : 'they repeat'} it: at most ${MAX_REPEAT_CHECKS} are asked per run.`,
 			)
 		stage(
 			'repeats',
@@ -1489,7 +1497,14 @@ export function startRun(
 		for (let attempt = 0; ; attempt++) {
 			try {
 				const response = await w.provider.review(
-					buildRepeatRequest({ finding: f, threads, excerpt, style: options.style ?? null, viewer: discussion?.viewer ?? null }),
+					buildRepeatRequest({
+						finding: f,
+						threads,
+						excerpt,
+						style: options.style ?? null,
+						viewer: discussion?.viewer ?? null,
+						comments: background.comments,
+					}),
 					controller.signal,
 				)
 				addUsage(response.usage, w)
@@ -1559,6 +1574,7 @@ export function startRun(
 							thread,
 							turns: [...turns],
 							viewer: discussion?.viewer ?? null,
+							comments: background.comments,
 						})
 					const [mine, theirs] = await Promise.all([ask('finding', x.finder), ask('agreement', x.agreer)])
 					if (controller.signal.aborted || !open()) return
@@ -1699,11 +1715,24 @@ export function startRun(
 		}
 	}
 
+	/** What people already said about a near miss's place: the labelled threads on its file or named in its note, and the PR's comments. */
+	function saidAbout(excerpt: ContextExcerpt, note: string): { threads: Array<string>; comments: string } {
+		const { labelOf } = sentThreads()
+		const path = excerpt.file.newPath ?? excerpt.file.oldPath
+		const named = new Set([...note.matchAll(LABEL)].map(([, n]) => `T${n}`))
+		const threads = (discussion?.threads ?? []).flatMap((t) => {
+			const label = labelOf.get(t.id)
+			return label && (t.path === path || named.has(label)) ? [{ label, thread: t }] : []
+		})
+		return { threads: threadLines(threads, discussion?.viewer ?? null), comments: background.comments }
+	}
+
 	async function checkNearMiss(
 		c: NearMissCandidate,
 		excerpt: ContextExcerpt,
 		facts: Array<ContextFact>,
 		w: Worker,
+		said: { threads: Array<string>; comments: string },
 	): Promise<NearMissCheck> {
 		const failed = (why: string): NearMissCheck => ({
 			verdict: 'unsure',
@@ -1715,7 +1744,7 @@ export function startRun(
 			error: true,
 		})
 		for (let attempt = 0; ; attempt++) {
-			const draft = buildNearMissRequest(c, excerpt, facts, undefined, levels)
+			const draft = buildNearMissRequest(c, excerpt, facts, undefined, levels, said)
 			const l = w.provider.limits
 			// A risky file's decision is worth reading for: the full lookup budget, never more than the window has left.
 			const room = capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + toolChars) - draft.input.length
@@ -1728,7 +1757,7 @@ export function startRun(
 						)
 					: undefined
 			try {
-				const response = await w.provider.review(buildNearMissRequest(c, excerpt, facts, tools, levels), controller.signal)
+				const response = await w.provider.review(buildNearMissRequest(c, excerpt, facts, tools, levels, said), controller.signal)
 				addUsage(response.usage, w)
 				const v = parseNearMissCheck(response.output, c, excerpt, input.comparison, run.id, levels)
 				const where = `${excerpt.file.newPath ?? excerpt.file.key}:${c.miss.line}`

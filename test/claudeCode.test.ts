@@ -11,6 +11,7 @@ import { baseModel, effortsFor, listed, withEffort } from '../src/renderer/src/e
 import { CredentialService, type SecretCipher } from '../src/main/ai/credentials.ts'
 import { ProviderError } from '../src/main/ai/provider.ts'
 import type { ReviewTools } from '../src/main/ai/lookup.ts'
+import { CLI_CONCURRENCY } from '../src/shared/types.ts'
 
 const cipher: SecretCipher = {
 	isAsyncEncryptionAvailable: async () => true,
@@ -313,7 +314,7 @@ test('the plan’s usage limit is told apart from a brief rate limit, with when 
 	assert.equal(planLimit('API Error: 529 overloaded'), null)
 })
 
-test('every run on one Claude Code connection shares its gate: two at once, and a reached limit stops the others unsent', async () => {
+test('every run on one Claude Code connection shares its gate: CLI_CONCURRENCY at once, and a reached limit stops the others unsent', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'review-gate-'))
 	const credentials = new CredentialService(dir, cipher)
 	await credentials.load()
@@ -350,7 +351,8 @@ setTimeout(() => {
 	const b = (await connections.runConfig({ connectionId: cc.id, modelId: 'claude-sonnet-5-5' })).provider
 	const signal = new AbortController().signal
 	const ask = (p: typeof a, input = 'diff') => p.review({ instructions: 'x', input, batch: BATCH }, signal)
-	await Promise.all([ask(a), ask(b), ask(a), ask(b)])
+	// Two more than fit at once, so the last two wait their turn.
+	await Promise.all(Array.from({ length: CLI_CONCURRENCY + 2 }, (_, i) => ask(i % 2 ? b : a)))
 	const events = readFileSync(join(runs, 'log'), 'utf8')
 		.trim()
 		.split('\n')
@@ -360,8 +362,8 @@ setTimeout(() => {
 	let open = 0
 	let most = 0
 	for (const e of events) most = Math.max(most, (open += e.k === 'start' ? 1 : -1))
-	assert.equal(events.length, 8)
-	assert.equal(most, 2)
+	assert.equal(events.length, 2 * (CLI_CONCURRENCY + 2))
+	assert.equal(most, CLI_CONCURRENCY)
 
 	writeFileSync(join(runs, 'log'), '')
 	await assert.rejects(ask(a, 'quota'), (e: ProviderError) => e.kind === 'quota' && /resets 6pm/.test(e.message))

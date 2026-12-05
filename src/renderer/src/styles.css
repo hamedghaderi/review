@@ -5743,6 +5743,13 @@ textarea.style-edit {
 .ic-held .disagree {
 	border-style: dashed;
 }
+.ic-held .repeat-note {
+	margin: 8px 0 0;
+	padding: 8px 10px;
+	border: 1px dashed var(--border);
+	border-radius: 8px;
+	background: var(--panel);
+}
 .finding-card .reproducer {
 	margin: 6px 0 0;
 }
