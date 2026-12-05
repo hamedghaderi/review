@@ -1369,6 +1369,7 @@ export interface Finding {
 	// It sat on an earlier thread's lines without saying it repeats it; its reviewer was asked (issue #403). "linked": the
 	// same problem with something new, now in raisedBefore; "nothing-new": the same problem, nothing new, held for you.
 	repeat?: { threadId: string; outcome: 'linked' | 'nothing-new'; why: string }
+	questionChecked?: boolean // a "question" the helper looked up before it could be posted (issue #408); one it answered is held back
 	// Raised by the double-check of a near miss: the reviewer (memberId) that let it go under `rule`, and its note.
 	fromNearMiss?: { rule: ReviewRule; note: string; memberId: string | null }
 	// A commit run's note whose lines a later commit changed: whether it is still a problem in the final code ('wrong':
@@ -2261,6 +2262,7 @@ export type RunStage =
 	| 'bot-threads' // open bot threads are being checked against the code
 	| 'replies' // before issue #403: deciding what to say in open threads, after the review
 	| 'repeats' // findings on an earlier thread's lines are asked whether they repeat it (issue #403)
+	| 'questions' // the helper looks up "question" findings before they can be posted (issue #408)
 	| 'debate' // reviewers who answered a thread differently are talking it out (issue #403)
 	| 'finished' // the run finished (the members it waits for are done)
 	| 'late-finished' // the members it did not wait for are done too
@@ -2383,6 +2385,8 @@ export interface AiRun {
 	verification?: { total: number; done: number; failed: number } | null // double-checks of blocking findings
 	botChecks?: Array<BotThreadCheck> // open threads AI review bots started, checked against the code (with double-check on)
 	replies?: Array<SuggestedReply> // what the AI would say in open threads after this run (issue #356); added by the app
+	// The helper model's part (issue #408): questions the reviewers asked it, answered or not, and the simple steps it took.
+	helper?: { model: string; asked: number; answered: number; failed: number }
 	merged?: { groups: number; findings: number } | null // findings folded under another as the same problem
 	retrying?: Array<ReviewRule> | null // the rules a running retry asks about; the run's other rules are not being checked
 	queued?: boolean // waiting for a slot: other reviews hold all MAX_PARALLEL_RUNS
@@ -2551,6 +2555,9 @@ export interface AiSettingsView {
 	teams: Array<ReviewTeamView>
 	reviewer: ReviewerChoice | null // what the next run uses (a model or a team)
 	questionModel: ModelSelection | null // who answers questions about selected code: the chosen model, or one team member
+	// A cheaper model that reads the repository for the reviewers and does the simple steps (issue #408); null: none, the
+	// reviewers do it all themselves as before.
+	helperModel: ModelSelection | null
 	storage: CredentialStorageInfo
 	limits: ReviewLimits
 	levels: FindingLevelSettings
@@ -2719,6 +2726,7 @@ export const IPC = {
 	aiUsage: 'ai:usage',
 	aiSelectModel: 'ai:model-select',
 	aiSelectAskModel: 'ai:ask-model-select',
+	aiSelectHelperModel: 'ai:helper-model-select',
 	aiSetLimits: 'ai:limits-set',
 	aiSetLevels: 'ai:levels-set',
 	aiAsk: 'ai:ask',
@@ -2988,6 +2996,7 @@ export interface ReviewApi {
 	selectModel(selection: ModelSelection): Promise<Result<AiSettingsView>>
 	/** The model for questions (Ask AI about code and findings); review runs are unchanged. */
 	selectAskModel(selection: ModelSelection): Promise<Result<AiSettingsView>>
+	selectHelperModel(selection: ModelSelection | null): Promise<Result<AiSettingsView>>
 	setReviewLimits(limits: ReviewLimits): Promise<Result<AiSettingsView>>
 	setFindingLevels(levels: FindingLevelSettings): Promise<Result<AiSettingsView>>
 	/** Creates or replaces a review team. */

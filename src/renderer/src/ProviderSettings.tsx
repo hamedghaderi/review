@@ -635,6 +635,44 @@ export function FindingLevels({ settings, run }: { settings: AiSettingsView; run
 	)
 }
 
+/**
+ * The helper model (issue #408): a cheaper model that reads the repository for the reviewers and does the simple
+ * steps. Saved as soon as it is picked; it needs lookups, which it is.
+ */
+function HelperModel({ settings, run }: { settings: AiSettingsView; run(p: Promise<Result<AiSettingsView>>): Promise<boolean> }) {
+	const options = settings.connections
+		.filter((c) => c.status === 'connected' || c.status === 'testing')
+		.flatMap((c) => c.models.map((m) => ({ value: `${c.id}\u0000${m.id}`, label: `${m.label} · ${c.label}` })))
+	const h = settings.helperModel
+	const value = h ? `${h.connectionId}\u0000${h.modelId}` : ''
+	const off = !settings.limits.lookups
+	return (
+		<label className="field helper-model">
+			<span>Helper model</span>
+			<select
+				value={value}
+				disabled={off}
+				onChange={(e) => {
+					const [connectionId, modelId] = e.target.value.split('\u0000')
+					void run(window.review.selectHelperModel(e.target.value ? { connectionId, modelId } : null))
+				}}
+			>
+				<option value="">None: the reviewers read everything themselves</option>
+				{options.map((o) => (
+					<option key={o.value} value={o.value}>
+						{o.label}
+					</option>
+				))}
+			</select>
+			<span className="muted small">
+				{off
+					? 'Needs "Let the reviewer look things up" (saved).'
+					: 'A cheaper model, such as Claude Haiku, that reads the repository for the reviewers when they ask, and does the simple steps: grouping duplicates, checking whether a finding repeats an earlier thread, and looking up a question before it is asked. The reviewers keep the judgement. Its cost counts toward the run and your budgets.'}
+			</span>
+		</label>
+	)
+}
+
 export function Limits({ settings, run }: { settings: AiSettingsView; run(p: Promise<Result<AiSettingsView>>): Promise<boolean> }) {
 	const [v, setV] = useState(settings.limits)
 	const changed =
@@ -699,6 +737,7 @@ export function Limits({ settings, run }: { settings: AiSettingsView; run(p: Pro
 					</span>
 				</span>
 			</label>
+			<HelperModel settings={settings} run={run} />
 			<label className="option">
 				<input
 					type="checkbox"

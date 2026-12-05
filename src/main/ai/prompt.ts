@@ -220,6 +220,7 @@ You can read the repository while you review, at the two commits being compared:
 - Code you looked up is not part of the change, like related code: never cite it as "excerpt_id", and never report a problem that is only in it. A finding still goes on changed lines of an excerpt; name the file and line you read in the body when the finding depends on it.
 - "search_code" is a text search: a match can be a different thing with the same name. Read the match before relying on it.
 - Before you add a note to "limitations" that something was not supplied, look it up if a lookup can settle it. Name in "limitations" only what you could not read.
+- A finding that depends on code nobody read (you, or the helper when "ask_helper" is offered) is not a finding: read it first, or name in "limitations" what you could not read.
 
 `
 

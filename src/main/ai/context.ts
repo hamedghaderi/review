@@ -50,13 +50,20 @@ export function fitToModel(
 	if (maxChars >= limits.maxBatchChars) return { limits, note: null }
 	return {
 		limits: { ...limits, maxBatchChars: maxChars },
-		note: `Requests were limited to ${maxChars.toLocaleString()} characters to fit the model's ${model.contextWindow.toLocaleString()}-token context window${reserve ? `, with ${Math.round(reserve * 100)}% kept free for lookups` : ''}.`,
+		note: `Requests were limited to ${maxChars.toLocaleString()} characters to fit ${model.contextWindow > MAX_CONTEXT_TOKENS ? `the ${MAX_CONTEXT_TOKENS.toLocaleString()} tokens Review uses of the model's ${model.contextWindow.toLocaleString()}-token context window` : `the model's ${model.contextWindow.toLocaleString()}-token context window`}${reserve ? `, with ${Math.round(reserve * 100)}% kept free for lookups` : ''}.`,
 	}
 }
 
+/**
+ * The most of a model's context window any one request uses (issue #408), whatever the model lists: models get less
+ * precise as their context fills, and a request that is never near its limit also costs less.
+ */
+export const MAX_CONTEXT_TOKENS = 400_000
+
 /** Input characters a request can carry besides its instructions, by the fixed chars-per-token estimate. */
 export function capacityChars(contextWindow: number, outputTokens: number, instructionChars: number): number {
-	return Math.floor((contextWindow - outputTokens - Math.ceil(instructionChars / CHARS_PER_TOKEN) - 256) * CHARS_PER_TOKEN)
+	const window = Math.min(contextWindow, MAX_CONTEXT_TOKENS)
+	return Math.floor((window - outputTokens - Math.ceil(instructionChars / CHARS_PER_TOKEN) - 256) * CHARS_PER_TOKEN)
 }
 
 // Lines this close to a changed line count as part of the change for anchoring.

@@ -182,6 +182,7 @@ export class AiController {
 	private lingering = new Map<string, Active>()
 	private slots = new Slots(MAX_PARALLEL_RUNS)
 	private teams: TeamSource | null = null
+	private helper: (() => ModelSelection | null) | null = null // the helper model setting (issue #408)
 	private levels: (() => Array<FindingLevel>) | null = null
 	private usage: UsageLog | null = null
 	private models: ModelSource | null = null
@@ -232,6 +233,10 @@ export class AiController {
 
 	attachTeams(teams: TeamSource): void {
 		this.teams = teams
+	}
+
+	attachHelper(helper: () => ModelSelection | null): void {
+		this.helper = helper
 	}
 
 	attachLevels(levels: () => Array<FindingLevel>): void {
@@ -461,7 +466,17 @@ export class AiController {
 			if (e instanceof AppFail) throw e
 			throw new AppFail('ai-unavailable', e instanceof Error ? e.message : String(e))
 		}
-		const used = team ? team.members.map((m) => m.config) : [config]
+		// The helper is resolved up front like a member: a bad one fails the start, not the run.
+		let helper: RunConfig | null = null
+		const helperSel = this.helper?.() ?? null
+		if (helperSel)
+			try {
+				helper = await this.configFor(helperSel, 'review', access.comparison.repoId)
+			} catch (e) {
+				this.starting.delete(reviewId)
+				throw new AppFail('ai-unavailable', `Helper model: ${e instanceof Error ? e.message : String(e)}`)
+			}
+		const used = [...(team ? team.members.map((m) => m.config) : [config]), ...(helper ? [helper] : [])]
 		const budget = this.budget?.check(connectionsOf(used), options.overBudget === true) ?? null
 		if (budget?.over.length && !options.overBudget) {
 			this.starting.delete(reviewId)
@@ -480,6 +495,7 @@ export class AiController {
 				...this.runOptions(config),
 				budget: budget?.limit ?? null,
 				persona: reviewer.kind === 'model' ? (reviewer.persona ?? null) : null,
+				...(helper ? { helper: { provider: helper.provider, connectionId: helper.connectionId } } : {}),
 				team: team
 					? {
 							id: team.id,

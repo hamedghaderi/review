@@ -33,6 +33,16 @@ import {
 } from '../../shared/types.ts'
 import { createJourney, findingBeat, lookupBeat, verdictTone } from './journey.ts'
 import { createNotebook, settleSuspicions, SUSPICION_INSTRUCTIONS, SUSPICION_TOOL, type Notebook } from './suspicions.ts'
+import {
+	buildHelperRequest,
+	HELPER_BUDGET,
+	HELPER_TOOL,
+	MAX_HELPER_QUESTIONS,
+	MAX_QUESTION_CHECKS,
+	parseHelperAnswer,
+	questionCheck,
+	type HelperAnswer,
+} from './helper.ts'
 import { addCost } from '../../shared/cost.ts'
 import type { PersonaId } from '../../shared/personas.ts'
 import type { LinkedIssue } from '../github.ts'
@@ -106,6 +116,8 @@ export interface RunnerOptions {
 	budget?: { usd: number; reason: string } | null
 	/** How long linked issues, the conversation and a takeover's original may take to read (default BACKGROUND_TIMEOUT_MS). */
 	backgroundTimeoutMs?: number
+	/** The helper model (issue #408): reads the repository for the reviewers and does the simple steps. Needs lookups. */
+	helper?: { provider: ReviewProvider; connectionId: string }
 }
 
 /**
@@ -386,7 +398,8 @@ export function startRun(
 		toolChars = lookups
 			? JSON.stringify(TOOL_DEFINITIONS).length +
 				(external ? JSON.stringify(external.definitions).length : 0) +
-				(narrate ? JSON.stringify(SUSPICION_TOOL).length : 0)
+				(narrate ? JSON.stringify(SUSPICION_TOOL).length : 0) +
+				(helper ? JSON.stringify(HELPER_TOOL).length : 0)
 			: 0
 		if (narrate) for (const w of workers) w.instructions += SUSPICION_INSTRUCTIONS
 	}
@@ -415,10 +428,28 @@ export function startRun(
 	const lookupTools = (memberId: string | null, budget: LookupBudget, mcp: boolean, notebook: Notebook | null = null): ReviewTools => {
 		const tools = input.tools!(budget, mcp)
 		const label = (name: string): string | null => (external?.has(name) ? external.label(name) : null)
+		let asked = 0 // helper questions this request made; they never count against its own lookups
 		return {
 			...tools,
-			definitions: notebook ? [...tools.definitions, SUSPICION_TOOL] : tools.definitions,
+			definitions: [...tools.definitions, ...(notebook ? [SUSPICION_TOOL] : []), ...(helper ? [HELPER_TOOL] : [])],
 			async call(name, args, signal) {
+				if (helper && name === HELPER_TOOL.name) {
+					const q = args && typeof args === 'object' && typeof (args as { question?: unknown }).question === 'string'
+					const question = q ? (args as { question: string }).question.trim().slice(0, 1000) : ''
+					if (!question) return { text: '"question" must say what to find.', error: true }
+					if (asked >= MAX_HELPER_QUESTIONS)
+						return { text: 'The helper questions for this request are used up. Answer with what you have read.', error: true }
+					asked++
+					const a = await askHelper(question)
+					if (!a)
+						return {
+							text: 'The helper could not answer. Look it up yourself, or say under limitations what you could not read.',
+							error: true,
+						}
+					// The lines it read were read for this request: citing them is not citing unread code.
+					tools.log.seen.push(...a.seen)
+					return { text: a.found ? a.answer : `Not found. ${a.answer}`, error: false }
+				}
 				if (notebook && name === SUSPICION_TOOL.name) {
 					const { result, noted } = notebook.note(args)
 					if (noted && !signal.aborted)
@@ -432,6 +463,49 @@ export function startRun(
 			},
 		}
 	}
+	/**
+	 * The helper model (issue #408), when set and lookups are on: a worker of its own, outside the team, so its usage
+	 * counts toward the run's cost and budget but no member's. Each question is one short session with a budget of its
+	 * own; the same question in one run is answered once.
+	 */
+	const helper: Worker | null =
+		options.helper && lookups && input.tools
+			? { id: null, role: 'Helper', provider: options.helper.provider, rules: [], instructions: '', member: null, stopped: false }
+			: null
+	const helperAnswers = new Map<string, Promise<HelperAnswer | null>>()
+	function askHelper(question: string): Promise<HelperAnswer | null> {
+		if (!helper || overBudget || controller.signal.aborted) return Promise.resolve(null)
+		const key = question.toLowerCase().replace(/\s+/g, ' ').trim()
+		let answer = helperAnswers.get(key)
+		if (!answer) helperAnswers.set(key, (answer = helperSession(helper, question)))
+		return answer
+	}
+	async function helperSession(h: Worker, question: string): Promise<HelperAnswer | null> {
+		const record = (run.helper ??= { model: h.provider.model, asked: 0, answered: 0, failed: 0 })
+		record.asked++
+		emit()
+		for (let attempt = 0; ; attempt++) {
+			const tools = input.tools!(HELPER_BUDGET, false) // no MCP tools: the helper only reads the repository
+			try {
+				const response = await h.provider.review(buildHelperRequest(question, tools), controller.signal)
+				addUsage(response.usage, h)
+				const a = parseHelperAnswer(response.output)
+				if (a.found) record.answered++
+				return { ...a, seen: tools.log.seen }
+			} catch (error) {
+				const e = asProviderError(error)
+				if (controller.signal.aborted || e.kind === 'cancelled' || !e.retryAfter(attempt, options.maxAttempts)) {
+					record.failed++
+					return null
+				}
+				await sleep(options.backoffMs(attempt, e), controller.signal)
+			} finally {
+				if (run.coverage.lookups && !controller.signal.aborted) addLookups(run.coverage.lookups, tools.log)
+				emit()
+			}
+		}
+	}
+
 	const emit = (): void => {
 		if (!settled) onUpdate(structuredClone(run))
 	}
@@ -687,6 +761,7 @@ export function startRun(
 			await checkNearMisses()
 			await mergeDuplicates()
 			await linkRepeats()
+			await checkQuestions()
 			await verifyBlocking()
 			await checkBotThreads()
 			await settleDisputes()
@@ -1030,9 +1105,12 @@ export function startRun(
 		if (!grouping || retry || overBudget || controller.signal.aborted || run.status !== 'running') return
 		const open = run.findings.filter((f) => !f.heldBack && !f.mergedInto)
 		if (open.length < 2) return
-		const w = [...workers]
-			.filter((x) => !x.stopped && x.member?.status !== 'failed')
-			.sort((a, b) => b.provider.limits.contextWindow - a.provider.limits.contextWindow)[0]
+		// A simple step: the helper groups them when there is one (issue #408).
+		const w =
+			helper ??
+			[...workers]
+				.filter((x) => !x.stopped && x.member?.status !== 'failed')
+				.sort((a, b) => b.provider.limits.contextWindow - a.provider.limits.contextWindow)[0]
 		if (!w) return
 		const { request, labels } = buildMergeRequest(open)
 		if (open.length > labels.size) notice(`Only the first ${labels.size} of ${open.length} findings were checked for duplicates.`)
@@ -1316,6 +1394,32 @@ export function startRun(
 	}
 
 	/**
+	 * A "question" finding the code answers is not a question (issue #408): before it can be posted, the helper looks it
+	 * up. One it answers is held back with the answer, so it is never posted for you and you can still read it. At most
+	 * MAX_QUESTION_CHECKS a run; without a helper nothing is checked.
+	 */
+	async function checkQuestions(): Promise<void> {
+		if (!helper || retry || overBudget || controller.signal.aborted || !open()) return
+		const todo = run.findings.filter((f) => f.severity === 'question' && !f.heldBack && !f.mergedInto && !f.questionChecked)
+		const queue = todo.slice(0, MAX_QUESTION_CHECKS)
+		if (!queue.length) return
+		stage(
+			'questions',
+			`Looking up ${queue.length} question${queue.length === 1 ? '' : 's'} before asking ${queue.length === 1 ? 'it' : 'them'}`,
+		)
+		emit()
+		await Promise.all(
+			queue.map(async (f) => {
+				const a = await askHelper(questionCheck(f))
+				if (controller.signal.aborted || !open()) return
+				f.questionChecked = true
+				if (a?.found) f.heldBack = `The code answers it: ${a.answer}`
+				emit()
+			}),
+		)
+	}
+
+	/**
 	 * Findings on an earlier thread's lines that don't say they repeat it (issue #403): the reviewer that raised each is
 	 * asked whether it is the same problem and what is new since (see repeats.ts). Same with something new: linked to the
 	 * thread, so it goes in it as a reply. Nothing new: held for you. A failed question changes nothing. Not on retries.
@@ -1372,13 +1476,14 @@ export function startRun(
 		const batch = w.pkg?.batches.find((b) => b.excerpts.some((e) => e.id === f.excerptId))
 		const excerpt = batch?.excerpts.find((e) => e.id === f.excerptId)?.text ?? null
 		const labels = new Set(threads.map((t) => t.label))
+		const by = helper ?? w // a simple step: the helper answers it when there is one (issue #408)
 		for (let attempt = 0; ; attempt++) {
 			try {
-				const response = await w.provider.review(
+				const response = await by.provider.review(
 					buildRepeatRequest({ finding: f, threads, excerpt, style: options.style ?? null, viewer: discussion?.viewer ?? null }),
 					controller.signal,
 				)
-				addUsage(response.usage, w)
+				addUsage(response.usage, by)
 				return parseRepeat(response.output, labels)
 			} catch (error) {
 				const e = asProviderError(error)
@@ -1885,6 +1990,7 @@ export function startRun(
 		try {
 			await checkNearMisses()
 			await linkRepeats()
+			await checkQuestions()
 			await verifyBlocking()
 			await settleDisputes()
 			markReplies()

@@ -369,6 +369,10 @@ The same page has **Motion**: follow the system's reduced-motion setting (the de
 
 **Settings → AI providers → Review input limits** sets context lines, characters per request and characters per run. Each run also shrinks the per-request size to fit the selected model's context window, which comes from provider discovery, the catalog, or (for custom endpoints) the value you enter, since servers like Ollama truncate silently past `num_ctx`. If a response reports far fewer input tokens than were sent, the batch is treated as truncated and the files are marked as not reviewed. Content over any limit is listed as skipped, never cut off.
 
+No request uses more than 400,000 tokens of a model's context window, even when the model lists more: models get less precise as their context fills, and the request costs less.
+
+**Helper model** (same page, below _Let the reviewer look things up_) picks a cheaper model, such as Claude Haiku, that reads the repository for the reviewers. A reviewer can ask it to find something ("where is the default currency set?"); it searches and reads the reviewed commit in a short session of its own and answers in a few lines with file and line, so the reviewer's own context stays small. It also groups duplicate findings, checks whether a finding repeats an earlier thread, and looks up each question finding before it is asked: a question the code answers is held back, with the answer, instead of being posted. The reviewers still do the review and the double-check. Its cost counts toward the run and your budgets. It needs lookups on; with **None**, everything works as before.
+
 ## Limits
 
 - A patch over 1 MB or 10,000 changed lines shows a "too large" state with a "Load diff anyway" button. The forced load has a hard limit of 16 MB. AI review skips such files and says so.
