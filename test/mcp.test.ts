@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { CredentialService, type SecretCipher } from '../src/main/ai/credentials.ts'
 import { createReviewTools } from '../src/main/ai/lookup.ts'
-import { expand, looksReadOnly, McpService } from '../src/main/ai/mcp.ts'
+import { expand, fallbackEnv, looksReadOnly, McpService } from '../src/main/ai/mcp.ts'
 import { withExternalTools } from '../src/main/ai/prompt.ts'
 import { reviewerInstructions } from '../src/main/ai/prompt.ts'
 
@@ -178,4 +178,12 @@ test('a server that cannot start is reported, not fatal', async () => {
 	assert.ok(external)
 	assert.equal(external.definitions.length, 0)
 	assert.match(external.failures[0], /^missing: /)
+})
+
+test('the fallback PATH ends with ~/.local/bin, where Claude Code installs claude', () => {
+	const vars = fallbackEnv({ PATH: ['/usr/bin', '/bin'].join(delimiter), HOME: '/h', NOPE: undefined }, '/h')
+	assert.equal(vars.PATH, ['/usr/bin', '/bin', join('/h', '.local', 'bin')].join(delimiter))
+	assert.equal(vars.HOME, '/h')
+	assert.equal('NOPE' in vars, false)
+	assert.equal(fallbackEnv({}, '/h').PATH, join('/h', '.local', 'bin'))
 })
