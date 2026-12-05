@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
@@ -534,25 +534,36 @@ export function safeEnv(vars: Record<string, string>): Record<string, string> {
 let shellVars: Promise<Record<string, string>> | null = null
 
 /**
+ * The app's own variables, for when the login shell cannot be read. Its PATH also gets ~/.local/bin, where Claude
+ * Code's installer puts `claude` and which a Dock-started app's PATH never has.
+ */
+export function fallbackEnv(base: NodeJS.ProcessEnv, home: string): Record<string, string> {
+	const vars = Object.fromEntries(Object.entries(base).filter((e): e is [string, string] => typeof e[1] === 'string'))
+	return { ...vars, PATH: [vars.PATH, join(home, '.local', 'bin')].filter(Boolean).join(delimiter) }
+}
+
+/**
  * The variables of the user's login shell. Apps started from the Dock or Start menu do not get the PATH a terminal has
  * (nvm, Homebrew, volta), so `npx` and friends would not be found; Claude Code's configs also refer to these variables.
  */
 export function shellEnv(): Promise<Record<string, string>> {
 	shellVars ??= new Promise((resolve) => {
-		const fallback = Object.fromEntries(Object.entries(baseEnv).filter((e): e is [string, string] => typeof e[1] === 'string'))
+		const fallback = fallbackEnv(baseEnv, homedir())
 		if (process.platform === 'win32') return resolve(fallback)
 		const shell = process.env.SHELL || '/bin/zsh'
 		// Detached, so the shell gets no controlling terminal. Under `npm run dev` an interactive shell would take over
 		// the terminal and, exec'ing its last command instead of exiting, never hand it back: Ctrl+C would stop working.
 		const options = { timeout: 5000, maxBuffer: 1024 * 1024, windowsHide: true, detached: true }
 		execFile(shell, ['-ilc', 'command env -0'], options, (err, stdout) => {
-			if (err) return resolve(fallback)
 			const vars: Record<string, string> = {}
 			for (const rec of String(stdout).split('\0')) {
 				const i = rec.indexOf('=')
 				if (i > 0) vars[rec.slice(0, i)] = rec.slice(i + 1)
 			}
-			resolve(vars.PATH ? { ...fallback, ...vars } : fallback)
+			if (!err && vars.PATH) return resolve({ ...fallback, ...vars })
+			// Not kept: a shell that was slow once (a cold start) is asked again next time instead of for the whole session.
+			shellVars = null
+			resolve(fallback)
 		})
 	})
 	return shellVars
