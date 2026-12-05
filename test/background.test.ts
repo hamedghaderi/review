@@ -210,6 +210,22 @@ test('background: a resolved thread keeps its replies, where the decision is, ov
 	assert.match(text, /REPLY-END/, 'the answer keeps 600')
 })
 
+test('background: your own comments are marked [you], so a choice you agreed to reads as decided (issue #403)', () => {
+	const b = buildBackground({
+		description: null,
+		issues: [],
+		discussion: discussion({
+			viewer: 'me',
+			threads: [thread('a.ts', true, [comment('Add a transaction?', { author: 'me' }), comment('Out on purpose.', { author: 'pat' })])],
+			conversation: [comment('Makes sense, LGTM', { author: 'me', createdAt: '2026-10-02T00:00:00Z' })],
+		}),
+		pr: { login: 'pat', association: 'MEMBER' },
+	})
+	const text = b.sections[0].text
+	assert.match(text, /- @me \[you\]: Add a transaction\?\n- @pat \[PR author\]: Out on purpose\./)
+	assert.match(text, /- @me \[you\] \(2026-10-02\): Makes sense, LGTM/, 'your last word, so not part of C')
+})
+
 test('background: issues and the conversation stay within their budgets and say what was cut', () => {
 	const long = 'x'.repeat(5000)
 	const b = buildBackground({

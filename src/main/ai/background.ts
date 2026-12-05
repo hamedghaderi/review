@@ -185,6 +185,10 @@ function conversationText(
 	labels: Map<string, EarlierThread>
 } {
 	const threads = d.threads.filter((t) => t.comments.some(visible))
+	// Your own comments are the reviewer's word (issue #403): a choice you agreed to is decided.
+	const you = d.viewer?.toLowerCase() ?? null
+	const role = (author: string | null, association: string | null | undefined, bot?: boolean): string =>
+		author && you && author.toLowerCase() === you ? 'you' : roleOf(author, association, pr, bot)
 	const open = threads.filter((t) => t.resolved !== true)
 	const labels = new Map<string, EarlierThread>()
 	const since = conversationThread(d)
@@ -211,7 +215,7 @@ function conversationText(
 			...shown.map((c, k) =>
 				line(
 					c.author,
-					roleOf(c.author, c.association, pr, c.bot),
+					role(c.author, c.association, c.bot),
 					c.body,
 					null,
 					t.resolved !== true ? OPEN_COMMENT_MAX : k === 0 ? RESOLVED_OPENING_MAX : COMMENT_MAX,
@@ -224,12 +228,12 @@ function conversationText(
 			.filter((r) => r.body.trim())
 			.map((r) => ({
 				at: r.submittedAt,
-				text: line(r.author, roleOf(r.author, r.association, pr, r.bot), `[review: ${r.state.toLowerCase()}] ${r.body}`, r.submittedAt),
+				text: line(r.author, role(r.author, r.association, r.bot), `[review: ${r.state.toLowerCase()}] ${r.body}`, r.submittedAt),
 			})),
 		...d.conversation.filter(visible).map((c) => {
 			const text = line(
 				c.author,
-				roleOf(c.author, c.association, pr, c.bot),
+				role(c.author, c.association, c.bot),
 				c.body,
 				c.createdAt,
 				inC.has(c.id) || recent.has(c.id) ? OPEN_COMMENT_MAX : COMMENT_MAX,

@@ -1,3 +1,4 @@
+import { CLAIMS_RULE } from './prompt.ts'
 import { z } from 'zod'
 import type { Comparison, Finding, FindingLevel, NearMiss, ReviewRule, RiskLevel, RuleEvaluation } from '../../shared/types.ts'
 import type { ContextExcerpt, ContextFact } from './context.ts'
@@ -53,6 +54,10 @@ export function pickNearMisses(
 
 export function nearMissInstructions(lookups: boolean, levels: ReadonlyArray<FindingLevel>): string {
 	return `Another reviewer read the code below while checking one rule of a code review, and decided a place in it is not a problem. Its note says what it saw and why it let it go. Your job is to find out whether that decision is wrong before anyone relies on it. Reviewers often clear a place after reading one path to it and miss another.
+
+- When the note says an earlier review thread settled it ("raised in T8, taken out on purpose"), the decision stands or falls with the claims made in that thread, judged by this rule. A point the rule settles is "safe" here; the missing fix alone is no problem.
+
+${CLAIMS_RULE}
 
 - Work out what the decision depends on, and check it on every path, not only the one the note names: the rest of the function, what the changed code calls, every caller and entry point that reaches it (a queued job, a console command, an API endpoint, a file import, a form), the form and the validation that feed it, controls that work together, subclasses or overrides of what changed, what each caller does with a failure the code can now raise, and state a long-running process keeps (a static cache in a queue worker).${lookups ? ' Use the lookups (read_file, search_code, list_files) for anything the supplied code does not show.' : ' You have only the supplied code.'}
 - "safe": the code shows the decision holds on every path that reaches the place. Name the lines that make it safe. "finding" is null.

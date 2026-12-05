@@ -1034,7 +1034,12 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.1')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.2')
+	// An answer is weighed by whether its claims hold in the code, likelihood and impact included; yours decides a choice (issue #403).
+	assert.ok(REVIEWER_INSTRUCTIONS.includes('Weigh an answer by its claims'))
+	assert.ok(REVIEWER_INSTRUCTIONS.includes('Claims about likelihood or impact count too'))
+	assert.ok(REVIEWER_INSTRUCTIONS.includes('[you] (the reviewer you write for)'))
+	assert.doesNotMatch(REVIEWER_INSTRUCTIONS, /never settles a point, whoever says it/)
 })
 
 test('accepted findings become result-first comments with the disproof and collapsed background', async () => {
@@ -3871,8 +3876,8 @@ test('reviewers who answer a thread differently talk it out: whoever concedes lo
 	assert.equal(withdrawn.status, 'completed', withdrawn.errors.join('; '))
 	assert.equal(debates.length, 2, 'one round, both sides at once')
 	assert.match(debates[0].instructions, /You are the reviewer who raised the finding/)
-	assert.match(debates[0].instructions, /Nobody's word settles it/)
-	assert.match(debates[0].input, /# The thread, oldest first\n- me: This adds\.\n- alice: Out of scope\./)
+	assert.match(debates[0].instructions, /Weigh an answer by its claims/, 'the thread’s claims decide it, not whether the fix is there')
+	assert.match(debates[0].input, /# The thread, oldest first\n- me \[you\]: This adds\.\n- alice: Out of scope\./)
 	assert.match(debates[0].input, /# The agreement \(what the other side would reply in the thread\)\nFair, out of scope\./)
 	assert.match(debates[1].instructions, /You are the reviewer who agreed with the answer in the thread/)
 	assert.equal(withdrawn.findings[0].debate?.outcome, 'withdrawn')
@@ -4038,7 +4043,7 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 	)
 	assert.match(
 		repeat[0].input,
-		/# Thread T1 on src\/app\.ts:3 \(resolved\), oldest first\n- me: This adds[^\n]*\n- alice: Out of scope, leaving it\./,
+		/# Thread T1 on src\/app\.ts:3 \(resolved\), oldest first\n- me \[you\]: This adds[^\n]*\n- alice: Out of scope, leaving it\./,
 	)
 	const f = run.findings[0]
 	assert.deepEqual(f.repeat, { threadId: 'race', outcome: 'linked', why: whyAgain })

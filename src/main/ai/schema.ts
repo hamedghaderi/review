@@ -83,7 +83,9 @@ export const modelFindingSchema = z.object({
 				.describe(
 					'What the thread decided: "agreed" (they accepted it should change), "rejected" (they answered that it is fine, intended or not worth it), "unanswered" (no answer yet), "unclear".',
 				),
-			why_again: z.string().describe('One sentence: what is new since that thread, so this is worth raising again.'),
+			why_again: z
+				.string()
+				.describe('One sentence: what is new since that thread, such as the claim it was answered with that the code shows false.'),
 		})
 		.nullable()
 		.default(null)

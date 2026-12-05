@@ -91,6 +91,13 @@ const finding = (over: Record<string, unknown> = {}) => ({
 })
 const answer = (f: unknown) => ({ verdict: 'problem', reason: 'Traced it.', checked: ['src/a.ts:1-3'], finding: f })
 
+test('a near miss an earlier thread settled is judged by the claims made there, not by the missing fix (issue #403)', async () => {
+	const { nearMissInstructions } = await import('../src/main/ai/nearMiss.ts')
+	const text = nearMissInstructions(true, ['blocking', 'should_fix'])
+	assert.match(text, /stands or falls with the claims made in that thread/)
+	assert.match(text, /Weigh an answer by its claims/)
+})
+
 test('a "problem" becomes a finding only when it is a valid correctness finding on the excerpt; otherwise it reads as unsure', () => {
 	const ok = parseNearMissCheck(answer(finding()), candidate, excerpt, comparison, 'run', ['should_fix'])
 	assert.equal(ok.verdict, 'problem')

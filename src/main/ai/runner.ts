@@ -1375,7 +1375,7 @@ export function startRun(
 		for (let attempt = 0; ; attempt++) {
 			try {
 				const response = await w.provider.review(
-					buildRepeatRequest({ finding: f, threads, excerpt, style: options.style ?? null }),
+					buildRepeatRequest({ finding: f, threads, excerpt, style: options.style ?? null, viewer: discussion?.viewer ?? null }),
 					controller.signal,
 				)
 				addUsage(response.usage, w)
@@ -1438,7 +1438,14 @@ export function startRun(
 				const turns: Array<DebateTurn> = []
 				for (let round = 1; ; round++) {
 					const ask = (side: DebateTurn['side'], w: Worker) =>
-						debateTurn(w, x.finder, { side, finding: x.f, agreement: x.agreement.reply, thread, turns: [...turns] })
+						debateTurn(w, x.finder, {
+							side,
+							finding: x.f,
+							agreement: x.agreement.reply,
+							thread,
+							turns: [...turns],
+							viewer: discussion?.viewer ?? null,
+						})
 					const [mine, theirs] = await Promise.all([ask('finding', x.finder), ask('agreement', x.agreer)])
 					if (controller.signal.aborted || !open()) return
 					turns.push(mine, theirs)
