@@ -3,8 +3,8 @@
 [data-theme='review'] {
 	color-scheme: light dark;
 	--bg: #ffffff;
-	--chrome: #f7f7fa;
-	--panel: #fafafd;
+	--chrome: #f3f3f6;
+	--panel: #f3f3f6;
 	--text: #262631;
 	--text-2: #6b6b7b;
 	--border: #e4e4ec;
@@ -41,16 +41,16 @@
 @media (prefers-color-scheme: dark) {
 	:root,
 	[data-theme='review'] {
-		--bg: #18191f;
-		--chrome: #202128;
-		--panel: #1c1d24;
-		--text: #e7e7ed;
+		--bg: #131317;
+		--chrome: #0b0b0e;
+		--panel: #0b0b0e;
+		--text: #ececf1;
 		--text-2: #9a9aab;
-		--border: #2e2f38;
-		--border-strong: #3b3c47;
-		--hover: #272832;
-		--track: #141519;
-		--track-on: #2c2d37;
+		--border: #26262e;
+		--border-strong: #34343e;
+		--hover: #1d1d24;
+		--track: #17171c;
+		--track-on: #26262e;
 		--track-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
 		--accent: #9b80ff;
 		--accent-text: #16161c;
@@ -71,6 +71,19 @@
 		--gh-soft: #1b2635;
 		--ok: #6fd191;
 	}
+}
+
+/*
+ * The calm look (issue #384): regions are told apart by shade and controls have no outline, so these lines are
+ * transparent; the high-contrast theme draws them (themes.css). The selected-item pill and filled fields are mixed from
+ * each theme's own text colour, so they suit every theme; [data-theme] recomputes them inside a theme preview.
+ */
+:root,
+[data-theme] {
+	--control-border: transparent;
+	--region-line: transparent;
+	--pill: color-mix(in srgb, var(--text) 10%, transparent);
+	--field: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
 /*
@@ -187,14 +200,18 @@ textarea {
 .btn {
 	height: 26px;
 	padding: 0 10px;
-	border: 1px solid var(--border-strong);
+	border: 1px solid var(--control-border);
 	border-radius: 6px;
-	background: var(--bg);
+	background: var(--field);
 	cursor: pointer;
 	white-space: nowrap;
 }
+/* In the bars around the code, buttons sit flat, like an editor's toolbar; elsewhere a soft fill shows they're buttons. */
+:where(.header, .target-bar, .file-head) .btn {
+	background: transparent;
+}
 .btn:hover:not(:disabled) {
-	background: var(--hover);
+	background: var(--pill);
 }
 .btn:disabled {
 	opacity: 0.5;
@@ -255,15 +272,43 @@ textarea {
 select,
 input[type='search'] {
 	height: 26px;
-	border: 1px solid var(--border-strong);
+	border: 1px solid var(--control-border);
 	border-radius: 6px;
-	background: var(--bg);
+	background: var(--field);
 	padding: 0 6px;
 	min-width: 0;
 }
+/* A thin outlined box that fills with the accent when ticked: the native one is a heavy grey block in dark themes. */
 input[type='checkbox'] {
-	accent-color: var(--accent);
+	appearance: none;
+	flex-shrink: 0;
+	position: relative;
+	width: 14px;
+	height: 14px;
 	margin: 0;
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1.5px var(--text-2);
+	cursor: pointer;
+	vertical-align: middle;
+}
+input[type='checkbox']:checked {
+	background: var(--accent);
+	box-shadow: none;
+}
+input[type='checkbox']:checked::after {
+	content: '';
+	position: absolute;
+	left: 4.5px;
+	top: 1.5px;
+	width: 3.5px;
+	height: 7.5px;
+	border: solid var(--accent-text);
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+input[type='checkbox']:disabled {
+	opacity: 0.5;
+	cursor: default;
 }
 .pill {
 	display: inline-flex;
@@ -293,6 +338,7 @@ input[type='checkbox'] {
 .app {
 	display: flex;
 	height: 100%;
+	background: var(--chrome);
 }
 /* Everything right of the sidebar. */
 .app-main {
@@ -310,7 +356,7 @@ input[type='checkbox'] {
 	min-height: 44px;
 	padding: 8px 10px;
 	background: var(--chrome);
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--region-line);
 	flex-shrink: 0;
 	min-width: 0;
 }
@@ -453,11 +499,16 @@ input[type='checkbox'] {
 	display: flex;
 	flex-direction: column;
 }
+/* The code sits on a card of its own shade, inset from the window's. */
 .center {
 	flex: 1;
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
+	margin: 0 6px 6px;
+	border-radius: 10px;
+	background: var(--bg);
+	overflow: hidden;
 }
 /*
  * A 1px line with an 11px grab area. The extra width lies over the right-hand panel's left edge, which has no
@@ -476,7 +527,7 @@ input[type='checkbox'] {
 	content: '';
 	position: absolute;
 	inset: 0 8px 0 2px;
-	background: var(--border);
+	background: var(--region-line);
 }
 .splitter:hover::after {
 	background: var(--accent-line);
@@ -494,10 +545,10 @@ input[type='checkbox'] {
 	overflow-y: auto;
 }
 .panel-strip.left {
-	border-right: 1px solid var(--border);
+	border-right: 1px solid var(--region-line);
 }
 .panel-strip.right {
-	border-left: 1px solid var(--border);
+	border-left: 1px solid var(--region-line);
 }
 .strip-btn {
 	width: 32px;
@@ -635,13 +686,14 @@ input[type='checkbox'] {
 	flex-direction: column;
 	gap: 6px;
 	padding: 8px;
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--region-line);
 }
+/* A choice of a few: the selected one is a filled pill, the others plain text. */
 .seg {
 	display: flex;
-	border: 1px solid var(--border-strong);
+	gap: 2px;
+	border: 1px solid var(--control-border);
 	border-radius: 6px;
-	overflow: hidden;
 }
 .seg button {
 	flex: 1;
@@ -652,13 +704,15 @@ input[type='checkbox'] {
 	cursor: pointer;
 	white-space: nowrap;
 	padding: 0 4px;
+	border-radius: 6px;
+	color: var(--text-2);
 }
-.seg button + button {
-	border-left: 1px solid var(--border-strong);
+.seg button:hover:not(:disabled) {
+	color: var(--text);
 }
 .seg button.on {
-	background: var(--accent-soft);
-	color: var(--accent);
+	background: var(--pill);
+	color: var(--text);
 }
 .tree-actions {
 	display: flex;
@@ -767,8 +821,7 @@ input[type='checkbox'] {
 	gap: 8px;
 	height: 36px;
 	padding: 0 10px;
-	border-bottom: 1px solid var(--border);
-	background: var(--chrome);
+	border-bottom: 1px solid var(--region-line);
 	flex-shrink: 0;
 }
 .diff-path {
@@ -778,8 +831,7 @@ input[type='checkbox'] {
 .file-head {
 	container-type: inline-size;
 	padding: 0 12px;
-	border-bottom: 1px solid var(--border);
-	background: var(--chrome);
+	border-bottom: 1px solid var(--region-line);
 	flex-shrink: 0;
 }
 .fh-top {
@@ -850,8 +902,8 @@ input[type='checkbox'] {
 	stroke-width: 1.6;
 }
 .fh-next:not(:disabled) {
-	border-color: var(--accent-line);
 	background: var(--accent-soft);
+	color: var(--accent);
 }
 .file-head .viewed-toggle {
 	flex-shrink: 0;
@@ -864,13 +916,13 @@ input[type='checkbox'] {
 	align-items: center;
 	gap: 12px;
 	height: 32px;
-	border-top: 1px solid var(--border);
+	border-top: 1px solid var(--region-line);
 	font-size: 12px;
 }
 .fh-sub > .nav {
 	gap: 6px;
 	padding-left: 12px;
-	border-left: 1px solid var(--border-strong);
+	border-left: 1px solid var(--region-line);
 }
 .fh-sub > .nav:first-child {
 	padding-left: 0;
@@ -1424,7 +1476,7 @@ a.ic-state:hover {
 	height: 36px;
 	padding: 0 12px;
 	font-weight: 600;
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--region-line);
 	flex-shrink: 0;
 }
 .comments-list {
@@ -1675,6 +1727,9 @@ a.ic-state:hover {
 .tab-scroll > .tabs {
 	position: relative; /* the tabs' offsetLeft is measured from the start of the row */
 	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 0 6px;
 	flex: 1;
 	min-width: 0;
 	height: 100%;
@@ -1716,12 +1771,12 @@ a.ic-state:hover {
 }
 .tab-strip .tabs button {
 	flex: 1 0 auto;
-	height: 100%;
-	padding: 0 7px;
+	height: 28px;
+	padding: 0 8px;
 	white-space: nowrap;
 	font-size: 12px;
 	border: 0;
-	border-bottom: 2px solid transparent;
+	border-radius: 6px;
 	background: transparent;
 	font-weight: 600;
 	cursor: pointer;
@@ -1731,9 +1786,12 @@ a.ic-state:hover {
 	gap: 4px;
 	color: var(--text-2);
 }
+.tab-strip .tabs button:hover {
+	color: var(--text);
+}
 .tab-strip .tabs button.on {
 	color: var(--text);
-	border-bottom-color: var(--accent);
+	background: var(--pill);
 }
 .side.right > .notice {
 	border: 0;
@@ -1847,10 +1905,7 @@ a.ic-state:hover {
 }
 .seg.soft {
 	gap: 2px;
-	padding: 3px;
-	border: 0;
 	border-radius: 8px;
-	background: var(--track);
 }
 .seg.soft button {
 	height: 26px;
@@ -1859,8 +1914,7 @@ a.ic-state:hover {
 	color: var(--text-2);
 }
 .seg.soft button.on {
-	background: var(--track-on);
-	box-shadow: var(--track-shadow);
+	background: var(--pill);
 	color: var(--text);
 }
 .seg.soft button:disabled {
@@ -5535,7 +5589,7 @@ textarea.style-edit {
 	padding: 6px;
 	gap: 4px;
 	background: var(--chrome);
-	border-right: 1px solid var(--border);
+	border-right: 1px solid var(--region-line);
 }
 .sidebar.collapsed {
 	width: 48px;
@@ -5557,7 +5611,7 @@ textarea.style-edit {
 	flex-direction: column;
 	gap: 1px;
 	padding-top: 4px;
-	border-top: 1px solid var(--border);
+	border-top: 1px solid var(--region-line);
 }
 .side-item {
 	display: flex;
@@ -5906,8 +5960,8 @@ textarea.style-edit {
 	min-width: 0;
 	min-height: 34px;
 	padding: 4px 12px;
-	background: var(--panel);
-	border-bottom: 1px solid var(--border);
+	background: var(--chrome);
+	border-bottom: 1px solid var(--region-line);
 	flex-shrink: 0;
 }
 .target-bar > * {
@@ -5997,7 +6051,7 @@ textarea.style-edit {
 	flex-direction: column;
 	gap: 10px;
 	padding: 12px 12px 0;
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--region-line);
 }
 .fl-head h2 {
 	margin: 0;
@@ -6010,9 +6064,9 @@ textarea.style-edit {
 	gap: 6px;
 	height: 30px;
 	padding: 0 8px;
-	border: 1px solid var(--border-strong);
-	border-radius: 6px;
-	background: var(--bg);
+	border: 1px solid var(--control-border);
+	border-radius: 8px;
+	background: var(--field);
 	color: var(--text-2);
 }
 .fl-search:focus-within {
@@ -6034,14 +6088,15 @@ textarea.style-edit {
 }
 .fl-tabs {
 	display: flex;
+	gap: 2px;
+	padding-bottom: 8px;
 }
 .fl-tabs button {
 	flex: 1;
-	height: 32px;
+	height: 28px;
 	padding: 0 4px;
-	margin-bottom: -1px;
 	border: 0;
-	border-bottom: 2px solid transparent;
+	border-radius: 6px;
 	background: transparent;
 	color: var(--text-2);
 	font-size: 12px;
@@ -6052,8 +6107,8 @@ textarea.style-edit {
 	color: var(--text);
 }
 .fl-tabs button.on {
-	color: var(--accent);
-	border-bottom-color: var(--accent);
+	color: var(--text);
+	background: var(--pill);
 	font-weight: 600;
 }
 .fl-rows {
@@ -6064,14 +6119,14 @@ textarea.style-edit {
 .fl-row {
 	display: flex;
 	align-items: stretch;
-	border-bottom: 1px solid var(--border);
+	margin: 0 6px 2px;
+	border-radius: 8px;
 }
 .fl-row:hover {
 	background: var(--hover);
 }
 .fl-row.selected {
-	background: var(--accent-soft);
-	box-shadow: inset 3px 0 0 var(--accent);
+	background: var(--pill);
 }
 .fl-check {
 	display: flex;
@@ -6142,7 +6197,7 @@ textarea.style-edit {
 	align-items: center;
 	gap: 10px;
 	padding: 10px 12px;
-	border-top: 1px solid var(--border);
+	border-top: 1px solid var(--region-line);
 }
 .fl-progress {
 	flex: 1;
@@ -7617,7 +7672,7 @@ body.resizing-y * {
 	height: 22px;
 	padding: 0 12px;
 	border: 0;
-	border-top: 1px solid var(--border);
+	border-top: 1px solid var(--region-line);
 	background: var(--chrome);
 	color: var(--text-2);
 	font-size: 11px;
