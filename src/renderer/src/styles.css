@@ -481,6 +481,88 @@ input[type='checkbox'] {
 .splitter:hover::after {
 	background: var(--accent-line);
 }
+/* A minimised panel (issue #384): a column of icons with counts; each opens the panel on that part. */
+.panel-strip {
+	flex-shrink: 0;
+	width: 40px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	padding: 6px 0;
+	background: var(--panel);
+	overflow-y: auto;
+}
+.panel-strip.left {
+	border-right: 1px solid var(--border);
+}
+.panel-strip.right {
+	border-left: 1px solid var(--border);
+}
+.strip-btn {
+	width: 32px;
+	min-height: 32px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	padding: 6px 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--text-2);
+	cursor: pointer;
+}
+.strip-btn:hover {
+	background: var(--hover);
+	color: var(--text);
+}
+.strip-count {
+	font-size: 11px;
+	line-height: 1;
+}
+.btn.panel-min {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	padding: 0;
+	color: var(--text-2);
+}
+.btn.panel-min:hover {
+	color: var(--text);
+}
+.tab-strip > .panel-min {
+	margin: 0 4px;
+}
+.fl-title {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+}
+.tree-search {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.tree-search > .search {
+	flex: 1;
+	min-width: 0;
+}
+/* The top bar's layout buttons: a panel that is showing has its icon in full colour. */
+.btn.layout-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	padding: 0;
+	color: var(--text-2);
+}
+.btn.layout-btn[aria-pressed='true'] {
+	color: var(--text);
+}
 .empty {
 	flex: 1;
 	display: flex;
@@ -1582,7 +1664,15 @@ a.ic-state:hover {
 }
 /* Tab labels stay on one line; a panel too narrow for all of them scrolls sideways, with an arrow on each side
    that has tabs out of sight (TabStrip). */
-.tab-strip > .tabs {
+/* The tabs and their edge arrows; anything after it (a minimise button) stays put while the tabs scroll. */
+.tab-scroll {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+}
+.tab-scroll > .tabs {
 	position: relative; /* the tabs' offsetLeft is measured from the start of the row */
 	display: flex;
 	flex: 1;
@@ -1592,8 +1682,8 @@ a.ic-state:hover {
 	scrollbar-width: none;
 	scroll-padding-inline: 24px;
 }
-.tab-strip > .tabs.dragging,
-.tab-strip > .tabs.dragging button {
+.tab-scroll > .tabs.dragging,
+.tab-scroll > .tabs.dragging button {
 	cursor: grabbing;
 	user-select: none;
 }

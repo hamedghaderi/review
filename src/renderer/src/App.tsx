@@ -117,6 +117,7 @@ import { ExplainChange } from './ExplainChange.tsx'
 import { EmptyFigure } from './EmptyFigure.tsx'
 import { WhatsNew } from './WhatsNew.tsx'
 import { TabStrip } from './TabStrip.tsx'
+import { FilesPanel, ICONS, LayoutButtons, MinimiseButton, PANEL_STATES, PanelStrip, shown, type PanelState } from './Panels.tsx'
 import { BranchRef } from './BranchRef.tsx'
 import type { NotesRange } from '../../shared/releases.ts'
 import { isKey, keyLabel, useKeymap } from './keymap.ts'
@@ -239,6 +240,23 @@ export function App() {
 	const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null)
 	const left = usePanelWidth('panel.left', 280, 180, 600)
 	const right = usePanelWidth('panel.right', 320, 220, 1400)
+	// The changed files list and the side panel: open, minimised to a strip, or hidden; focus mode hides both and the
+	// sidebar (issue #384). Showing a panel leaves focus mode, so a panel's button always does what its icon shows.
+	const [filesPanel, setFilesPanel] = useStored<PanelState>('panel.files', 'open', PANEL_STATES)
+	const [sidePanel, setSidePanel] = useStored<PanelState>('panel.side', 'open', PANEL_STATES)
+	const [focusMode, setFocusMode] = useStored<'off' | 'on'>('focus', 'off', ['off', 'on'])
+	const focus = focusMode === 'on'
+	const togglePanel = (state: PanelState, set: (s: PanelState) => void): void => {
+		setFocusMode('off')
+		set(focus || state === 'hidden' ? 'open' : 'hidden')
+	}
+	const layout = {
+		files: () => togglePanel(filesPanel, setFilesPanel),
+		side: () => togglePanel(sidePanel, setSidePanel),
+		focus: () => setFocusMode(focus ? 'off' : 'on'),
+	}
+	const layoutRef = useRef(layout)
+	layoutRef.current = layout
 
 	const reviewRef = useRef<Review | null>(null)
 	reviewRef.current = review
@@ -969,6 +987,9 @@ export function App() {
 			if (!sessionRef.current) return
 			if (isKey(e, 'quickOpen')) return run(() => setPaletteOpen(true))
 			if (isKey(e, 'runDrawer')) return run(toggleDrawer)
+			if (isKey(e, 'filesPanel')) return run(layoutRef.current.files)
+			if (isKey(e, 'sidePanel')) return run(layoutRef.current.side)
+			if (isKey(e, 'focusMode')) return run(layoutRef.current.focus)
 			const list = tabsRef.current
 			const n = [1, 2, 3, 4, 5, 6, 7, 8].find((i) => isKey(e, `repo${i}`))
 			const tab = n ? list[n - 1] : isKey(e, 'repoLast') ? list[list.length - 1] : undefined
@@ -1586,6 +1607,10 @@ export function App() {
 		const f = aiRuns.flatMap((r) => r.findings).find((x) => x.id === findingId)
 		if (!f) return
 		setRightTab('findings')
+		if (focus || sidePanel !== 'open') {
+			setFocusMode('off')
+			setSidePanel('open')
+		}
 		setSelectedFinding(f)
 	}
 
@@ -2100,36 +2125,43 @@ export function App() {
 		return session.reviews.filter((r) => targetKey(targetOf(r)) === key)
 	}, [comparison, session])
 
+	// Focus mode only acts on a review; Browse, Home and the other pages keep the sidebar.
+	const focusing = focus && view === 'review' && !home && !page && !!comparison
+	const filesShown = shown(filesPanel, focusing)
+	const sideShown = shown(sidePanel, focusing)
+
 	return (
 		<MentionProvider value={mentions}>
 			<div className="app">
-				<Sidebar
-					collapsed={sidebar === 'collapsed'}
-					tabs={tabs}
-					activeId={session?.repo.id ?? null}
-					page={page}
-					homeCount={homeInbox ? homeCount(homeInbox.prs) : 0}
-					github={github}
-					githubText={githubStatusText(github)}
-					error={tabError}
-					extensionHint={linked === 'no' ? { url: EXTENSION_URL } : null}
-					runs={elsewhere}
-					onOpenRun={(run) => void openRunReview(run)}
-					onDismissRun={(id) => updateElsewhere((list) => list.filter((e) => e.run.id !== id))}
-					onToggle={() => setSidebar(sidebar === 'collapsed' ? 'expanded' : 'collapsed')}
-					onHome={() => setHome(true)}
-					onOutcomes={() => setPage('outcomes')}
-					onSelect={(id) => {
-						setHome(false)
-						void switchRepo(id)
-					}}
-					onClose={(id) => void closeTab(id)}
-					onOpen={() => void openRepo()}
-					onGitHub={() => openSettings('github')}
-					onSettings={() => openSettings()}
-					onFeedback={() => setFeedbackOpen(true)}
-					onDismissError={() => setTabError(null)}
-				/>
+				{!focusing && (
+					<Sidebar
+						collapsed={sidebar === 'collapsed'}
+						tabs={tabs}
+						activeId={session?.repo.id ?? null}
+						page={page}
+						homeCount={homeInbox ? homeCount(homeInbox.prs) : 0}
+						github={github}
+						githubText={githubStatusText(github)}
+						error={tabError}
+						extensionHint={linked === 'no' ? { url: EXTENSION_URL } : null}
+						runs={elsewhere}
+						onOpenRun={(run) => void openRunReview(run)}
+						onDismissRun={(id) => updateElsewhere((list) => list.filter((e) => e.run.id !== id))}
+						onToggle={() => setSidebar(sidebar === 'collapsed' ? 'expanded' : 'collapsed')}
+						onHome={() => setHome(true)}
+						onOutcomes={() => setPage('outcomes')}
+						onSelect={(id) => {
+							setHome(false)
+							void switchRepo(id)
+						}}
+						onClose={(id) => void closeTab(id)}
+						onOpen={() => void openRepo()}
+						onGitHub={() => openSettings('github')}
+						onSettings={() => openSettings()}
+						onFeedback={() => setFeedbackOpen(true)}
+						onDismissError={() => setTabError(null)}
+					/>
+				)}
 				<div className="app-main">
 					{cloning && (
 						<div className="notice link-notice" role="status">
@@ -2259,6 +2291,18 @@ export function App() {
 												/>
 											)}
 										</div>
+									)}
+									{view === 'review' && comparison && review && (
+										<LayoutButtons
+											files={filesShown}
+											drawer={drawerOpen}
+											side={sideShown}
+											focus={focusing}
+											onFiles={layout.files}
+											onDrawer={toggleDrawer}
+											onSide={layout.side}
+											onFocus={layout.focus}
+										/>
 									)}
 									{view === 'review' && review && (
 										<>
@@ -2730,6 +2774,8 @@ export function App() {
 											activeDraftId={activeDraftId}
 											drafts={draftHandlers}
 											leftWidth={left.width}
+											filesPanel={filesShown}
+											onFilesPanel={setFilesPanel}
 											onSplitter={left.start(1)}
 											onStep={stepCommit}
 											onAllChanges={() => void showCommit(null)}
@@ -2748,18 +2794,27 @@ export function App() {
 										/>
 									) : (
 										<>
-											<aside className="side left" {...pane('Changed files')} style={{ width: left.width }}>
-												<FileTree
-													files={comparison.files}
-													selected={selected}
-													viewed={viewed}
-													commented={commented}
-													onSelect={selectFile}
-													onToggleViewed={(k) => change((r) => ops.setViewed(r, k, !viewed.has(k)))}
-													onNextUnreviewed={nextUnreviewed}
-												/>
-											</aside>
-											<Splitter onPointerDown={left.start(1)} />
+											<FilesPanel
+												state={filesShown}
+												label="Changed files"
+												count={comparison.files.length}
+												width={left.width}
+												onSplitter={left.start(1)}
+												onState={setFilesPanel}
+											>
+												{(onMinimise) => (
+													<FileTree
+														files={comparison.files}
+														selected={selected}
+														viewed={viewed}
+														commented={commented}
+														onSelect={selectFile}
+														onToggleViewed={(k) => change((r) => ops.setViewed(r, k, !viewed.has(k)))}
+														onNextUnreviewed={nextUnreviewed}
+														onMinimise={onMinimise}
+													/>
+												)}
+											</FilesPanel>
 											<section className="center" {...pane('Code')}>
 												{comparison.files.length === 0 ? (
 													<div className="empty">
@@ -2857,173 +2912,222 @@ export function App() {
 											</section>
 										</>
 									)}
-									<Splitter onPointerDown={right.start(-1)} />
-									<aside className="side right" {...pane('Review panel')} style={{ width: right.width }}>
-										<TabStrip active={rightTab}>
-											<button
-												role="tab"
-												aria-selected={rightTab === 'comments'}
-												className={rightTab === 'comments' ? 'on' : ''}
-												onClick={() => setRightTab('comments')}
-											>
-												My comments <span className="count">{review.comments.length}</span>
-											</button>
-											<button
-												role="tab"
-												aria-selected={rightTab === 'findings'}
-												className={rightTab === 'findings' ? 'on' : ''}
-												onClick={() => setRightTab('findings')}
-											>
-												Findings <span className="count">{aiRuns[aiRuns.length - 1]?.findings.length ?? 0}</span>
-												{activeRun && <BlockMark activity="reasoning" size={14} label="AI review running" />}
-											</button>
-											<button
-												role="tab"
-												aria-selected={rightTab === 'description'}
-												className={rightTab === 'description' ? 'on' : ''}
-												onClick={() => setRightTab('description')}
-												title={
-													isPrReview
-														? 'The pull request description, as GitHub shows it; edit it here. The AI can explain the change.'
-														: 'What this change is for, explained by the AI'
-												}
-											>
-												{isPrReview ? 'Description' : 'About'}
-											</button>
-											{isPrReview && (
-												<button
-													role="tab"
-													aria-selected={rightTab === 'github'}
-													className={rightTab === 'github' ? 'on' : ''}
-													onClick={() => setRightTab('github')}
-													title="Existing review threads, reviews and conversation on GitHub (read-only)"
+									{sideShown === 'min' && (
+										<PanelStrip
+											side="right"
+											label="Side panel"
+											onExpand={() => setSidePanel('open')}
+											items={[
+												{ id: 'comments', label: 'My comments', icon: ICONS.comments, count: review.comments.length },
+												{
+													id: 'findings',
+													label: 'Findings',
+													icon: ICONS.findings,
+													count: aiRuns[aiRuns.length - 1]?.findings.length ?? 0,
+													extra: activeRun ? <BlockMark activity="reasoning" size={12} label="AI review running" /> : undefined,
+												},
+												{ id: 'description', label: isPrReview ? 'Description' : 'About', icon: ICONS.about },
+												...(isPrReview
+													? [
+															{
+																id: 'github',
+																label: 'GitHub',
+																icon: ICONS.github,
+																count: threads.filter((t) => t.resolved !== true).length,
+															},
+														]
+													: []),
+												{
+													id: 'context',
+													label: 'Context',
+													icon: ICONS.context,
+													count: review.context
+														? review.context.files.length + (review.context.images?.length ?? 0) + (review.context.notes.trim() ? 1 : 0)
+														: 0,
+												},
+											].map((it) => ({
+												...it,
+												onClick: () => {
+													setRightTab(it.id as typeof rightTab)
+													setSidePanel('open')
+												},
+											}))}
+										/>
+									)}
+									{sideShown === 'open' && (
+										<>
+											<Splitter onPointerDown={right.start(-1)} />
+											<aside className="side right" {...pane('Review panel')} style={{ width: right.width }}>
+												<TabStrip
+													active={rightTab}
+													end={<MinimiseButton side="right" label="side panel" onClick={() => setSidePanel('min')} />}
 												>
-													GitHub <span className="count">{threads.filter((t) => t.resolved !== true).length}</span>
-													{current?.loading && <span className="spinner small" aria-label="loading" />}
-												</button>
-											)}
-											<button
-												role="tab"
-												aria-selected={rightTab === 'context'}
-												className={rightTab === 'context' ? 'on' : ''}
-												onClick={() => setRightTab('context')}
-												title="Notes and files you give the AI reviewer"
-											>
-												Context
-												{!!review.context && (
-													<span className="count">
-														{review.context.files.length + (review.context.images?.length ?? 0) + (review.context.notes.trim() ? 1 : 0)}
-													</span>
-												)}
-											</button>
-										</TabStrip>
-										{aiError && (
-											<button className="notice" onClick={() => setAiError(null)} title="Dismiss">
-												{aiError} ✕
-											</button>
-										)}
-										<PanelBoundary resetKey={`${comparison?.id ?? ''}|${rightTab}`}>
-											{rightTab === 'context' ? (
-												<ContextPanel
-													context={review.context ?? null}
-													isPr={isPrReview}
-													onNotes={(notes) => change((r) => ops.setContextNotes(r, notes))}
-													onAddFiles={(f) => change((r) => ops.addContextFiles(r, f))}
-													onRemoveFile={(id) => change((r) => ops.removeContextFile(r, id))}
-													onAddImages={(i) => change((r) => ops.addContextImages(r, i))}
-													onRemoveImage={(id) => change((r) => ops.removeContextImage(r, id))}
-												/>
-											) : rightTab === 'description' && isPrReview && session && comparison ? (
-												<DescriptionPanel
-													repoId={session.repo.id}
-													reviewId={comparison.id}
-													onConnect={() => openSettings('github')}
-													explain={explainPanel}
-												/>
-											) : rightTab === 'description' ? (
-												<div className="comments description">{explainPanel}</div>
-											) : rightTab === 'github' && isPrReview ? (
-												<DiscussionPanel
-													discussion={current?.value ?? null}
-													loading={!!current?.loading}
-													files={files}
-													onRefresh={() => session && comparison && loadDiscussion(session.repo.id, comparison.id)}
-													onOpen={openThread}
-													onConnect={() => openSettings('github')}
-													botChecks={botChecks}
-													suggest={suggest}
-													onReply={replyToThread}
-													onWalk={suggestedThreads.length ? openWalk : undefined}
-												/>
-											) : rightTab === 'comments' || rightTab === 'github' ? (
-												<CommentsPanel
-													comments={review.comments}
-													drafts={review.drafts}
-													files={files}
-													unsent={isPrReview ? ops.unsentIds(review) : null}
-													replied={
-														isPrReview
-															? new Set(
-																	review.comments
-																		.filter((c) => {
-																			const t = ownThread(threads, ownIds(c.id))
-																			return !!t && hasReply(t)
-																		})
-																		.map((c) => c.id),
-																)
-															: null
-													}
-													onOpen={openItem}
-												/>
-											) : (
-												<>
-													<NoteSuggestionBanner repoId={session.repo.id} onOpenNotes={() => openSettings('notes')} />
-													<FindingsPanel
-														runs={aiRuns}
-														review={review}
-														roots={roots}
-														files={files}
-														aiProblem={aiProblem}
-														threads={threads}
-														selectedFindingId={selectedFinding?.id ?? null}
-														onRetryRules={activeRun ? null : (run, rules) => void retryRules(run, rules)}
-														onStop={(run) => void window.review.cancelAiReview(run.id)}
-														onOpen={openFinding}
-														onOpenRef={openRef}
-														onAccept={acceptFinding}
-														onAsk={askFinding}
-														onVerify={verifyFinding}
-														onWriteTest={writeFindingTest}
-														onCheckFixed={checkFixed}
-														loadFixedPatch={(run, g) => window.review.fixedPatch(session.repo.id, comparison.id, run.id, g.finding.id)}
-														goneThread={(g) => {
-															// The comment made from it came along as a plain comment, keeping where it was published.
-															const c = g.comment ? review.comments.find((x) => (x.carried?.originId ?? x.id) === g.comment) : undefined
-															return c ? ownThread(threads, ownIds(c.id)) : null
-														}}
-														onResolveThread={
-															comparison.pr
-																? async (threadId) => {
-																		const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, '', true)
-																		if (!r.ok) return r.error.message
-																		loadDiscussion(session.repo.id, comparison.id)
-																		return null
-																	}
-																: undefined
+													<button
+														role="tab"
+														aria-selected={rightTab === 'comments'}
+														className={rightTab === 'comments' ? 'on' : ''}
+														onClick={() => setRightTab('comments')}
+													>
+														My comments <span className="count">{review.comments.length}</span>
+													</button>
+													<button
+														role="tab"
+														aria-selected={rightTab === 'findings'}
+														className={rightTab === 'findings' ? 'on' : ''}
+														onClick={() => setRightTab('findings')}
+													>
+														Findings <span className="count">{aiRuns[aiRuns.length - 1]?.findings.length ?? 0}</span>
+														{activeRun && <BlockMark activity="reasoning" size={14} label="AI review running" />}
+													</button>
+													<button
+														role="tab"
+														aria-selected={rightTab === 'description'}
+														className={rightTab === 'description' ? 'on' : ''}
+														onClick={() => setRightTab('description')}
+														title={
+															isPrReview
+																? 'The pull request description, as GitHub shows it; edit it here. The AI can explain the change.'
+																: 'What this change is for, explained by the AI'
 														}
-														askModelPicker={askModelPicker}
-														onDismiss={(f, reason) => {
-															change((r) => ops.setFindingDecision(r, f.id, 'dismissed', { reason }))
-															if (selectedFinding?.id === f.id) setSelectedFinding(null)
-														}}
-														onNote={(f, note) => change((r) => ops.setDismissNote(r, f.id, note))}
-														onRestore={(f) => change((r) => ops.setFindingDecision(r, f.id, 'open'))}
-														onOpenNotes={() => openSettings('notes')}
-													/>
-												</>
-											)}
-										</PanelBoundary>
-									</aside>
+													>
+														{isPrReview ? 'Description' : 'About'}
+													</button>
+													{isPrReview && (
+														<button
+															role="tab"
+															aria-selected={rightTab === 'github'}
+															className={rightTab === 'github' ? 'on' : ''}
+															onClick={() => setRightTab('github')}
+															title="Existing review threads, reviews and conversation on GitHub (read-only)"
+														>
+															GitHub <span className="count">{threads.filter((t) => t.resolved !== true).length}</span>
+															{current?.loading && <span className="spinner small" aria-label="loading" />}
+														</button>
+													)}
+													<button
+														role="tab"
+														aria-selected={rightTab === 'context'}
+														className={rightTab === 'context' ? 'on' : ''}
+														onClick={() => setRightTab('context')}
+														title="Notes and files you give the AI reviewer"
+													>
+														Context
+														{!!review.context && (
+															<span className="count">
+																{review.context.files.length + (review.context.images?.length ?? 0) + (review.context.notes.trim() ? 1 : 0)}
+															</span>
+														)}
+													</button>
+												</TabStrip>
+												{aiError && (
+													<button className="notice" onClick={() => setAiError(null)} title="Dismiss">
+														{aiError} ✕
+													</button>
+												)}
+												<PanelBoundary resetKey={`${comparison?.id ?? ''}|${rightTab}`}>
+													{rightTab === 'context' ? (
+														<ContextPanel
+															context={review.context ?? null}
+															isPr={isPrReview}
+															onNotes={(notes) => change((r) => ops.setContextNotes(r, notes))}
+															onAddFiles={(f) => change((r) => ops.addContextFiles(r, f))}
+															onRemoveFile={(id) => change((r) => ops.removeContextFile(r, id))}
+															onAddImages={(i) => change((r) => ops.addContextImages(r, i))}
+															onRemoveImage={(id) => change((r) => ops.removeContextImage(r, id))}
+														/>
+													) : rightTab === 'description' && isPrReview && session && comparison ? (
+														<DescriptionPanel
+															repoId={session.repo.id}
+															reviewId={comparison.id}
+															onConnect={() => openSettings('github')}
+															explain={explainPanel}
+														/>
+													) : rightTab === 'description' ? (
+														<div className="comments description">{explainPanel}</div>
+													) : rightTab === 'github' && isPrReview ? (
+														<DiscussionPanel
+															discussion={current?.value ?? null}
+															loading={!!current?.loading}
+															files={files}
+															onRefresh={() => session && comparison && loadDiscussion(session.repo.id, comparison.id)}
+															onOpen={openThread}
+															onConnect={() => openSettings('github')}
+															botChecks={botChecks}
+															suggest={suggest}
+															onReply={replyToThread}
+															onWalk={suggestedThreads.length ? openWalk : undefined}
+														/>
+													) : rightTab === 'comments' || rightTab === 'github' ? (
+														<CommentsPanel
+															comments={review.comments}
+															drafts={review.drafts}
+															files={files}
+															unsent={isPrReview ? ops.unsentIds(review) : null}
+															replied={
+																isPrReview
+																	? new Set(
+																			review.comments
+																				.filter((c) => {
+																					const t = ownThread(threads, ownIds(c.id))
+																					return !!t && hasReply(t)
+																				})
+																				.map((c) => c.id),
+																		)
+																	: null
+															}
+															onOpen={openItem}
+														/>
+													) : (
+														<>
+															<NoteSuggestionBanner repoId={session.repo.id} onOpenNotes={() => openSettings('notes')} />
+															<FindingsPanel
+																runs={aiRuns}
+																review={review}
+																roots={roots}
+																files={files}
+																aiProblem={aiProblem}
+																threads={threads}
+																selectedFindingId={selectedFinding?.id ?? null}
+																onRetryRules={activeRun ? null : (run, rules) => void retryRules(run, rules)}
+																onStop={(run) => void window.review.cancelAiReview(run.id)}
+																onOpen={openFinding}
+																onOpenRef={openRef}
+																onAccept={acceptFinding}
+																onAsk={askFinding}
+																onVerify={verifyFinding}
+																onWriteTest={writeFindingTest}
+																onCheckFixed={checkFixed}
+																loadFixedPatch={(run, g) => window.review.fixedPatch(session.repo.id, comparison.id, run.id, g.finding.id)}
+																goneThread={(g) => {
+																	// The comment made from it came along as a plain comment, keeping where it was published.
+																	const c = g.comment ? review.comments.find((x) => (x.carried?.originId ?? x.id) === g.comment) : undefined
+																	return c ? ownThread(threads, ownIds(c.id)) : null
+																}}
+																onResolveThread={
+																	comparison.pr
+																		? async (threadId) => {
+																				const r = await window.review.replyToThread(session.repo.id, comparison.id, threadId, '', true)
+																				if (!r.ok) return r.error.message
+																				loadDiscussion(session.repo.id, comparison.id)
+																				return null
+																			}
+																		: undefined
+																}
+																askModelPicker={askModelPicker}
+																onDismiss={(f, reason) => {
+																	change((r) => ops.setFindingDecision(r, f.id, 'dismissed', { reason }))
+																	if (selectedFinding?.id === f.id) setSelectedFinding(null)
+																}}
+																onNote={(f, note) => change((r) => ops.setDismissNote(r, f.id, note))}
+																onRestore={(f) => change((r) => ops.setFindingDecision(r, f.id, 'open'))}
+																onOpenNotes={() => openSettings('notes')}
+															/>
+														</>
+													)}
+												</PanelBoundary>
+											</aside>
+										</>
+									)}
 								</>
 							) : (
 								<div className="empty">{busy ?? 'Loading…'}</div>
