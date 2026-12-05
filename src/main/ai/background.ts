@@ -49,6 +49,8 @@ const COMMENT_MAX = 600
 // Open threads and what was said since your last word are what the review answers (issue #403): sent near whole.
 const OPEN_COMMENT_MAX = 3000
 const RECENT_COMMENTS = 3
+// A resolved thread: its opening comment (often a long AI-written one) is cut shortest; the replies hold what was decided.
+const RESOLVED_OPENING_MAX = 300
 
 /**
  * Issue references in a pull request description: `#12`, `owner/name#12` and issue links on github.com, in order,
@@ -206,8 +208,14 @@ function conversationText(
 			.join(', ')
 		return [
 			`Thread ${label} on ${where}${state ? ` (${state})` : ''}:`,
-			...shown.map((c) =>
-				line(c.author, roleOf(c.author, c.association, pr, c.bot), c.body, null, t.resolved === true ? COMMENT_MAX : OPEN_COMMENT_MAX),
+			...shown.map((c, k) =>
+				line(
+					c.author,
+					roleOf(c.author, c.association, pr, c.bot),
+					c.body,
+					null,
+					t.resolved !== true ? OPEN_COMMENT_MAX : k === 0 ? RESOLVED_OPENING_MAX : COMMENT_MAX,
+				),
 			),
 		].join('\n')
 	})

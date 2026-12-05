@@ -374,6 +374,13 @@ function nearMissTeam(
 				// The reviewer that let it go concedes when the two talk it out (issue #403).
 				if (req.schema?.name === 'reviewer_debate')
 					return { stance: m.id === 'defects' ? 'concedes' : 'holds', reason: 'src/webhook.ts:40 retries it.' }
+				if (req.schema?.name === 'repeat_check')
+					return {
+						thread: 'T1',
+						outcome: 'rejected',
+						why_again: 'The webhook retries it, which the thread did not know.',
+						reply: 'It is intended for the checkout page, but src/webhook.ts:40 retries the same call, so a refund can go out twice.',
+					}
 				if (req.schema?.name === 'near_miss_check') {
 					asked.push({ member: m.id, input: req.input })
 					const e = req.batch.excerpts[0]
@@ -540,8 +547,10 @@ test('a near miss that let it go citing an earlier thread: the problem the check
 	const f = run.findings.find((x) => x.fromNearMiss)!
 	assert.deepEqual(
 		[f.raisedBefore?.threadId, f.raisedBefore?.outcome, f.raisedBefore?.whyAgain],
-		['old', 'unclear', 'The webhook handler calls this too and retries it (src/webhook.ts:40).'],
+		['old', 'rejected', 'The webhook retries it, which the thread did not know.'],
+		'its reviewer was asked, like any finding on a thread’s lines',
 	)
+	assert.equal(f.body, 'It is intended for the checkout page, but src/webhook.ts:40 retries the same call, so a refund can go out twice.')
 	assert.equal(f.replyTo, 'old', 'a reply in that thread, not a thread of its own')
 	assert.equal(f.debate?.outcome, 'kept', 'the reviewer that let it go talked it out, and conceded')
 })

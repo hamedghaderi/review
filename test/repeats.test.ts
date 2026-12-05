@@ -43,14 +43,16 @@ test('repeat candidates: threads on its lines now or roughly where they were, or
 	assert.deepEqual(repeatCandidates(linked, threads, labelOf, idOf, evaluation), [], 'it already says which thread')
 })
 
-test('repeat answers: only a label that was sent counts; an empty reason means nothing new', () => {
+test('repeat answers: only a label that was sent counts; an empty reason means nothing new, and no reply', () => {
 	const labels = new Set(['T1', 'T4'])
-	assert.deepEqual(parseRepeat({ thread: 't4', outcome: 'rejected', why_again: '  ' }, labels), {
+	assert.deepEqual(parseRepeat({ thread: 't4', outcome: 'rejected', why_again: '  ', reply: 'Ignored.' }, labels), {
 		label: 'T4',
 		outcome: 'rejected',
 		whyAgain: '',
+		reply: '',
 	})
-	assert.equal(parseRepeat({ thread: null, outcome: 'unclear', why_again: '' }, labels), null)
-	assert.equal(parseRepeat({ thread: 'T9', outcome: 'agreed', why_again: 'New.' }, labels), null)
+	assert.equal(parseRepeat({ thread: 'T1', outcome: 'rejected', why_again: 'New.', reply: ' As a reply. ' }, labels)?.reply, 'As a reply.')
+	assert.equal(parseRepeat({ thread: null, outcome: 'unclear', why_again: '', reply: '' }, labels), null)
+	assert.equal(parseRepeat({ thread: 'T9', outcome: 'agreed', why_again: 'New.', reply: 'x' }, labels), null)
 	assert.throws(() => parseRepeat({ nope: true }, labels), /did not match/)
 })

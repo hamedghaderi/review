@@ -153,7 +153,7 @@ test('background: what others said in the conversation since your last word is C
 })
 
 test('background: long resolved threads never push out the comments or the open threads; what is answered is sent near whole (issue #403)', () => {
-	const resolved = Array.from({ length: 30 }, (_, i) =>
+	const resolved = Array.from({ length: 60 }, (_, i) =>
 		thread(`old${i}.ts`, true, [comment(`${i} ${'r'.repeat(590)}`), comment(`fixed ${i}`)]),
 	)
 	const summary = `I took the retry and the guard out again, on purpose: ${'s'.repeat(2000)} END`
@@ -195,6 +195,19 @@ test('background: the newest comments go through near whole even after your last
 	assert.match(text, /summary-END/, 'answered by your LGTM, still one of the newest three')
 	assert.match(text, /other-END/)
 	assert.doesNotMatch(text, /oldest-END/, 'older ones keep the short limit')
+})
+
+test('background: a resolved thread keeps its replies, where the decision is, over its long opening comment', () => {
+	const b = buildBackground({
+		description: null,
+		issues: [],
+		discussion: discussion({
+			threads: [thread('a.ts', true, [comment(`${'o'.repeat(500)} OPENING-END`), comment(`${'r'.repeat(500)} REPLY-END`)])],
+		}),
+	})
+	const text = b.sections[0].text
+	assert.doesNotMatch(text, /OPENING-END/, 'the opening comment is cut to 300')
+	assert.match(text, /REPLY-END/, 'the answer keeps 600')
 })
 
 test('background: issues and the conversation stay within their budgets and say what was cut', () => {

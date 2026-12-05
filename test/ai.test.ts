@@ -3984,7 +3984,13 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 			model,
 			script: (req) => {
 				asked.push({ model, schema: req.schema?.name, input: req.input })
-				if (req.schema?.name === 'repeat_check') return { thread: 'T1', outcome: 'rejected', why_again: whyAgain }
+				if (req.schema?.name === 'repeat_check')
+					return {
+						thread: 'T1',
+						outcome: 'rejected',
+						why_again: whyAgain,
+						reply: 'Out of scope, but line 3 still adds and callers expect a difference.',
+					}
 				if (req.schema?.name === 'reviewer_debate') return { stance: concede ? 'concedes' : 'holds', reason: `${model}: see src/app.ts:3.` }
 				return review()
 			},
@@ -4038,6 +4044,7 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 	assert.deepEqual(f.repeat, { threadId: 'race', outcome: 'linked', why: whyAgain })
 	assert.deepEqual([f.raisedBefore?.threadId, f.raisedBefore?.outcome, f.raisedBefore?.whyAgain], ['race', 'rejected', whyAgain])
 	assert.equal(f.replyTo, 'race', 'it goes in that thread as a reply')
+	assert.equal(f.body, 'Out of scope, but line 3 still adds and callers expect a difference.', 'worded as one')
 	// The other reviewer let the same point go: they talk it out, though there was no thread to answer.
 	assert.equal(run.replies, undefined)
 	assert.equal(f.debate?.agreement, 'Let it go as a near miss: Raised in T1 and answered as out of scope.')

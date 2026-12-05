@@ -1356,6 +1356,8 @@ export function startRun(
 					whyAgain: r.whyAgain || 'Nothing new since that thread, by its own reviewer’s answer.',
 				}
 				x.f.repeat = { threadId: t.id, outcome: r.whyAgain ? 'linked' : 'nothing-new', why: r.whyAgain }
+				// Written before it knew of the thread: posted there, it must answer what was said last (issue #403).
+				if (r.reply) x.f.body = r.reply
 				emit()
 			}
 		}
@@ -1373,7 +1375,10 @@ export function startRun(
 		const labels = new Set(threads.map((t) => t.label))
 		for (let attempt = 0; ; attempt++) {
 			try {
-				const response = await w.provider.review(buildRepeatRequest({ finding: f, threads, excerpt }), controller.signal)
+				const response = await w.provider.review(
+					buildRepeatRequest({ finding: f, threads, excerpt, style: options.style ?? null }),
+					controller.signal,
+				)
 				addUsage(response.usage, w)
 				return parseRepeat(response.output, labels)
 			} catch (error) {
@@ -1615,19 +1620,8 @@ export function startRun(
 					const seen = new Seen().lines(tools?.log.seen ?? [])
 					seen.excerpt(excerpt)
 					const servers = mcpServers(tools?.log.external ?? [])
-					// The near miss let it go citing an earlier thread: the problem it traced is that thread's point again (issue #403).
-					const label = [...c.miss.note.matchAll(LABEL)].find(([l]) => background.threads.has(l))?.[0]
-					const t = label ? background.threads.get(label)! : null
-					const raisedBefore = t
-						? { threadId: t.id, url: t.url, path: t.path, outcome: 'unclear' as const, whyAgain: v.reason.slice(0, 600) }
-						: null
 					const f = withUnread(
-						withSupport({
-							...markRepeat(v.finding),
-							memberId: w.id,
-							...(raisedBefore ? { raisedBefore } : {}),
-							...(servers.length ? { external: servers } : {}),
-						}),
+						withSupport({ ...markRepeat(v.finding), memberId: w.id, ...(servers.length ? { external: servers } : {}) }),
 						unreadRefs(findingTexts(v.finding), seen),
 					)
 					const dup = run.findings.find((e) => isDuplicate(e, f) || (e.memberId !== f.memberId && sameProblem(e, f)))
