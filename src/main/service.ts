@@ -1410,6 +1410,7 @@ export class ReviewService {
 						(f) => !!f.carried || screenFinding(f, r.pr?.repo ?? null, publicRepo(r.pr)).length > 0,
 						// The model that raised it: in a team, its member's.
 						(f) => autoMark(run.team?.members.find((m) => m.id === f.memberId)?.model ?? run.model, prepared),
+						prepared,
 					)
 			if (!res.added) return
 			r.comments = res.review.comments

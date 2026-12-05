@@ -651,6 +651,23 @@ test('a remembered selection that is no longer offered is reported, not silently
 	await assert.rejects(connections.select({ connectionId: f.id, modelId: 'nope' }), /not offered/)
 })
 
+test('the helper model (issue #408): none at first, set and cleared, and not reported once its model is no longer offered', async () => {
+	const { connections, dir } = await services()
+	assert.equal(connections.view().helperModel, null, 'none: everything works as before')
+	const f = await connections.create({ kind: 'fixture' })
+	await connections.addModel(f.id, 'small-one')
+	await connections.selectHelperModel({ connectionId: f.id, modelId: 'small-one' })
+	assert.deepEqual(connections.view().helperModel, { connectionId: f.id, modelId: 'small-one' })
+	// Kept across restarts.
+	const again = await services(dir)
+	assert.deepEqual(again.connections.view().helperModel, { connectionId: f.id, modelId: 'small-one' })
+	await connections.removeModel(f.id, 'small-one')
+	assert.equal(connections.view().helperModel, null, 'a model no longer offered is not used')
+	await assert.rejects(connections.selectHelperModel({ connectionId: f.id, modelId: 'nope' }), /not offered/)
+	await connections.selectHelperModel(null)
+	assert.equal(connections.view().helperModel, null)
+})
+
 // ─── Runs with connections ─────────────────────────────────────────────────
 
 const BASE = 'a'.repeat(40)
@@ -822,7 +839,7 @@ test('batches are sized to the model context window; too-small windows fail expl
 	const { store, access, comparison } = await reviewSetup(400)
 	const sizes: Array<number> = []
 	const small = createFakeProvider({
-		limits: { contextWindow: 16_384, maxOutputTokens: 2048 }, // the smallest window the instructions leave room in, with some to spare
+		limits: { contextWindow: 17_408, maxOutputTokens: 2048 }, // the smallest window the instructions leave room in, with some to spare
 		script: (req) => {
 			sizes.push(req.input.length)
 			return EMPTY_OUTPUT
@@ -862,7 +879,7 @@ test('a response whose reported input tokens show silent truncation is not count
 test('a model that becomes unavailable stops the run without retrying and without switching providers', async () => {
 	const { store, access, comparison } = await reviewSetup(400)
 	const gone = createFakeProvider({
-		limits: { contextWindow: 16_384, maxOutputTokens: 2048 }, // the smallest window the instructions leave room in, with some to spare
+		limits: { contextWindow: 17_408, maxOutputTokens: 2048 }, // the smallest window the instructions leave room in, with some to spare
 		script: () => new ProviderError('model-unavailable', 'Model "x" is not available'),
 	})
 	const run = await runWithProvider(store, access, comparison, gone)

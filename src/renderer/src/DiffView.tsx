@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Disagreement } from './Disagreement.tsx'
 import type {
 	Anchor,
 	BotThreadCheck,
@@ -99,7 +100,9 @@ interface Props {
 	onEditComment(id: string): void
 	onDeleteComment(id: string): void
 	onShowFinding?(findingId: string): void // opens the finding a comment was made from in the Findings tab
-	findingFor?(findingId: string): { finding: Finding; disabled: string | null } | null // that finding, for Ask AI in the card
+	findingFor?(
+		findingId: string,
+	): { finding: Finding; disabled: string | null; who: (memberId: string | null, model: string) => string } | null // that finding, for Ask AI in the card
 	onAskFinding?(finding: Finding, question: string): Promise<string | null> // returns why it failed, or null
 	onReply?: ReplyFn // reply to / resolve a GitHub thread (PR reviews)
 	suggest?: SuggestHandlers // replies the latest run suggests, offered in their threads (issue #373)
@@ -129,6 +132,30 @@ export function DiffView(p: Props) {
 	const [extending, setExtending] = useState(false)
 	// The comment or draft whose Ask AI is open, in its own card; nonce: focus the box again on each click.
 	const [askOpen, setAskOpen] = useState<{ id: string; nonce: number } | null>(null)
+	// A comment made from a finding the reviewers still disagree about shows both sides, privately (issue #403).
+	// So does one that repeats an earlier thread with nothing new, by its own reviewer's answer.
+	const heldFor = (findingId: string | null): { label: string; why: string; body: React.ReactNode } | undefined => {
+		const hit = findingId && p.findingFor ? p.findingFor(findingId) : null
+		const d = hit?.finding.debate
+		if (d && d.outcome === 'split')
+			return {
+				label: 'Reviewers disagree',
+				why: 'The reviewers disagreed about this finding. Read both sides below before you publish.',
+				body: <Disagreement d={d} who={hit.who} private />,
+			}
+		if (hit?.finding.repeat?.outcome === 'nothing-new')
+			return {
+				label: 'Repeats this thread',
+				why: 'Its reviewer says this repeats the thread and nothing changed since. Decide before you publish.',
+				body: (
+					<p className="repeat-note small">
+						<b>Repeats this thread · your call.</b> Asked afterwards, its reviewer said this is the same point and nothing changed since the
+						answer. Delete it if that answer settled it. <span className="muted">Only you see this.</span>
+					</p>
+				),
+			}
+		return undefined
+	}
 	const askAbout = (itemId: string, findingId: string | null): { onAskAi?(): void; asking?: React.ReactNode } => {
 		const hit = findingId && p.findingFor ? p.findingFor(findingId) : null
 		if (!hit || !p.onAskFinding) return {}
@@ -687,6 +714,7 @@ export function DiffView(p: Props) {
 					modelPicker={p.askModelPicker}
 					mine={p.mine}
 					suggest={p.suggest}
+					held={heldFor(it.c.findingId)}
 				/>
 			)
 		}

@@ -14,7 +14,7 @@ import {
 	type ReviewProvider,
 } from './provider.ts'
 import { REVIEW_JSON_SCHEMA } from './schema.ts'
-import { startToolServer, type ToolServer } from './toolServer.ts'
+import { startToolServer, TOOL_CALL_TIMEOUT_MS, type ToolServer } from './toolServer.ts'
 
 export interface ClaudeCodeOptions {
 	command: string // "claude", found on the login shell's PATH, or a full path
@@ -194,7 +194,9 @@ function quotaMessage(resets: string | null): string {
 }
 
 function run(o: ClaudeCodeOptions, args: Array<string>, input: string, signal: AbortSignal): Promise<CliOutput> {
-	const env = (vars: Record<string, string>): Record<string, string> =>
-		vars.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: vars.CLAUDE_CONFIG_DIR } : {}
+	const env = (vars: Record<string, string>): Record<string, string> => ({
+		MCP_TOOL_TIMEOUT: String(TOOL_CALL_TIMEOUT_MS),
+		...(vars.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: vars.CLAUDE_CONFIG_DIR } : {}),
+	})
 	return runCli({ label: LABEL, command: o.command, timeoutMs: o.timeoutMs, env }, args, input, signal)
 }

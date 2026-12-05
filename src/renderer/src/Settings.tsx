@@ -242,7 +242,11 @@ export function Settings(props: {
 						label: 'Reviewer notes',
 						keywords: 'repository dismissed intended wrong remember skip project context review folder',
 					},
-					{ id: 'limits', label: 'Review input', keywords: 'limits context lines batch related code lookups verify duplicates' },
+					{
+						id: 'limits',
+						label: 'Review input',
+						keywords: 'limits context lines batch related code lookups verify duplicates helper model haiku',
+					},
 					{ id: 'agents', label: 'Coding agents', keywords: 'claude code mcp agent findings fix cursor codex' },
 					{ id: 'consistency', label: 'Verdict consistency', keywords: 'double-check verify order wording flip noise test' },
 					{

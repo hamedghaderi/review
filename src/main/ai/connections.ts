@@ -94,6 +94,7 @@ interface SettingsFile {
 	teams: Array<ReviewTeam>
 	teamId: string | null // selected team; takes precedence over `selection` for runs
 	askModel?: ModelSelection | null // the model you picked for questions (Ask AI); absent: a default, see `questionModel`
+	helperModel?: ModelSelection | null // the cheaper model that reads for the reviewers (issue #408); absent: none
 	budgets?: BudgetSettings // absent in files from before budgets: none
 }
 
@@ -145,7 +146,7 @@ export class ConnectionService {
 	view(): AiSettingsView {
 		const d = this.file.read()
 		const connections = d.connections.map((c) => this.connectionView(c))
-		const view: Omit<AiSettingsView, 'questionModel'> = {
+		const view: Omit<AiSettingsView, 'questionModel' | 'helperModel'> = {
 			providers: PROVIDERS.filter((p) => !p.development || this.showDevelopment || d.connections.some((c) => c.kind === p.kind)),
 			connections,
 			selection: this.validSelection(d.selection, connections),
@@ -163,7 +164,9 @@ export class ConnectionService {
 			promptVersion: PROMPT_VERSION,
 			catalogUpdated: CATALOG_UPDATED,
 		}
-		return { ...view, questionModel: questionModel(view, d.askModel ?? null) }
+		const helper = d.helperModel ?? null
+		const offered = !!helper && connections.some((c) => c.id === helper.connectionId && c.models.some((m) => m.id === helper.modelId))
+		return { ...view, questionModel: questionModel(view, d.askModel ?? null), helperModel: offered ? helper : null }
 	}
 
 	/** The model you picked for questions, while it is still offered; null when none was picked. */
@@ -180,6 +183,19 @@ export class ConnectionService {
 			throw new AppFail('invalid-input', 'That model is not offered by this connection.')
 		await this.file.update((f) => {
 			f.askModel = selection
+		})
+		this.emit()
+	}
+
+	/** Sets or clears the helper model (issue #408); it never changes what reviews or answers questions. */
+	async selectHelperModel(selection: ModelSelection | null): Promise<void> {
+		if (selection) {
+			const conn = this.get(selection.connectionId)
+			if (!this.connectionView(conn).models.some((m) => m.id === selection.modelId))
+				throw new AppFail('invalid-input', 'That model is not offered by this connection.')
+		}
+		await this.file.update((f) => {
+			f.helperModel = selection
 		})
 		this.emit()
 	}
@@ -767,7 +783,10 @@ export class ConnectionService {
  * chosen, the member that checks callers and structure (it reads the code around a change), else the first member whose
  * model is offered; without a team, the chosen model.
  */
-export function questionModel(v: Omit<AiSettingsView, 'questionModel'>, picked: ModelSelection | null = null): ModelSelection | null {
+export function questionModel(
+	v: Omit<AiSettingsView, 'questionModel' | 'helperModel'>,
+	picked: ModelSelection | null = null,
+): ModelSelection | null {
 	const offered = (connectionId: string, modelId: string): boolean =>
 		v.connections.some((c) => c.id === connectionId && c.models.some((m) => m.id === modelId))
 	if (picked && offered(picked.connectionId, picked.modelId)) return picked
@@ -918,6 +937,7 @@ export function migrateSettings(raw: unknown): SettingsFile {
 		teams: Array.isArray(d.teams) ? d.teams.map(adoptNewRules) : [],
 		teamId: typeof d.teamId === 'string' ? d.teamId : null,
 		askModel: d.askModel ?? null,
+		helperModel: d.helperModel ?? null,
 		budgets: d.budgets ?? NO_BUDGETS,
 	}
 }

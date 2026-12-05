@@ -56,6 +56,7 @@ export function nearMissInstructions(lookups: boolean, levels: ReadonlyArray<Fin
 	return `Another reviewer read the code below while checking one rule of a code review, and decided a place in it is not a problem. Its note says what it saw and why it let it go. Your job is to find out whether that decision is wrong before anyone relies on it. Reviewers often clear a place after reading one path to it and miss another.
 
 - When the note says an earlier review thread settled it ("raised in T8, taken out on purpose"), the decision stands or falls with the claims made in that thread, judged by this rule. A point the rule settles is "safe" here; the missing fix alone is no problem.
+- The earlier threads on this file and the comments on the pull request as a whole are below when there are any. Read them before you call something a problem: one they already answered, whether or not the note names the thread, is judged the same way, and is "safe" when the answer holds.
 
 ${CLAIMS_RULE}
 
@@ -85,6 +86,9 @@ export function buildNearMissRequest(
 	facts: Array<ContextFact>,
 	tools: ReviewTools | undefined,
 	levels: ReadonlyArray<FindingLevel>,
+	// What people already said about this place (issue #403): the earlier threads on the file and the ones the note names
+	// (repeats.ts threadLines), and Background.comments. Without them it re-derives a point the author already answered.
+	said: { threads: Array<string>; comments: string } = { threads: [], comments: '' },
 ): ProviderRequest {
 	const path = excerpt.file.newPath ?? excerpt.file.oldPath ?? excerpt.file.key
 	const lines = [
@@ -92,6 +96,8 @@ export function buildNearMissRequest(
 		`Rule: "${c.rule}"`,
 		`Location: ${path}, line ${c.miss.line} (excerpt ${excerpt.id})`,
 		`The reviewer's note: ${c.miss.note}`,
+		...said.threads,
+		...(said.comments ? ['', '# Comments on the pull request as a whole, newest first', said.comments] : []),
 		'',
 		'# The change around it (repository data)',
 		excerpt.text,

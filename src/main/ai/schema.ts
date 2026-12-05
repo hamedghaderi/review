@@ -438,6 +438,14 @@ export const repeatCheckSchema = z.object({
 export const REPEAT_SCHEMA_NAME = 'repeat_check'
 export const REPEAT_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(repeatCheckSchema, { target: 'draft-7' }))
 
+/** The helper model's answer to one question about the repository (issue #408). */
+export const helperAnswerSchema = z.object({
+	found: z.boolean().describe('True when the code you read answers the question.'),
+	answer: z.string().describe('A few sentences, each fact with the file and line that shows it; or, when not found, what you looked at.'),
+})
+export const HELPER_SCHEMA_NAME = 'helper_answer'
+export const HELPER_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(helperAnswerSchema, { target: 'draft-7' }))
+
 /** The double-check of a near miss: was the reviewer right to let it go? */
 export const nearMissCheckSchema = z.object({
 	verdict: z

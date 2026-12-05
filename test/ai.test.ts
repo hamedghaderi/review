@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { buildContext, type FileSource } from '../src/main/ai/context.ts'
+import { buildContext, capacityChars, fitToModel, type FileSource } from '../src/main/ai/context.ts'
 import { AiController } from '../src/main/ai/controller.ts'
 import { createFakeProvider, defaultScript, emptyEvaluation, type FakeScript } from '../src/main/ai/fake.ts'
 import { evidenceMatches, locateEvidence, onlyKnownMentions, validateBatchOutput } from '../src/main/ai/findings.ts'
@@ -1034,7 +1034,9 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.2')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.3')
+	// An answer is judged by its reason: a loosely worded sentence does not reopen a point whose reason still holds.
+	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the reason they gave, not its exact wording'))
 	// An answer is weighed by whether its claims hold in the code, likelihood and impact included; yours decides a choice (issue #403).
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Weigh an answer by its claims'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Claims about likelihood or impact count too'))
@@ -1158,6 +1160,38 @@ test('auto-add: a finished run adds its open findings at the chosen levels as co
 	)
 	assert.equal(first.review.drafts.length, 0)
 	assert.equal(ops.autoAddFindings(first.review, run, [run], roots, ['blocking', 'should_fix']).added, 0)
+	// Reviewers still split over one: added for you to read both sides, unless nobody reads it before it is posted (issue #403).
+	const debate = (outcome: 'split' | 'withdrawn' | 'kept') => ({ debate: { threadId: 't', agreement: 'Fair.', outcome, turns: [] } })
+	const argued = {
+		id: 'run2',
+		findings: [
+			mk('s', 'should_fix', debate('split')),
+			mk('w', 'should_fix', debate('withdrawn')),
+			mk('k', 'should_fix', debate('kept')),
+			mk('n', 'should_fix', { repeat: { threadId: 't', outcome: 'nothing-new', why: '' } }),
+		],
+	} as AiRun
+	const yours = ops.autoAddFindings(emptyReview(), argued, [argued], findingRoots([argued]), ['should_fix'])
+	assert.deepEqual(
+		yours.review.comments.map((c) => c.findingId),
+		['s', 'k', 'n'],
+		'split, kept and a repeat with nothing new added; withdrawn not',
+	)
+	const submitted = ops.autoAddFindings(
+		emptyReview(),
+		argued,
+		[argued],
+		findingRoots([argued]),
+		['should_fix'],
+		undefined,
+		undefined,
+		false,
+	)
+	assert.deepEqual(
+		submitted.review.comments.map((c) => c.findingId),
+		['k'],
+		'posted unread: a split one and a repeat stay held',
+	)
 })
 
 test('ask: the question goes to the model that raised the finding, with the code, and the answer is saved on it', async () => {
@@ -4019,7 +4053,7 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 		{ id: 'm1', role: 'Defects', provider: defects, rules: ['bug'] as Array<never> },
 		{ id: 'm2', role: 'Everything else', provider: rest, rules: others as Array<never> },
 	].map((m) => ({ ...m, provenance: { connectionId: `c-${m.id}`, connectionLabel: 'Gateway', endpoint: 'http://x' } }))
-	const go = () =>
+	const go = (extra: Partial<RunnerOptions> = {}, tools?: RunInput['tools']) =>
 		startRun(
 			{
 				reviewId: s.comp.id,
@@ -4028,8 +4062,9 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 				loadSources: async () => s.srcs,
 				previousFindings: [],
 				loadBackground: async () => ({ issues: [], discussion, notes: [] }),
+				...(tools ? { tools } : {}),
 			},
-			{ ...options(defects), team: { id: 't1', name: 'T', members } },
+			{ ...options(defects), team: { id: 't1', name: 'T', members }, ...extra },
 			() => {},
 		).done
 
@@ -4062,6 +4097,19 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 	)
 	assert.equal(f.debate?.outcome, 'kept')
 
+	// With a helper model, the repeat check stays with the reviewer that raised it: it judges and writes what is posted (issue #408).
+	asked.length = 0
+	const small = make('small-model', () => out([]), false)
+	const noTools = (budget: { maxCalls: number }) => {
+		const log = { calls: 0, chars: 0, refused: 0, paths: [], searches: [], external: [], seen: [] }
+		return { definitions: [], log, exhausted: () => log.calls >= budget.maxCalls, call: async () => ({ text: '', error: false }) } as never
+	}
+	await go({ helper: { provider: small, connectionId: 'c-small' } }, noTools)
+	assert.deepEqual(
+		asked.filter((a) => a.schema === 'repeat_check').map((a) => a.model),
+		['defects-model'],
+	)
+
 	// Nothing new since the thread: held for you, and nothing left to talk out.
 	asked.length = 0
 	whyAgain = ''
@@ -4069,6 +4117,203 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 	assert.equal(held.repeat?.outcome, 'nothing-new')
 	assert.equal(held.debate, undefined)
 	assert.ok(!asked.some((a) => a.schema === 'reviewer_debate'))
+})
+
+test('helper model: a reviewer asks it to find code; it reads in its own session and answers once per question (issue #408)', async () => {
+	const s = sources()
+	const reviewer: Array<{ schema: string | undefined; tools: Array<string>; lookups: Array<{ name: string; text: string }> }> = []
+	const helperAsked: Array<{ instructions: string; input: string; tools: Array<string> }> = []
+	const toolsFor = (budget: { maxCalls: number; maxChars: number }) => {
+		const log = { calls: 0, chars: 0, refused: 0, paths: [] as Array<string>, searches: [], external: [], seen: [] as Array<unknown> }
+		return {
+			definitions: [{ name: 'read_file', description: '', parameters: {} }],
+			log,
+			exhausted: () => log.calls >= budget.maxCalls,
+			call: async (name: string) => {
+				log.calls++
+				log.seen.push({ path: 'src/app.ts', version: 'head', start: 1, end: 8 })
+				return { text: `${name}: 3 | return a + b`, error: false }
+			},
+		} as never
+	}
+	const helper = createFakeProvider({
+		model: 'small-model',
+		script: (req, _call, lookups) => {
+			helperAsked.push({ instructions: req.instructions, input: req.input, tools: req.tools?.definitions.map((d) => d.name) ?? [] })
+			if (!lookups.length)
+				return { tool_calls: [{ name: 'read_file', args: { path: 'src/app.ts', version: 'head', start_line: 1, end_line: 8 } }] }
+			return { found: true, answer: 'src/app.ts:3 returns a + b; run() at line 7 is the only caller.' }
+		},
+	})
+	const script: FakeScript = (req, _call, lookups) => {
+		if (req.schema?.name === 'helper_answer') throw new Error('the reviewer is never sent the helper’s request')
+		reviewer.push({
+			schema: req.schema?.name,
+			tools: req.tools?.definitions.map((d) => d.name) ?? [],
+			lookups: lookups.map((l) => ({ name: l.name, text: l.text })),
+		})
+		if (!lookups.length)
+			return {
+				tool_calls: [
+					{ name: 'ask_helper', args: { question: 'Who calls add()?' } },
+					{ name: 'ask_helper', args: { question: '  who calls ADD()? ' } }, // the same question: answered once
+					{ name: 'ask_helper', args: { question: '' } },
+				],
+			}
+		return out([finding()])
+	}
+	const run = await runWith(script, { helper: { provider: helper, connectionId: 'c-small' } }, s, { tools: toolsFor }).handle.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.ok(reviewer[0].tools.includes('ask_helper'), 'offered next to the lookups')
+	assert.deepEqual(
+		reviewer[1].lookups.map((l) => l.text),
+		[
+			'src/app.ts:3 returns a + b; run() at line 7 is the only caller.',
+			'src/app.ts:3 returns a + b; run() at line 7 is the only caller.',
+			'"question" must say what to find.',
+		],
+	)
+	assert.equal(helperAsked.length, 2, 'one session for the question: a lookup, then the answer')
+	assert.match(helperAsked[0].instructions, /You help a code reviewer by finding things in a repository/)
+	assert.match(helperAsked[0].input, /# The question\nWho calls add\(\)\?/)
+	assert.deepEqual(helperAsked[0].tools, ['read_file'], 'it reads the repository, and cannot ask itself')
+	// Each question is kept with its answer and how long it took, to judge the helper afterwards.
+	const { log, ...counts } = run.helper!
+	assert.deepEqual(counts, { model: 'small-model', asked: 1, answered: 1, failed: 0 })
+	assert.deepEqual(
+		log?.map(({ ms, ...x }) => ({ ...x, timed: ms >= 0 })),
+		[{ question: 'Who calls add()?', found: true, answer: 'src/app.ts:3 returns a + b; run() at line 7 is the only caller.', timed: true }],
+	)
+	assert.ok((run.usage?.inputTokens ?? 0) > 0)
+
+	// Without lookups there is no helper: it reads for the reviewers, and they may not read.
+	reviewer.length = 0
+	helperAsked.length = 0
+	const off = await runWith(
+		(req, _c, lookups) => (lookups.length ? out([]) : out([])),
+		{ helper: { provider: helper, connectionId: 'c-small' }, limits: { ...LIMITS, lookups: false } },
+		s,
+		{ tools: toolsFor },
+	).handle.done
+	assert.equal(off.helper, undefined)
+	assert.equal(helperAsked.length, 0)
+})
+
+test('helper model: a reviewer whose own lookups are used up can still ask the helper, and is told to (issue #408)', async () => {
+	const s = sources()
+	const usedUp = () => {
+		const log = { calls: 0, chars: 0, refused: 0, paths: [], searches: [], external: [], seen: [] }
+		return {
+			definitions: [{ name: 'read_file', description: '', parameters: {} }],
+			log,
+			exhausted: () => true,
+			call: async () => ({ text: 'read', error: false }),
+		} as never
+	}
+	const helper = createFakeProvider({ model: 'small-model', script: () => ({ found: true, answer: 'src/app.ts:7 is the only caller.' }) })
+	let seen: Array<{ name: string; text: string }> = []
+	const script: FakeScript = (req, _call, lookups) => {
+		if (!lookups.length)
+			return {
+				tool_calls: [
+					{ name: 'read_file', args: { path: 'src/app.ts', version: 'head', start_line: 1, end_line: 8 } },
+					{ name: 'ask_helper', args: { question: 'Who calls add()?' } },
+				],
+			}
+		seen = lookups.map((l) => ({ name: l.name, text: l.text }))
+		return out([])
+	}
+	const run = await runWith(script, { helper: { provider: helper, connectionId: 'c-small' } }, s, { tools: usedUp }).handle.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.deepEqual(seen, [
+		{
+			name: 'read_file',
+			text: 'Your own lookups for this request are used up. Ask the helper (ask_helper) for anything else you need to read.',
+		},
+		{ name: 'ask_helper', text: 'src/app.ts:7 is the only caller.' },
+	])
+
+	// Without a helper, used-up lookups end the tools as before.
+	const plain = await runWith((_req, _call, lookups) => (lookups.length ? out([]) : out([])), {}, s, { tools: usedUp }).handle.done
+	assert.equal(plain.status, 'completed')
+})
+
+test('helper model: an answer that takes too long counts as unanswered, and the reviewer goes on (issue #408)', async () => {
+	const s = sources()
+	const toolsFor = (budget: { maxCalls: number }) => {
+		const log = { calls: 0, chars: 0, refused: 0, paths: [], searches: [], external: [], seen: [] }
+		return { definitions: [], log, exhausted: () => log.calls >= budget.maxCalls, call: async () => ({ text: '', error: false }) } as never
+	}
+	const slow = createFakeProvider({ model: 'small-model', delayMs: 300, script: () => ({ found: true, answer: 'too late' }) })
+	let seen = ''
+	const script: FakeScript = (_req, _call, lookups) => {
+		if (!lookups.length) return { tool_calls: [{ name: 'ask_helper', args: { question: 'Who calls add()?' } }] }
+		seen = lookups[0].text
+		return out([])
+	}
+	const run = await runWith(script, { helper: { provider: slow, connectionId: 'c-small', timeoutMs: 30 } }, s, { tools: toolsFor }).handle
+		.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.match(seen, /The helper could not answer/)
+	assert.deepEqual({ ...run.helper, log: undefined }, { model: 'small-model', asked: 1, answered: 0, failed: 1, log: undefined })
+	assert.equal(run.helper?.log?.[0].failed, true, 'a failed one is kept too')
+})
+
+test('helper model: a question the code answers is held back with the answer; grouping duplicates goes to the helper (issue #408)', async () => {
+	const s = sources()
+	const toolsFor = (budget: { maxCalls: number; maxChars: number }) => {
+		const log = { calls: 0, chars: 0, refused: 0, paths: [], searches: [], external: [], seen: [] }
+		return { definitions: [], log, exhausted: () => log.calls >= budget.maxCalls, call: async () => ({ text: '', error: false }) } as never
+	}
+	const helperSchemas: Array<string | undefined> = []
+	const helper = createFakeProvider({
+		model: 'small-model',
+		script: (req) => {
+			helperSchemas.push(req.schema?.name)
+			if (req.schema?.name === 'finding_groups') return { groups: [] }
+			return req.input.includes('Is the total rounded')
+				? { found: true, answer: 'src/app.ts:3 returns a + b, unrounded.' }
+				: { found: false, answer: 'Looked at src/app.ts; nothing about caching.' }
+		},
+	})
+	const reviewerSchemas: Array<string | undefined> = []
+	const script: FakeScript = (req) => {
+		reviewerSchemas.push(req.schema?.name)
+		return out([
+			finding({ severity: 'question', title: 'Is the total rounded?', body: 'Is the total rounded before it is stored?' }),
+			finding({ severity: 'question', title: 'Is this cached?', body: 'Is the result cached anywhere?' }),
+			finding({ severity: 'should_fix', title: 'Addition replaces subtraction' }),
+		])
+	}
+	const run = await runWith(
+		script,
+		{
+			helper: { provider: helper, connectionId: 'c-small' },
+			limits: { ...LIMITS, groupDuplicates: true },
+			levels: ['blocking', 'should_fix', 'question'],
+		},
+		s,
+		{ tools: toolsFor },
+	).handle.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	const byTitle = (t: string) => run.findings.find((f) => f.title === t)!
+	assert.equal(byTitle('Is the total rounded?').heldBack, 'The code answers it: src/app.ts:3 returns a + b, unrounded.')
+	assert.equal(byTitle('Is this cached?').heldBack, undefined, 'the code does not answer it: still a question')
+	assert.ok(byTitle('Is this cached?').questionChecked)
+	assert.ok(helperSchemas.includes('finding_groups'), 'grouping duplicates is the helper’s')
+	assert.ok(!reviewerSchemas.includes('finding_groups'))
+	assert.deepEqual({ ...run.helper, log: undefined }, { model: 'small-model', asked: 2, answered: 1, failed: 0, log: undefined })
+	assert.deepEqual(
+		run.helper?.log?.map((x) => x.found).sort(), // asked side by side: whichever finishes first is logged first
+		[false, true],
+	)
+})
+
+test('context ceiling: no request uses more than 400,000 tokens of a model’s window, whatever it lists (issue #408)', () => {
+	assert.equal(capacityChars(1_000_000, 0, 0), capacityChars(400_000, 0, 0))
+	assert.ok(capacityChars(200_000, 0, 0) < capacityChars(400_000, 0, 0), 'smaller windows are their own limit')
+	const fit = fitToModel({ ...LIMITS, maxBatchChars: 5_000_000 }, { contextWindow: 1_000_000 }, 0, 0)!
+	assert.match(fit.note!, /the 400,000 tokens Review uses of the model's 1,000,000-token context window/)
 })
 
 test('replies: each one with something to say is counted for Outcomes once, when the run is stored', async () => {

@@ -171,6 +171,7 @@ test('Codex lookups: the request’s own tools over MCP, the token only in a var
 	assert.deepEqual(calls, [['read_file', { path: 'src/a.ts' }]])
 	assert.equal(seen.config['mcp_servers.review.enabled_tools'], '["read_file"]')
 	assert.equal(seen.config['mcp_servers.review.required'], 'true')
+	assert.equal(seen.config['mcp_servers.review.tool_timeout_sec'], '180', 'the helper model may take minutes to answer (issue #408)')
 	assert.ok(seen.env.includes('REVIEW_MCP_TOKEN'))
 	assert.ok(!seen.args.join(' ').match(/[0-9a-f]{64}/), 'the token is not on the command line')
 })

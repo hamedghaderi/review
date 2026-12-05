@@ -206,6 +206,8 @@ interface CardProps {
 	mine?: MyLastReview | null // your last review on the PR, to mark the replies since
 	asking?: ReactNode // Ask AI about the finding it was made from, open in the card
 	suggest?: SuggestHandlers // what the latest run would say in the thread it started (issue #373)
+	// The finding it was made from is yours to decide (issue #403): reviewers disagreed, or it repeats a thread. Shown to you, never posted.
+	held?: { label: string; why: string; body: ReactNode }
 }
 
 /** Where your comment stands: only here, on GitHub, or on GitHub with a newer edit not sent yet. */
@@ -252,6 +254,7 @@ export function CommentCard({
 	mine,
 	asking,
 	suggest,
+	held,
 }: CardProps) {
 	const thread = posted?.thread ?? null
 	const replies = thread ? thread.comments.slice(1) : []
@@ -271,6 +274,11 @@ export function CommentCard({
 				)}
 				{pendingEdit && <span className="ic-state accent">Unsaved edit</span>}
 				{comment.findingId && <span className="muted small">from AI</span>}
+				{held && (
+					<span className="ic-state warn" title={held.why}>
+						{held.label}
+					</span>
+				)}
 				{comment.replyTo && !posted?.url && (
 					<span
 						className="ic-state accent"
@@ -291,6 +299,7 @@ export function CommentCard({
 			<OutdatedCode comment={comment} />
 			<AlreadyDiscussed threads={discussed} />
 			<RichText className="ic-body" text={comment.body} />
+			{held && <div className="ic-held">{held.body}</div>}
 			{replies.map((c, i) => (
 				<div key={c.id}>
 					{i + 1 === from && <NewSinceDivider />}

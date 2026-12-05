@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseNearMissCheck, pickNearMisses, type NearMissCandidate } from '../src/main/ai/nearMiss.ts'
+import { buildNearMissRequest, parseNearMissCheck, pickNearMisses, type NearMissCandidate } from '../src/main/ai/nearMiss.ts'
 import type { ContextExcerpt } from '../src/main/ai/context.ts'
 import type { Comparison, RuleEvaluation } from '../src/shared/types.ts'
 
@@ -96,6 +96,18 @@ test('a near miss an earlier thread settled is judged by the claims made there, 
 	const text = nearMissInstructions(true, ['blocking', 'should_fix'])
 	assert.match(text, /stands or falls with the claims made in that thread/)
 	assert.match(text, /Weigh an answer by its claims/)
+	// It is given what was said: the earlier threads and the comments on the whole pull request, before the code.
+	assert.match(text, /one they already answered, whether or not the note names the thread, is judged the same way/)
+	const said = {
+		threads: ['', '# Thread T2 on src/a.ts:2 (resolved), oldest first', '- pat: Only an admin can send this.'],
+		comments: '- @pat: Taken out on purpose.',
+	}
+	const input = buildNearMissRequest(candidate, excerpt, [], undefined, ['should_fix'], said).input
+	assert.match(
+		input,
+		/The reviewer's note: fine\n\n# Thread T2 on src\/a\.ts:2[^\n]*\n- pat: Only an admin can send this\.\n\n# Comments on the pull request as a whole, newest first\n- @pat: Taken out on purpose\.\n\n# The change around it/,
+	)
+	assert.doesNotMatch(buildNearMissRequest(candidate, excerpt, [], undefined, ['should_fix']).input, /# Thread|as a whole/)
 })
 
 test('a "problem" becomes a finding only when it is a valid correctness finding on the excerpt; otherwise it reads as unsure', () => {
