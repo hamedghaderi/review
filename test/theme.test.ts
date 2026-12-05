@@ -41,7 +41,7 @@ test('theme: the window background follows the theme and light or dark, the syst
 	assert.equal(themeBackground({ ...DEFAULT_THEME, theme: 'github' }, true), '#0d1117')
 	assert.equal(themeBackground({ ...DEFAULT_THEME, theme: 'github' }, false), '#ffffff')
 	assert.equal(themeBackground({ ...DEFAULT_THEME, appearance: 'light', theme: 'warm' }, true), '#fbf7f0')
-	assert.equal(themeBackground({ ...DEFAULT_THEME, appearance: 'dark' }, false), '#18191f')
+	assert.equal(themeBackground({ ...DEFAULT_THEME, appearance: 'dark' }, false), '#0b0b0e')
 })
 
 test('theme: the store keeps the choice, cleaned, and stays without one until it is made', () => {
