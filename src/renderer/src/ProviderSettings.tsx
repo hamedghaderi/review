@@ -667,7 +667,7 @@ function HelperModel({ settings, run }: { settings: AiSettingsView; run(p: Promi
 			<span className="muted small">
 				{off
 					? 'Needs "Let the reviewer look things up" (saved).'
-					: 'A cheaper model, such as Claude Haiku, that reads the repository for the reviewers when they ask, and does the simple steps: grouping duplicates, checking whether a finding repeats an earlier thread, and looking up a question before it is asked. The reviewers keep the judgement. Its cost counts toward the run and your budgets.'}
+					: 'A cheaper model, such as Claude Haiku, that reads the repository for the reviewers when they ask, and does the simple steps: grouping duplicates, and looking up a question before it is asked. The reviewers keep everything that judges a point or writes what gets posted. Its cost counts toward the run and your budgets.'}
 			</span>
 		</label>
 	)

@@ -4063,7 +4063,7 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 	)
 	assert.equal(f.debate?.outcome, 'kept')
 
-	// With a helper model, the repeat check is the helper's (issue #408).
+	// With a helper model, the repeat check stays with the reviewer that raised it: it judges and writes what is posted (issue #408).
 	asked.length = 0
 	const small = make('small-model', () => out([]), false)
 	const noTools = (budget: { maxCalls: number }) => {
@@ -4073,7 +4073,7 @@ test('a finding on an earlier thread’s lines is asked whether it repeats it; a
 	await go({ helper: { provider: small, connectionId: 'c-small' } }, noTools)
 	assert.deepEqual(
 		asked.filter((a) => a.schema === 'repeat_check').map((a) => a.model),
-		['small-model'],
+		['defects-model'],
 	)
 
 	// Nothing new since the thread: held for you, and nothing left to talk out.

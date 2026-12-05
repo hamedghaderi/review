@@ -1476,14 +1476,14 @@ export function startRun(
 		const batch = w.pkg?.batches.find((b) => b.excerpts.some((e) => e.id === f.excerptId))
 		const excerpt = batch?.excerpts.find((e) => e.id === f.excerptId)?.text ?? null
 		const labels = new Set(threads.map((t) => t.label))
-		const by = helper ?? w // a simple step: the helper answers it when there is one (issue #408)
+		// The reviewer that raised it, never the helper: it judges the thread's claims and writes what is posted (issue #408).
 		for (let attempt = 0; ; attempt++) {
 			try {
-				const response = await by.provider.review(
+				const response = await w.provider.review(
 					buildRepeatRequest({ finding: f, threads, excerpt, style: options.style ?? null, viewer: discussion?.viewer ?? null }),
 					controller.signal,
 				)
-				addUsage(response.usage, by)
+				addUsage(response.usage, w)
 				return parseRepeat(response.output, labels)
 			} catch (error) {
 				const e = asProviderError(error)

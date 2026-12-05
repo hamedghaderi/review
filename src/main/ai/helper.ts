@@ -7,7 +7,8 @@ import { HELPER_JSON_SCHEMA, HELPER_SCHEMA_NAME, helperAnswerSchema } from './sc
 /**
  * The helper model (issue #408): a cheaper model that reads the repository for the reviewers in short sessions of its
  * own, so the files it opens never fill a reviewer's context. A reviewer asks it a question through `ask_helper` and
- * gets back a few lines with file:line references. It also does the simple steps of a run (see runner.ts).
+ * gets back a few lines with file:line references. It also groups duplicates and looks up "question" findings (see
+ * runner.ts); anything that judges a point or writes what is posted stays with the reviewers.
  */
 
 // One session reads at most about 30,000 tokens of code: far under the 100,000-token prompts where cheap models cost more.
