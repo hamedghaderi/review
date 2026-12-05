@@ -257,6 +257,12 @@ const api: ReviewApi = {
 		return () => ipcRenderer.removeListener(IPC.keymapChanged, listener)
 	},
 	keymapRecording: (on) => ipcRenderer.invoke(IPC.keymapRecording, on),
+	focusFullScreen: (on) => ipcRenderer.invoke(IPC.focusFullScreen, on),
+	onFocusFullScreenLeft: (handler) => {
+		const listener = (): void => handler()
+		ipcRenderer.on(IPC.focusFullScreenLeft, listener)
+		return () => ipcRenderer.removeListener(IPC.focusFullScreenLeft, listener)
+	},
 	reviewing: () => ipcRenderer.invoke(IPC.reviewing),
 	setReviewing: (next) => ipcRenderer.invoke(IPC.setReviewing, next),
 	onReviewingChanged: (handler) => {

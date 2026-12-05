@@ -15,6 +15,8 @@ import { StyleSettings } from './StyleSettings.tsx'
 import { ReviewerNotesSettings } from './ReviewerNotesSettings.tsx'
 import { AgentSettings } from './AgentSettings.tsx'
 import { ConsistencySettings } from './ConsistencySettings.tsx'
+import { Icon, ICONS } from './Panels.tsx'
+import { GITHUB_MARK } from './Sidebar.tsx'
 
 /**
  * A page in the settings window. Fixed pages have plain names; pages for one item carry its id after a colon:
@@ -29,8 +31,49 @@ interface Node {
 	dot?: string // a status dot: connected, failed, testing, or '' for grey
 	meta?: string // muted text on the right
 	title?: string // tooltip
+	icon?: ReactNode // root pages only
 	group?: boolean // only a heading: choosing it shows its first page
 	children?: Array<Node>
+}
+
+// Root pages' icons, in the app's line style.
+const PAGE_ICONS = {
+	appearance: (
+		<Icon>
+			<circle cx="12" cy="12" r="8.5" />
+			<path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" />
+		</Icon>
+	),
+	reviewing: (
+		<Icon>
+			<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+			<circle cx="12" cy="12" r="2.5" />
+		</Icon>
+	),
+	editor: (
+		<Icon>
+			<path d="M9 7l-5 5 5 5M15 7l5 5-5 5" />
+		</Icon>
+	),
+	keymap: (
+		<Icon>
+			<rect x="3" y="6" width="18" height="12" rx="2" />
+			<path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
+		</Icon>
+	),
+	sounds: (
+		<Icon>
+			<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" />
+			<path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" />
+		</Icon>
+	),
+	accessibility: (
+		<Icon>
+			<circle cx="12" cy="12" r="9" />
+			<circle cx="12" cy="7.5" r="1" />
+			<path d="M7.5 10l4.5 1 4.5-1M12 11v3l-2.5 4M12 14l2.5 4" />
+		</Icon>
+	),
 }
 
 // The page shown when settings open without asking for one: the last one shown, as in IDEs.
@@ -121,15 +164,36 @@ export function Settings(props: {
 	const canTeam = ai.connections.some((c) => c.status === 'connected' || c.kind === 'fixture')
 	const tree: Array<Node> = useMemo(
 		() => [
-			{ id: 'appearance', label: 'Appearance', keywords: 'theme light dark colour color' },
-			{ id: 'reviewing', label: 'Reviewing', keywords: 'commits commit by commit step one at a time history message' },
-			{ id: 'editor', label: 'Editor', keywords: 'open in editor vs code vscode cursor zed windsurf sublime jetbrains intellij worktree' },
-			{ id: 'keymap', label: 'Keymap', keywords: 'shortcuts keys keyboard hotkeys bindings' },
-			{ id: 'sounds', label: 'Sounds', keywords: 'sound audio chime alert notification ai answer review finished' },
-			{ id: 'accessibility', label: 'Accessibility', keywords: 'screen reader voiceover announce aloud a11y live motion animation reduce' },
+			{ id: 'appearance', icon: PAGE_ICONS.appearance, label: 'Appearance', keywords: 'theme light dark colour color' },
+			{
+				id: 'reviewing',
+				icon: PAGE_ICONS.reviewing,
+				label: 'Reviewing',
+				keywords: 'commits commit by commit step one at a time history message',
+			},
+			{
+				id: 'editor',
+				icon: PAGE_ICONS.editor,
+				label: 'Editor',
+				keywords: 'open in editor vs code vscode cursor zed windsurf sublime jetbrains intellij worktree',
+			},
+			{ id: 'keymap', icon: PAGE_ICONS.keymap, label: 'Keymap', keywords: 'shortcuts keys keyboard hotkeys bindings' },
+			{
+				id: 'sounds',
+				icon: PAGE_ICONS.sounds,
+				label: 'Sounds',
+				keywords: 'sound audio chime alert notification ai answer review finished',
+			},
+			{
+				id: 'accessibility',
+				icon: PAGE_ICONS.accessibility,
+				label: 'Accessibility',
+				keywords: 'screen reader voiceover announce aloud a11y live motion animation reduce',
+			},
 			{
 				id: 'github-group',
 				label: 'GitHub',
+				icon: GITHUB_MARK,
 				group: true,
 				dot: github.state === 'connected' ? 'connected' : github.state === 'failed' ? 'failed' : undefined,
 				children: [
@@ -146,6 +210,7 @@ export function Settings(props: {
 			{
 				id: 'ai',
 				label: 'AI review',
+				icon: ICONS.findings,
 				group: true,
 				children: [
 					{
@@ -193,7 +258,7 @@ export function Settings(props: {
 					{ id: 'usage', label: 'Usage', keywords: 'tokens cost budget spend' },
 				],
 			},
-			{ id: 'about', label: 'About', keywords: 'version' },
+			{ id: 'about', icon: ICONS.about, label: 'About', keywords: 'version' },
 		],
 		[ai, github.state, props.mapping, mcp],
 	)
@@ -282,10 +347,21 @@ export function Settings(props: {
 								})
 							}
 						>
-							{kids ? (open ? '▾' : '▸') : ''}
+							{kids && (
+								<Icon size={12}>
+									<path d={open ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6'} />
+								</Icon>
+							)}
 						</button>
 						<button className="tree-label" tabIndex={-1} title={n.title} onClick={() => setPage(leaf(n))}>
-							{n.dot !== undefined && <span className={`dot ${n.dot}`} aria-hidden />}
+							{n.icon ? (
+								<span className="tree-icon">
+									{n.icon}
+									{n.dot !== undefined && <span className={`dot ${n.dot}`} aria-hidden />}
+								</span>
+							) : (
+								n.dot !== undefined && <span className={`dot ${n.dot}`} aria-hidden />
+							)}
 							<span className="ellipsis">{n.label}</span>
 							{n.meta && <span className="muted small nowrap">{n.meta}</span>}
 						</button>

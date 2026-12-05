@@ -49,6 +49,8 @@ import { announce } from './announce.ts'
 import { changedLines, isMarkdownPath } from './markdownBlocks.ts'
 import { MarkdownSwitch, RenderedMarkdown, useMarkdownView } from './RenderedMarkdown.tsx'
 
+const SQUEEZE_AT = 24 // px scrolled before the file header squeezes
+
 const EXPAND_STEP = 20
 const FIND = 'code-find'
 const FIND_CURRENT = 'code-find-current'
@@ -155,6 +157,8 @@ export function DiffView(p: Props) {
 	const scrollToCur = useRef(false)
 	const findReturn = useRef<Element | null>(null)
 	const scroller = useRef<HTMLDivElement>(null)
+	// Scrolled into the code: the file header squeezes to one line, leaving more room for the code.
+	const [squeezed, setSqueezed] = useState(false)
 	p.placeRef.current = () => scroller.current?.scrollTop ?? 0
 	// Removed lines are looked up at the base commit, everything else at the head commit.
 	useSymbolLinks(
@@ -958,19 +962,22 @@ export function DiffView(p: Props) {
 
 	return (
 		<div className="diff">
-			<div className="file-head" title={pathLabel ?? ''}>
+			<div className={`file-head${squeezed ? ' squeezed' : ''}`}>
 				<div className="fh-top">
 					<svg className="fh-icon" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
 						<path d="M5 2.5h6.5l4 4v11H5zM11.5 2.5v4h4" />
 					</svg>
 					<div className="fh-title">
 						<div className="fh-name-row">
-							<span className="mono fh-name">{fileName}</span>
+							{/* The full path, for when the folders line is cut off: on the text only, not the whole header. */}
+							<span className="mono fh-name" title={pathLabel ?? undefined}>
+								{fileName}
+							</span>
 							<span className={`fh-status st-${file.status}`}>{file.status.replace('-', ' ')}</span>
 							{file.similarity !== null && file.status === 'renamed' && <span className="muted small">{file.similarity}% similar</span>}
 						</div>
 						{(folders.length > 0 || renamedFrom) && (
-							<span className="mono fh-path">
+							<span className="mono fh-path" title={pathLabel ?? undefined}>
 								{/* rtl: a path too long for the pane loses its start, not the folders nearest the file */}
 								<bdi dir="ltr">
 									{folders.map((f, i) => (
@@ -994,13 +1001,13 @@ export function DiffView(p: Props) {
 							setToFileComposer((n) => n + 1)
 						}}
 					>
-						<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+						<svg className="fh-comment-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
 							<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
 						</svg>
 						<span className="fh-label">Comment</span>
 					</button>
 					{p.onToggleViewed && (
-						<label className="viewed-toggle">
+						<label className="viewed-toggle" title={keyLabel('fileViewed') ? `Mark as viewed (${keyLabel('fileViewed')})` : undefined}>
 							<input type="checkbox" checked={p.viewed} onChange={p.onToggleViewed} /> Viewed
 						</label>
 					)}
@@ -1071,7 +1078,7 @@ export function DiffView(p: Props) {
 					the code.
 				</div>
 			)}
-			<div className="diff-scroll" ref={scroller}>
+			<div className="diff-scroll" ref={scroller} onScroll={(e) => setSqueezed(e.currentTarget.scrollTop > SQUEEZE_AT)}>
 				{(fileLevel.length > 0 || unplaced.length > 0 || elsewhere.length > 0) && (
 					<div className="file-items">
 						{fileLevel.map(renderItem)}

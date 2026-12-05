@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { pane } from './panes.ts'
+import { Icon, ICONS } from './Panels.tsx'
 import { FILTER_NEEDS_LOGIN, parsePrQuery, PR_QUERY_EXAMPLES } from '../../shared/prQuery.ts'
 import type {
 	AppError,
@@ -330,7 +331,7 @@ export const Browser = forwardRef<BrowserHandle, Props>(function Browser(p, ref)
 		<nav className="browse-side" {...pane('Browse')} style={{ width: side.width }}>
 			<SideItem
 				label="Pull requests"
-				icon="⇅"
+				icon={ICONS.github}
 				on={isPrs}
 				onClick={() => set({ section: 'prs' })}
 				badge={ghRepo ? undefined : '—'}
@@ -662,7 +663,9 @@ function SideGroup(props: { id: string; label: string; expanded: Set<string>; on
 		<div className="side-group">
 			<button className="side-head" aria-expanded={open} onClick={() => props.onToggle(props.id)}>
 				<span className={`chev ${open ? 'open' : ''}`} aria-hidden>
-					▸
+					<Icon size={12}>
+						<path d="M9 6l6 6-6 6" />
+					</Icon>
 				</span>
 				{props.label}
 			</button>
@@ -671,7 +674,15 @@ function SideGroup(props: { id: string; label: string; expanded: Set<string>; on
 	)
 }
 
-function SideItem(props: { label: string; icon: string; on: boolean; count?: number; badge?: string; title?: string; onClick(): void }) {
+function SideItem(props: {
+	label: string
+	icon: React.ReactNode
+	on: boolean
+	count?: number
+	badge?: string
+	title?: string
+	onClick(): void
+}) {
 	return (
 		<button
 			className={`side-item ${props.on ? 'on' : ''}`}

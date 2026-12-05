@@ -9,6 +9,7 @@ import { startKeymap } from './keymap.ts'
 import { startMotion } from './motion.ts'
 import { lockShell } from './shellLock.ts'
 import { startScrollbars } from './scrollbars.ts'
+import { startTooltips } from './tooltips.ts'
 
 document.title = `Review ${__APP_VERSION__}`
 startTheme()
@@ -16,6 +17,7 @@ startKeymap()
 startMotion()
 lockShell()
 startScrollbars()
+startTooltips()
 
 createRoot(document.getElementById('root')!).render(
 	<StrictMode>

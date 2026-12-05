@@ -8,7 +8,7 @@ interface Props {
 	repoId: string
 	reviewId: string
 	onConnect(): void
-	explain?: ReactNode // "Explain this change", shown above the description
+	explain?: ReactNode // "Explain this change", shown below the description
 }
 
 interface Draft {
@@ -144,7 +144,6 @@ export function DescriptionPanel({ repoId, reviewId, onConnect, explain }: Props
 					)}
 				</div>
 			)}
-			{!draft && explain}
 			{d && !d.canEdit && d.editIssue && !draft && <p className="small muted desc-note">{d.editIssue}</p>}
 			{draft ? (
 				<div className="desc-editor">
@@ -200,6 +199,7 @@ export function DescriptionPanel({ repoId, reviewId, onConnect, explain }: Props
 			) : d ? (
 				<GitHubHtml html={d.html} empty="No description provided." />
 			) : null}
+			{!draft && explain}
 		</div>
 	)
 }

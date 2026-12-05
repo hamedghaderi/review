@@ -161,7 +161,12 @@ function githubStatusText(g: GitHubStatus | null): string {
 	return 'GitHub: not connected. Public repositories only, without review requests.'
 }
 
-const EXTENSION_URL = 'https://chromewebstore.google.com/detail/open-in-review/ohjjaigipbemjikpgehibpjddclfdjjb'
+const FOCUS_NOTICE_MS = 3000
+
+const EXTENSION_URLS = {
+	chrome: 'https://chromewebstore.google.com/detail/open-in-review/ohjjaigipbemjikpgehibpjddclfdjjb',
+	firefox: 'https://addons.mozilla.org/firefox/addon/open-in-review/',
+}
 
 function isTyping(el: Element | null): boolean {
 	if (!(el instanceof HTMLElement)) return false
@@ -241,20 +246,23 @@ export function App() {
 	const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null)
 	const left = usePanelWidth('panel.left', 280, 180, 600)
 	const right = usePanelWidth('panel.right', 320, 220, 1400)
-	// The changed files list and the side panel: open, minimised to a strip, or hidden; focus mode hides both and the
-	// sidebar (issue #384). Showing a panel leaves focus mode, so a panel's button always does what its icon shows.
+	// The changed files list and the side panel: open, minimised to a strip, or hidden. Full width hides both; focus mode
+	// (issue #384) hides the sidebar and the bars too and goes full screen. Showing a panel leaves either mode, so a
+	// panel's button always does what its icon shows.
 	const [filesPanel, setFilesPanel] = useStored<PanelState>('panel.files', 'open', PANEL_STATES)
 	const [sidePanel, setSidePanel] = useStored<PanelState>('panel.side', 'open', PANEL_STATES)
-	const [focusMode, setFocusMode] = useStored<'off' | 'on'>('focus', 'off', ['off', 'on'])
+	const [focusMode, setFocusMode] = useStored<'off' | 'on' | 'wide'>('focus', 'off', ['off', 'on', 'wide'])
 	const focus = focusMode === 'on'
+	const wide = focusMode !== 'off' // the panels are away: full width, or focus mode
 	const togglePanel = (state: PanelState, set: (s: PanelState) => void): void => {
 		setFocusMode('off')
-		set(focus || state === 'hidden' ? 'open' : 'hidden')
+		set(wide || state === 'hidden' ? 'open' : 'hidden')
 	}
 	const layout = {
 		files: () => togglePanel(filesPanel, setFilesPanel),
 		side: () => togglePanel(sidePanel, setSidePanel),
 		focus: () => setFocusMode(focus ? 'off' : 'on'),
+		wide: () => setFocusMode(focusMode === 'wide' ? 'off' : 'wide'),
 	}
 	const layoutRef = useRef(layout)
 	layoutRef.current = layout
@@ -769,7 +777,9 @@ export function App() {
 
 	const view = browser?.view ?? 'browse'
 	const leaveReviewRef = useRef<(() => void) | null>(null)
-	leaveReviewRef.current = view === 'review' && !page ? () => void backToBrowser('list') : null
+	// In focus mode the same Escape leaves focus mode first, as Escape leaves a browser's full screen.
+	leaveReviewRef.current =
+		view === 'review' && !page ? (focus && comparison ? () => setFocusMode('off') : () => void backToBrowser('list')) : null
 
 	// A branch review whose branch has a pull request offers to open that instead (publishing needs a PR review).
 	const branchHead =
@@ -991,6 +1001,7 @@ export function App() {
 			if (isKey(e, 'filesPanel')) return run(layoutRef.current.files)
 			if (isKey(e, 'sidePanel')) return run(layoutRef.current.side)
 			if (isKey(e, 'focusMode')) return run(layoutRef.current.focus)
+			if (isKey(e, 'fullWidth')) return run(layoutRef.current.wide)
 			const list = tabsRef.current
 			const n = [1, 2, 3, 4, 5, 6, 7, 8].find((i) => isKey(e, `repo${i}`))
 			const tab = n ? list[n - 1] : isKey(e, 'repoLast') ? list[list.length - 1] : undefined
@@ -1608,7 +1619,7 @@ export function App() {
 		const f = aiRuns.flatMap((r) => r.findings).find((x) => x.id === findingId)
 		if (!f) return
 		setRightTab('findings')
-		if (focus || sidePanel !== 'open') {
+		if (wide || sidePanel !== 'open') {
 			setFocusMode('off')
 			setSidePanel('open')
 		}
@@ -2127,13 +2138,41 @@ export function App() {
 	}, [comparison, session])
 
 	// Focus mode only acts on a review; Browse, Home and the other pages keep the sidebar.
-	const focusing = focus && view === 'review' && !home && !page && !!comparison
-	const filesShown = shown(filesPanel, focusing)
-	const sideShown = shown(sidePanel, focusing)
+	const inReview = view === 'review' && !home && !page && !!comparison
+	const focusing = focus && inReview // only the code, full screen
+	const widening = wide && inReview // no changed files or side panel (focus mode included)
+	const filesShown = shown(filesPanel, widening)
+	const sideShown = shown(sidePanel, widening)
+	// Focus mode hides the top bar with its layout buttons. As in a browser's full screen, entering it says how to leave
+	// for a few seconds, and the way out shows when the pointer reaches the top edge (or the open Run drawer's header).
+	const focusExit = focusing && (
+		<button className="btn small ai focus-exit" onClick={layout.focus} title="Bring back the bars and panels">
+			{ICONS.focus}
+			Exit focus
+			{keyLabel('focusMode') && <kbd>{keyLabel('focusMode')}</kbd>}
+		</button>
+	)
+	// And it takes the window full screen, as the OS does it; leaving full screen some other way ends focus mode.
+	useEffect(() => void window.review.focusFullScreen(focusing), [focusing])
+	useEffect(() => window.review.onFocusFullScreenLeft(() => setFocusMode('off')), []) // eslint-disable-line react-hooks/exhaustive-deps
+	const [focusNotice, setFocusNotice] = useState(false)
+	useEffect(() => {
+		setFocusNotice(focusing)
+		if (!focusing) return
+		const t = setTimeout(() => setFocusNotice(false), FOCUS_NOTICE_MS)
+		return () => clearTimeout(t)
+	}, [focusing])
 
 	return (
 		<MentionProvider value={mentions}>
-			<div className="app">
+			<div className={`app${focusing ? ' focusing' : ''}`}>
+				{focusing && <div className="focus-reveal">{focusExit}</div>}
+				{focusNotice && (
+					<div className="focus-notice" role="status">
+						Press {keyLabel('browse') || 'Esc'}
+						{keyLabel('focusMode') ? ` or ${keyLabel('focusMode')}` : ''} to exit focus
+					</div>
+				)}
 				{!focusing && (
 					<Sidebar
 						collapsed={sidebar === 'collapsed'}
@@ -2144,7 +2183,7 @@ export function App() {
 						github={github}
 						githubText={githubStatusText(github)}
 						error={tabError}
-						extensionHint={linked === 'no' ? { url: EXTENSION_URL } : null}
+						extensionHint={linked === 'no' ? EXTENSION_URLS : null}
 						runs={elsewhere}
 						onOpenRun={(run) => void openRunReview(run)}
 						onDismissRun={(id) => updateElsewhere((list) => list.filter((e) => e.run.id !== id))}
@@ -2209,6 +2248,7 @@ export function App() {
 													aria-selected={view === 'browse'}
 													className={view === 'browse' ? 'on' : ''}
 													onClick={() => void backToBrowser()}
+													title={keyLabel('browse') ? `Back to Browse (${keyLabel('browse')})` : undefined}
 												>
 													Browse
 												</button>
@@ -2303,6 +2343,8 @@ export function App() {
 											onDrawer={toggleDrawer}
 											onSide={layout.side}
 											onFocus={layout.focus}
+											wide={widening && !focusing}
+											onWide={layout.wide}
 										/>
 									)}
 									{view === 'review' && review && (
@@ -2380,7 +2422,7 @@ export function App() {
 												className="hfield shrink snapshot-pick"
 												title="Earlier snapshots of this target stay pinned to their original commits"
 											>
-												{ICONS.snapshot}
+												{ICONS.commit}
 												<select aria-label="Snapshot" value={comparison.id} onChange={(e) => void chooseSnapshot(e.target.value)}>
 													{snapshotsForTarget.map((s) => (
 														<option key={s.id} value={s.id}>
@@ -2473,6 +2515,7 @@ export function App() {
 													? [
 															{
 																label: 'Open in editor',
+																icon: ICONS.editor,
 																title:
 																	"Checks out this pull request's latest commit in a folder of its own and opens it in your editor (Settings › Editor). Your own folder is not touched.",
 																onSelect: () => void openInEditor(),
@@ -2483,6 +2526,7 @@ export function App() {
 													? [
 															{
 																label: 'Mark new commits seen',
+																icon: ICONS.seen,
 																title: `Nothing in the commits since your review needs a look (e.g. the base branch was merged in). #${seenable.number} stops waiting for you until the next push.`,
 																onSelect: () => void markCommitsSeen(seenable),
 															},
@@ -3149,7 +3193,7 @@ export function App() {
 							)}
 						</main>
 					)}
-					{!drawerOpen && !page && !home && view === 'review' && comparison && review && (
+					{!drawerOpen && !page && !home && view === 'review' && comparison && review && !focusing && (
 						<RunDrawerHandle running={!!activeRun} onOpen={toggleDrawer} />
 					)}
 					{drawerOpen && !page && !home && view === 'review' && comparison && review && (
@@ -3161,6 +3205,7 @@ export function App() {
 							onOpen={openAt}
 							tab={drawerTab}
 							onTab={setDrawerTab}
+							extra={focusExit}
 							consolePane={
 								<Console
 									reviewId={comparison.id}
