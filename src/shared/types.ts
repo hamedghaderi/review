@@ -6,7 +6,6 @@ import type { ThemeSettings } from './theme.ts'
 import type { KeymapOverrides } from './keymap.ts'
 import type { CommitFileMap } from './commitStep.ts'
 import type { NotesRange } from './releases.ts'
-import type { HiddenLine } from './hiddenChars.ts'
 import type { AgentShare } from './agentCommits.ts'
 import type { SinceReview } from './rangeDiff.ts'
 import type { Backports } from './backports.ts'
@@ -2657,7 +2656,6 @@ export const IPC = {
 	overlappingPrs: 'gh:overlapping-prs',
 	sinceReview: 'gh:since-review',
 	backports: 'gh:backports',
-	unsquashedFixups: 'gh:unsquashed-fixups',
 	autoReviewRecord: 'gh:auto-review-record',
 	prDescription: 'gh:description',
 	headChecks: 'gh:head-checks',
@@ -2670,8 +2668,6 @@ export const IPC = {
 	fixedPatch: 'ai:fixed-patch',
 	mentionable: 'gh:mentionable',
 	loadPatch: 'diff:patch',
-	hiddenChars: 'diff:hidden-chars',
-	filesToView: 'diff:files-to-view',
 	loadFileLines: 'diff:file-lines',
 	loadFileAt: 'diff:file-at',
 	filesAtHead: 'diff:files-at-head',
@@ -2905,8 +2901,6 @@ export interface ReviewApi {
 	sinceReview(repoId: string, reviewId: string, from: string): Promise<Result<SinceReview>>
 	/** A pull request into a branch other than the default one: its commits matched with their originals there (issue #275). */
 	backports(repoId: string, reviewId: string): Promise<Result<Backports | null>>
-	/** The open PR review's fixup! commits that would land unsquashed (issue #276); none when only squash merges are allowed. */
-	unsquashedFixups(repoId: string, reviewId: string): Promise<Result<Array<{ sha: string; subject: string }>>>
 	autoReviewRecord(repo: string, number: number): Promise<Result<AutoReviewRecord | null>>
 	/** CI for the open PR review's head commit, as GitHub reports it now. */
 	headChecks(repoId: string, reviewId: string): Promise<Result<HeadChecks>>
@@ -2929,10 +2923,6 @@ export interface ReviewApi {
 	/** People GitHub lets you @mention in the PR's repository whose login or name matches `query`; empty without a token. */
 	mentionable(repoId: string, reviewId: string, query: string): Promise<Result<Array<MentionUser>>>
 	loadPatch(comparisonId: string, fileKey: string, force: boolean): Promise<Result<PatchResult>>
-	/** Added lines with hidden or direction-changing characters worth checking before an approval (issue #223). */
-	hiddenChars(comparisonId: string): Promise<Result<Array<HiddenLine>>>
-	/** The files an approval says you read, to check against the ones marked viewed (issue #273). */
-	filesToView(comparisonId: string): Promise<Result<Array<{ key: string; path: string }>>>
 	loadFileLines(comparisonId: string, fileKey: string): Promise<Result<FileLinesResult>>
 	/** Any file of the reviewed commits, read-only: at the head commit, or the base commit for `side: 'old'`. */
 	loadFileAt(comparisonId: string, path: string, side: Side): Promise<Result<FileLinesResult>>

@@ -112,7 +112,6 @@ import {
 	commitMessages,
 	listCommits,
 	commitAuthorship,
-	commitSubjects,
 	isSha,
 	compareSnapshot,
 	ensureCommits,
@@ -146,7 +145,6 @@ import { lineUpCommits } from './sinceReview.ts'
 import { cherryPickedFrom, type Backports } from '../shared/backports.ts'
 import { findOriginals, MAX_OWN_COMMITS } from './backports.ts'
 import { foldFixups } from './fixupFold.ts'
-import { fixupsWouldLand, isFixupSubject } from '../shared/fixups.ts'
 import { shiftRange, type CommitFileMap } from '../shared/commitStep.ts'
 import { codeAround } from './ai/ask.ts'
 import { errorOf, type GitHubService, type LinkedIssue } from './github.ts'
@@ -157,7 +155,7 @@ import { discussionOf, placeThreads } from './discussion.ts'
 import { findRelated } from './ai/related.ts'
 import { findImporters } from './ai/imports.ts'
 import { MAX_EXAMPLE_CHARS } from './ai/reproduce.ts'
-import { findSymbol, generatedPath, MAX_SYMBOL_HITS, pythonModuleFiles } from './symbols.ts'
+import { findSymbol, MAX_SYMBOL_HITS, pythonModuleFiles } from './symbols.ts'
 import { aiTextOf, citationResult, flagText, markReplySent, storeCitations } from './ai/aiText.ts'
 import { findCitations, resolveCitations } from './ai/rewrite.ts'
 import { issueRefs } from './ai/background.ts'
@@ -886,24 +884,6 @@ export class ReviewService {
 		)
 		for (const x of out.commits) if (x.original) x.pr = this.originalPulls.get(`${pr.repo}@${x.original}`) ?? null
 		return out
-	}
-
-	/**
-	 * The pull request's `fixup!` / `squash!` / `amend!` commits that would land on the base branch as they are (issue
-	 * #276), oldest first: none when the repository only allows squash merges. Shown before an approval.
-	 */
-	async unsquashedFixups(repoId: string, reviewId: string, signal?: AbortSignal): Promise<Array<{ sha: string; subject: string }>> {
-		const repo = this.repo(repoId)
-		const stored = this.store.read().repos[repoId]?.reviews[reviewId]
-		const data = this.comparisons.get(reviewId)
-		if (!stored?.pr || !data) throw new AppFail('not-found', 'Open this pull request review first.')
-		const c = data.comparison
-		const fixups = (await commitSubjects(repo.root, c.baseSha, c.headSha, 5000)).filter((x) => isFixupSubject(x.subject)).reverse()
-		if (!fixups.length) return []
-		const methods = await this.requireGitHub()
-			.mergeMethods(stored.pr.repo, signal)
-			.catch(() => null)
-		return fixupsWouldLand(methods) ? fixups : []
 	}
 
 	/**
@@ -2156,22 +2136,6 @@ export class ReviewService {
 				const found = l.found.filter((h) => h.warn)
 				if (found.length) out.push({ ...l, found })
 			}
-		}
-		return out
-	}
-
-	/**
-	 * The files an approval says you read, to check against what you marked viewed (issue #273): every file the diff shows,
-	 * less lockfiles and generated or vendored ones. Binary files, submodules, renames with no changed lines and diffs too
-	 * large to show by default are left out, since there is nothing to read in the diff.
-	 */
-	async filesToView(comparisonId: string): Promise<Array<{ key: string; path: string }>> {
-		const out: Array<{ key: string; path: string }> = []
-		for (const f of this.loaded(comparisonId).comparison.files) {
-			const path = f.newPath ?? f.oldPath ?? f.key
-			if (f.binary || f.submodule || generatedPath(path)) continue
-			const p = await this.loadPatch(comparisonId, f.key, false).catch(() => null)
-			if (p?.kind === 'text' && p.hunks.length) out.push({ key: f.key, path }) // a rename alone has no lines to read
 		}
 		return out
 	}

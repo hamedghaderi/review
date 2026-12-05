@@ -133,7 +133,7 @@ The dialog works like GitHub's: tick the comments to post, pick **Comment**, **A
 
 - GitHub allows one pending review per person per PR. If you already started one on GitHub for the same commit, the app adds to it, and its comments are counted on the button. If yours is on a different commit, publishing is blocked with an explanation, since mixing commits would misplace comments.
 - To finish on GitHub instead, **Add N comments only** puts the ticked comments in your pending review without submitting it. Only you can see them until you submit there (or here, later).
-- Next to the verdict, the dialog shows CI for the snapshot's head commit: how many checks failed, haven't finished and passed, with the names on hover and **Refresh**. With **Approve** picked, a **Before approving** box under the verdict lists what the approval would go out over: failed or unfinished CI, hidden characters, files you haven't marked viewed, unsquashed fixup commits, blocking findings and reviewers still running. It is there before you press anything, so pressing **Approve** sends. CI often fails after a review is done, so the app reads the checks again when you press it; only if that turns up something the box didn't show (a check that failed since, say) does it stop, say so and ask you to press **Approve anyway**. Nothing is blocked.
+- Next to the verdict, the dialog shows CI for the snapshot's head commit: how many checks failed, haven't finished and passed, with the names on hover and **Refresh**. **Approve** approves: nothing asks again or lists what the approval goes out over.
 
 Where comments land:
 
