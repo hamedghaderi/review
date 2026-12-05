@@ -148,6 +148,17 @@ textarea {
 	font: inherit;
 	color: inherit;
 }
+/*
+ * Text boxes get the calm look of the search fields (issue #384): a soft fill, no outline, rounded, and the one focus
+ * ring. Unstyled, Chromium drew a heavy grey border and fill of its own, with the focus ring outside it.
+ */
+textarea {
+	border: 1px solid var(--control-border);
+	border-radius: 8px;
+	background: var(--field);
+	padding: 8px 10px;
+	user-select: text;
+}
 .mono {
 	font-family: var(--mono);
 }
@@ -2805,13 +2816,14 @@ a.ic-state:hover {
 	color: var(--text-2);
 	font-weight: 600;
 }
+/* Form fields in dialogs and Settings: the same soft fill as the search fields and text boxes. */
 .field input:not([type='checkbox']):not([type='radio']),
 .field select,
 .key-row input {
 	height: 28px;
-	border: 1px solid var(--border-strong);
-	border-radius: 6px;
-	background: var(--bg);
+	border: 1px solid var(--control-border);
+	border-radius: 8px;
+	background: var(--field);
 	padding: 0 8px;
 	min-width: 0;
 	user-select: text;
@@ -3986,9 +3998,9 @@ button.palette-action:hover {
 }
 textarea.summary {
 	width: 100%;
-	border: 1px solid var(--border-strong);
-	border-radius: 6px;
-	background: var(--bg);
+	border: 1px solid var(--control-border);
+	border-radius: 8px;
+	background: var(--field);
 	padding: 6px 8px;
 	resize: vertical;
 	user-select: text;
@@ -4559,8 +4571,7 @@ input.member-role {
 .ask-box.conclusion-ask {
 	margin: 0;
 	padding: 8px 12px;
-	border-top: 1px solid var(--border);
-	background: var(--panel);
+	border-top: 1px solid var(--region-line);
 }
 .md-path {
 	font: inherit;
@@ -4889,10 +4900,10 @@ button.stack-row:hover {
 }
 textarea.style-edit {
 	width: 100%;
-	border: 1px solid var(--border-strong);
-	border-radius: 6px;
+	border: 1px solid var(--control-border);
+	border-radius: 8px;
 	padding: 8px 10px;
-	background: var(--bg);
+	background: var(--field);
 	resize: vertical;
 	user-select: text;
 }
@@ -5569,9 +5580,9 @@ textarea.style-edit {
 	font-weight: 400;
 }
 .field textarea.secret-text {
-	border: 1px solid var(--border-strong);
-	border-radius: 6px;
-	background: var(--bg);
+	border: 1px solid var(--control-border);
+	border-radius: 8px;
+	background: var(--field);
 	padding: 6px 8px;
 	font-size: 12px;
 	resize: vertical;
