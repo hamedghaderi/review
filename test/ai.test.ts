@@ -4198,6 +4198,26 @@ test('helper model: a reviewer whose own lookups are used up can still ask the h
 	assert.equal(plain.status, 'completed')
 })
 
+test('helper model: an answer that takes too long counts as unanswered, and the reviewer goes on (issue #408)', async () => {
+	const s = sources()
+	const toolsFor = (budget: { maxCalls: number }) => {
+		const log = { calls: 0, chars: 0, refused: 0, paths: [], searches: [], external: [], seen: [] }
+		return { definitions: [], log, exhausted: () => log.calls >= budget.maxCalls, call: async () => ({ text: '', error: false }) } as never
+	}
+	const slow = createFakeProvider({ model: 'small-model', delayMs: 300, script: () => ({ found: true, answer: 'too late' }) })
+	let seen = ''
+	const script: FakeScript = (_req, _call, lookups) => {
+		if (!lookups.length) return { tool_calls: [{ name: 'ask_helper', args: { question: 'Who calls add()?' } }] }
+		seen = lookups[0].text
+		return out([])
+	}
+	const run = await runWith(script, { helper: { provider: slow, connectionId: 'c-small', timeoutMs: 30 } }, s, { tools: toolsFor }).handle
+		.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.match(seen, /The helper could not answer/)
+	assert.deepEqual(run.helper, { model: 'small-model', asked: 1, answered: 0, failed: 1 })
+})
+
 test('helper model: a question the code answers is held back with the answer; grouping duplicates goes to the helper (issue #408)', async () => {
 	const s = sources()
 	const toolsFor = (budget: { maxCalls: number; maxChars: number }) => {

@@ -10,6 +10,9 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import type { ReviewTools } from './lookup.ts'
 
 export const TOOL_SERVER_NAME = 'review'
+// How long one tool call may take in the CLI (issue #408): asking the helper model runs a session of its own, which
+// Review itself stops after HELPER_TIMEOUT_MS, so this is only a backstop above it.
+export const TOOL_CALL_TIMEOUT_MS = 180_000
 
 export interface ToolServer {
 	/** A file holding the `--mcp-config` JSON for this server (Claude Code); written owner-only, since it holds the token. */

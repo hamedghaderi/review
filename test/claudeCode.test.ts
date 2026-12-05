@@ -52,7 +52,7 @@ const { Client } = require(${JSON.stringify(join(SDK, 'index.js'))})
 const { StreamableHTTPClientTransport } = require(${JSON.stringify(join(SDK, 'streamableHttp.js'))})
 const args = process.argv.slice(2)
 const input = fs.readFileSync(0, 'utf8')
-const seen = { args, input, cwd: process.cwd(), env: Object.keys(process.env) }
+const seen = { args, input, cwd: process.cwd(), env: Object.keys(process.env), toolTimeout: process.env.MCP_TOOL_TIMEOUT ?? null }
 const r = ${JSON.stringify(reply)}
 ;(async () => {
 	if (args[0] === 'auth') return process.stdout.write(JSON.stringify(r.status ?? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' }))
@@ -124,6 +124,8 @@ test('Claude Code reviews run claude -p with no tools, no user config and the pr
 	assert.ok(!seen.args.includes('--mcp-config'), 'no lookups asked for, no server')
 	// An API key in the app's environment would bill the key instead of the plan.
 	assert.ok(!seen.env.some((k: string) => k.startsWith('ANTHROPIC_')))
+	// A lookup may be a question to the helper model, a whole session of its own: Claude Code waits for it (issue #408).
+	assert.equal(seen.toolTimeout, '180000')
 })
 
 test('Claude Code lookups: served over MCP for the request only, behind a token, through the request’s own tools', async () => {

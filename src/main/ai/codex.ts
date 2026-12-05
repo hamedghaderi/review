@@ -17,7 +17,7 @@ import {
 	type ReviewProvider,
 } from './provider.ts'
 import { REVIEW_JSON_SCHEMA } from './schema.ts'
-import { startToolServer, TOOL_SERVER_NAME, type ToolServer } from './toolServer.ts'
+import { startToolServer, TOOL_SERVER_NAME, type ToolServer, TOOL_CALL_TIMEOUT_MS } from './toolServer.ts'
 
 export interface CodexOptions {
 	command: string // "codex", found on the login shell's PATH, or a full path
@@ -141,6 +141,7 @@ export function createCodexProvider(o: CodexOptions & { model: string; limits: M
 							['bearer_token_env_var', '"REVIEW_MCP_TOKEN"'],
 							['enabled_tools', JSON.stringify(server.names)],
 							['required', 'true'],
+							['tool_timeout_sec', String(TOOL_CALL_TIMEOUT_MS / 1000)],
 						].flatMap(([k, v]) => ['-c', `mcp_servers.${TOOL_SERVER_NAME}.${k}=${v}`])
 					: []
 				const args = [

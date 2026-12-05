@@ -36,6 +36,7 @@ import { createNotebook, settleSuspicions, SUSPICION_INSTRUCTIONS, SUSPICION_TOO
 import {
 	buildHelperRequest,
 	HELPER_BUDGET,
+	HELPER_TIMEOUT_MS,
 	HELPER_TOOL,
 	MAX_HELPER_QUESTIONS,
 	MAX_QUESTION_CHECKS,
@@ -117,7 +118,7 @@ export interface RunnerOptions {
 	/** How long linked issues, the conversation and a takeover's original may take to read (default BACKGROUND_TIMEOUT_MS). */
 	backgroundTimeoutMs?: number
 	/** The helper model (issue #408): reads the repository for the reviewers and does the simple steps. Needs lookups. */
-	helper?: { provider: ReviewProvider; connectionId: string }
+	helper?: { provider: ReviewProvider; connectionId: string; timeoutMs?: number }
 }
 
 /**
@@ -491,21 +492,22 @@ export function startRun(
 		const record = (run.helper ??= { model: h.provider.model, asked: 0, answered: 0, failed: 0 })
 		record.asked++
 		emit()
+		const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(options.helper?.timeoutMs ?? HELPER_TIMEOUT_MS)])
 		for (let attempt = 0; ; attempt++) {
 			const tools = input.tools!(HELPER_BUDGET, false) // no MCP tools: the helper only reads the repository
 			try {
-				const response = await h.provider.review(buildHelperRequest(question, tools), controller.signal)
+				const response = await h.provider.review(buildHelperRequest(question, tools), signal)
 				addUsage(response.usage, h)
 				const a = parseHelperAnswer(response.output)
 				if (a.found) record.answered++
 				return { ...a, seen: tools.log.seen }
 			} catch (error) {
 				const e = asProviderError(error)
-				if (controller.signal.aborted || e.kind === 'cancelled' || !e.retryAfter(attempt, options.maxAttempts)) {
+				if (signal.aborted || e.kind === 'cancelled' || !e.retryAfter(attempt, options.maxAttempts)) {
 					record.failed++
 					return null
 				}
-				await sleep(options.backoffMs(attempt, e), controller.signal)
+				await sleep(options.backoffMs(attempt, e), signal)
 			} finally {
 				if (run.coverage.lookups && !controller.signal.aborted) addLookups(run.coverage.lookups, tools.log)
 				emit()
