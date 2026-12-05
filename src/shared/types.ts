@@ -2772,6 +2772,8 @@ export const IPC = {
 	setKeymap: 'app:set-keymap',
 	keymapChanged: 'app:keymap-changed',
 	keymapRecording: 'app:keymap-recording',
+	focusFullScreen: 'app:focus-full-screen',
+	focusFullScreenLeft: 'app:focus-full-screen-left',
 	reviewing: 'app:reviewing',
 	setReviewing: 'app:set-reviewing',
 	reviewingChanged: 'app:reviewing-changed',
@@ -3099,6 +3101,10 @@ export interface ReviewApi {
 	onKeymapChanged(handler: (next: KeymapOverrides) => void): () => void
 	/** While a new shortcut is being recorded, the menu's shortcuts are off so the press reaches the page. */
 	keymapRecording(on: boolean): Promise<Result<boolean>>
+	/** Focus mode takes the window full screen, and gives it back on leaving unless it was full screen already. */
+	focusFullScreen(on: boolean): Promise<Result<boolean>>
+	/** The window left the full screen focus mode took it to (the green button, the menu), so focus mode ends too. */
+	onFocusFullScreenLeft(handler: () => void): () => void
 	/** Settings › Reviewing. */
 	reviewing(): Promise<Result<ReviewingPrefs>>
 	setReviewing(next: ReviewingPrefs): Promise<Result<ReviewingPrefs>>

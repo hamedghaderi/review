@@ -292,7 +292,7 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 							</div>
 						</div>
 						{onNextUnreviewed && (
-							<button className="btn primary" onClick={onNextUnreviewed} disabled={counts.unreviewed === 0}>
+							<button className="btn fh-next" onClick={onNextUnreviewed} disabled={counts.unreviewed === 0}>
 								Next unreviewed
 								<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
 									<path d="M3 8h10M9 4l4 4-4 4" strokeLinecap="round" strokeLinejoin="round" />

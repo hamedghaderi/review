@@ -193,7 +193,7 @@ export function NoteSuggestionDialog({
 						✕
 					</button>
 				</div>
-				<div className="fixed-body">
+				<div className="note-suggestion-body">
 					<NoteSuggestionReview key={suggestion.id} notesKey={notesKey} suggestion={suggestion} onSettled={onSettled} />
 				</div>
 			</div>

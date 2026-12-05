@@ -44,7 +44,7 @@ export function ExplainChange({ explanation: e, busy, error, disabled, modelPick
 		(x) => x,
 	)
 	const ask = (label: string) => (
-		<button className="btn small" onClick={onExplain} disabled={busy || !!disabled} title={disabled ?? undefined}>
+		<button className="btn small ai" onClick={onExplain} disabled={busy || !!disabled} title={disabled ?? undefined}>
 			{busy ? (
 				<>
 					<BlockMark activity="reasoning" size={12} /> Reading the change…

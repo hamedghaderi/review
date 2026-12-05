@@ -171,16 +171,33 @@ export const ICONS = {
 			<path d="M5 12h14M13 6l6 6-6 6" />
 		</Icon>
 	),
+	editor: (
+		<Icon size={15}>
+			<path d="M9 7l-5 5 5 5M15 7l5 5-5 5" />
+		</Icon>
+	),
+	seen: (
+		<Icon size={15}>
+			<path d="M5 12.5l4.5 4.5L19 7.5" />
+		</Icon>
+	),
+	// Full width: the corners of the code pane pushed out.
+	wide: (
+		<Icon>
+			<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+		</Icon>
+	),
+	// Focus mode: a target, the code and nothing else.
+	focus: (
+		<Icon>
+			<circle cx="12" cy="12" r="8.5" />
+			<circle cx="12" cy="12" r="4" />
+			<circle cx="12" cy="12" r="0.8" fill="currentColor" />
+		</Icon>
+	),
 	conclusion: (
 		<Icon size={15}>
 			<path d="M4 6h16M4 12h10M4 18h7" />
-		</Icon>
-	),
-	// Earlier versions of the review, stacked; the clock is "since your review" on the facts line.
-	snapshot: (
-		<Icon size={15}>
-			<rect x="4" y="8" width="12" height="12" rx="2" />
-			<path d="M8 4h10a2 2 0 0 1 2 2v10" />
 		</Icon>
 	),
 }
@@ -213,10 +230,12 @@ export function LayoutButtons(p: {
 	drawer: boolean
 	side: PanelState
 	focus: boolean
+	wide: boolean
 	onFiles(): void
 	onDrawer(): void
 	onSide(): void
 	onFocus(): void
+	onWide(): void
 }) {
 	useKeymap()
 	const btn = (label: string, id: string, on: boolean, onClick: () => void, icon: ReactNode) => (
@@ -229,15 +248,8 @@ export function LayoutButtons(p: {
 			{btn('Changed files', 'filesPanel', p.files !== 'hidden', p.onFiles, <LayoutIcon part="left" state={p.files} />)}
 			{btn('Run drawer', 'runDrawer', p.drawer, p.onDrawer, <LayoutIcon part="bottom" state={p.drawer ? 'open' : 'hidden'} />)}
 			{btn('Side panel', 'sidePanel', p.side !== 'hidden', p.onSide, <LayoutIcon part="right" state={p.side} />)}
-			{btn(
-				'Focus on the code',
-				'focusMode',
-				p.focus,
-				p.onFocus,
-				<Icon>
-					<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-				</Icon>,
-			)}
+			{btn('Full width', 'fullWidth', p.wide, p.onWide, ICONS.wide)}
+			{btn('Focus on the code', 'focusMode', p.focus, p.onFocus, ICONS.focus)}
 		</div>
 	)
 }

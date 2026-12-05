@@ -107,6 +107,8 @@ import { MAX_REWRITE_CHARS } from './ai/rewrite.ts'
 import { agentSetup } from './agentServer.ts'
 
 let win: BrowserWindow | null = null
+// Focus mode made the window full screen (it wasn't already), so leaving focus mode gives it back.
+let fullScreenByFocus = false
 const runStatus = new Map<string, AiRun['status']>() // runs seen running, so their end can play a sound
 const lateMembers = new Map<string, Array<string>>() // finished runs whose members they didn't wait for are still reviewing
 let service: ReviewService
@@ -317,6 +319,20 @@ function registerIpc(): void {
 		recording = on === true
 		setMenu()
 		return recording
+	})
+	handle(IPC.focusFullScreen, async (on: unknown) => {
+		const w = win
+		if (!w || w.isDestroyed()) return false
+		if (on === true) {
+			if (!w.isFullScreen()) {
+				fullScreenByFocus = true
+				w.setFullScreen(true)
+			}
+		} else if (fullScreenByFocus) {
+			fullScreenByFocus = false // first, so the leave event below doesn't end focus mode a second time
+			w.setFullScreen(false)
+		}
+		return true
 	})
 	handle(IPC.installUpdate, async () => {
 		await installUpdate()
@@ -788,6 +804,12 @@ function createWindow(): void {
 		},
 	})
 	win.once('ready-to-show', () => win?.show())
+	// Left the full screen focus mode made some other way (the green button, View › Toggle Full Screen): focus mode ends.
+	win.on('leave-full-screen', () => {
+		if (!fullScreenByFocus) return
+		fullScreenByFocus = false
+		win?.webContents.send(IPC.focusFullScreenLeft)
+	})
 	win.webContents.on('did-finish-load', () => win?.webContents.setZoomFactor(currentTheme().uiScale / 100))
 	// Ctrl+scroll and pinch zoom step the interface size too.
 	win.webContents.on('zoom-changed', (_e, dir) => void zoom(dir === 'in' ? 1 : -1))

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 export interface MoreItem {
 	label: string
 	title?: string
+	icon?: ReactNode
 	onSelect(): void
 }
 
@@ -68,6 +69,7 @@ export function MoreMenu({ items, label = 'More actions' }: { items: Array<MoreI
 								it.onSelect()
 							}}
 						>
+							{it.icon}
 							{it.label}
 						</button>
 					))}

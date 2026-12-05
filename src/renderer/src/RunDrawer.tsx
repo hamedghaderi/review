@@ -77,6 +77,7 @@ export function RunDrawer({
 	tab,
 	onTab,
 	consolePane,
+	extra,
 }: {
 	runs: ReadonlyArray<AiRun>
 	runId: string | null
@@ -86,6 +87,7 @@ export function RunDrawer({
 	tab: DrawerTab
 	onTab: (tab: DrawerTab) => void
 	consolePane: React.ReactNode
+	extra?: React.ReactNode // beside the close button, e.g. the way out of focus mode
 }) {
 	const run = runs.find((r) => r.id === runId) ?? runs.at(-1) ?? null
 	const [live, setLive] = useState<{ runId: string | null; beats: Array<RunBeat> }>({ runId: null, beats: [] })
@@ -221,6 +223,7 @@ export function RunDrawer({
 					</>
 				)}
 				{tab === 'console' && <span className="spacer" />}
+				{extra}
 				<button className="btn small ghost" onClick={onClose} title={key ? `Close (${key})` : 'Close'} aria-label="Close">
 					✕
 				</button>
