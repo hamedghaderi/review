@@ -4159,6 +4159,45 @@ test('helper model: a reviewer asks it to find code; it reads in its own session
 	assert.equal(helperAsked.length, 0)
 })
 
+test('helper model: a reviewer whose own lookups are used up can still ask the helper, and is told to (issue #408)', async () => {
+	const s = sources()
+	const usedUp = () => {
+		const log = { calls: 0, chars: 0, refused: 0, paths: [], searches: [], external: [], seen: [] }
+		return {
+			definitions: [{ name: 'read_file', description: '', parameters: {} }],
+			log,
+			exhausted: () => true,
+			call: async () => ({ text: 'read', error: false }),
+		} as never
+	}
+	const helper = createFakeProvider({ model: 'small-model', script: () => ({ found: true, answer: 'src/app.ts:7 is the only caller.' }) })
+	let seen: Array<{ name: string; text: string }> = []
+	const script: FakeScript = (req, _call, lookups) => {
+		if (!lookups.length)
+			return {
+				tool_calls: [
+					{ name: 'read_file', args: { path: 'src/app.ts', version: 'head', start_line: 1, end_line: 8 } },
+					{ name: 'ask_helper', args: { question: 'Who calls add()?' } },
+				],
+			}
+		seen = lookups.map((l) => ({ name: l.name, text: l.text }))
+		return out([])
+	}
+	const run = await runWith(script, { helper: { provider: helper, connectionId: 'c-small' } }, s, { tools: usedUp }).handle.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.deepEqual(seen, [
+		{
+			name: 'read_file',
+			text: 'Your own lookups for this request are used up. Ask the helper (ask_helper) for anything else you need to read.',
+		},
+		{ name: 'ask_helper', text: 'src/app.ts:7 is the only caller.' },
+	])
+
+	// Without a helper, used-up lookups end the tools as before.
+	const plain = await runWith((_req, _call, lookups) => (lookups.length ? out([]) : out([])), {}, s, { tools: usedUp }).handle.done
+	assert.equal(plain.status, 'completed')
+})
+
 test('helper model: a question the code answers is held back with the answer; grouping duplicates goes to the helper (issue #408)', async () => {
 	const s = sources()
 	const toolsFor = (budget: { maxCalls: number; maxChars: number }) => {

@@ -432,7 +432,14 @@ export function startRun(
 		return {
 			...tools,
 			definitions: [...tools.definitions, ...(notebook ? [SUSPICION_TOOL] : []), ...(helper ? [HELPER_TOOL] : [])],
+			// Its own lookups used up, a request can still ask the helper: that is when it is needed most (issue #408).
+			exhausted: () => tools.exhausted() && !(helper && asked < MAX_HELPER_QUESTIONS),
 			async call(name, args, signal) {
+				if (helper && name !== HELPER_TOOL.name && tools.exhausted())
+					return {
+						text: 'Your own lookups for this request are used up. Ask the helper (ask_helper) for anything else you need to read.',
+						error: true,
+					}
 				if (helper && name === HELPER_TOOL.name) {
 					const q = args && typeof args === 'object' && typeof (args as { question?: unknown }).question === 'string'
 					const question = q ? (args as { question: string }).question.trim().slice(0, 1000) : ''
