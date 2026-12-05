@@ -134,10 +134,9 @@ export function AlreadyDiscussed({ threads, unclaimed = false }: { threads: Arra
 	return (
 		<div
 			className="discussed-note small"
-			title="Shown so you can read the thread first. It doesn't change or hide anything, and a resolved thread doesn't mean the code changed."
+			title={`${unclaimed ? 'The AI didn’t link these threads. ' : ''}Shown so you can read the thread first. It doesn't change or hide anything, and a resolved thread doesn't mean the code changed.`}
 		>
-			<b>Already discussed on GitHub:</b> {parts.map((x, i) => [i > 0 && ' · ', x])}.
-			{unclaimed && ' The AI didn’t link these threads, so check it isn’t making the same point again.'}
+			<b>Already discussed on GitHub:</b> {parts.map((x, i) => [i > 0 && ' · ', x])}.{unclaimed && ' Check it isn’t the same point.'}
 		</div>
 	)
 }

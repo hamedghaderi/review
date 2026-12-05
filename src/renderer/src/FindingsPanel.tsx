@@ -24,6 +24,7 @@ import {
 import { changeRisk, DISMISS_REASONS, REVIEW_RULES } from '../../shared/types.ts'
 import type {
 	AiRun,
+	Anchor,
 	ChangedFile,
 	DiscussionThread,
 	DismissReason,
@@ -1376,13 +1377,40 @@ interface CardProps {
 }
 
 /** The snapshots a finding was raised in: "new" or "a1b2c3d → e4f5a6b → here". */
-function Timeline({ heads, gone }: { heads: Array<string>; gone?: boolean }) {
-	if (heads.length === 1 && !gone) return <span title="Not raised on the earlier snapshot this run was compared with"> · new</span>
+function Timeline({ heads, gone, chip }: { heads: Array<string>; gone?: boolean; chip?: boolean }) {
 	const shas = heads.map((h) => h.slice(0, 7))
+	const [text, title] =
+		heads.length === 1 && !gone
+			? ['new', 'Not raised on the earlier snapshot this run was compared with']
+			: [
+					`raised on ${gone ? shas.join(' → ') : [...shas.slice(0, -1), 'this snapshot'].join(' → ')}`,
+					'The snapshots it was raised in, oldest first',
+				]
+	return chip ? (
+		<span className="fact-chip" title={title}>
+			{text}
+		</span>
+	) : (
+		<span title={title}> · {text}</span>
+	)
+}
+
+/** The finding's file and lines; a long directory gives way first, so the file name always shows. */
+function FindingPlace({ anchor }: { anchor: Anchor }) {
+	const path = anchorPath(anchor)
+	const slash = path.lastIndexOf('/')
 	return (
-		<span title="The snapshots it was raised in, oldest first">
-			{' '}
-			· raised on {gone ? shas.join(' → ') : [...shas.slice(0, -1), 'this snapshot'].join(' → ')}
+		<span className="ci-loc" title={path}>
+			<span className="ci-file">
+				{slash >= 0 && (
+					<span className="ci-dir">
+						{/* rtl cuts the start of the path; bdi keeps the path itself left to right */}
+						<bdi>{path.slice(0, slash + 1)}</bdi>
+					</span>
+				)}
+				<span className="ci-name">{path.slice(slash + 1)}</span>
+			</span>
+			<span className="ci-range">{anchorLabel(anchor)}</span>
 		</span>
 	)
 }
@@ -1682,7 +1710,7 @@ function FindingCard(p: CardProps) {
 			className={`finding-card ${selected ? 'selected' : ''} ${state} ${f.verification?.verdict === 'wrong' ? 'refuted' : ''}`}
 		>
 			<button className="finding-open" onClick={onOpen} title="Open in diff">
-				<div className="ci-loc">
+				<div className="finding-tags">
 					<span className={`sev ${f.severity}`} title={meta.hint}>
 						{meta.label}
 					</span>
@@ -1700,225 +1728,228 @@ function FindingCard(p: CardProps) {
 							{f.category === 'test-value' && f.testPattern ? `Test · ${TEST_PATTERN_LABEL[f.testPattern]}` : CATEGORY_LABEL[f.category]}
 						</span>
 					)}
-					<span className="mono ellipsis">{anchorPath(f.anchor)}</span>
-					<span className="muted small nowrap">{anchorLabel(f.anchor)}</span>
 				</div>
 				<div className="finding-title">{f.title}</div>
+				<FindingPlace anchor={f.anchor} />
 			</button>
-			<div className="ai-label small">
-				{fixture ? 'Fixture output' : 'AI suggestion'} · location verified,{' '}
-				{f.verification && !f.verification.error ? VERDICT_LABEL[verdictOf(f.verification)] : 'claim not verified'}
-				{p.sameModel ? <span title={SAME_MODEL_HINT}>, checked by the same model</span> : null}
-				{f.support?.some((s) => s.strength === 'flags') ? ' · CI flagged these lines too' : ''}
-				{team && f.memberId ? ` · ${team.members.find((m) => m.id === f.memberId)?.role ?? 'reviewer'}` : ''}
-				{f.fromCommit && (
-					<span title={`Noted while reviewing commit ${f.fromCommit.sha.slice(0, 7)}: ${f.fromCommit.subject}`}>
-						{' '}
-						· from commit {f.fromCommit.sha.slice(0, 7)}
-						{f.atHead && !f.atHead.error ? (f.atHead.verdict === 'holds' ? ', still in the final code' : ', may still be there') : ''}
-					</span>
+			<div className="finding-comment">
+				<div className="finding-comment-head">{state === 'open' ? 'Comment to post' : 'Comment'}</div>
+				{f.body !== undefined ? (
+					<div className="finding-comment-text">
+						<p className="finding-text selectable">
+							<RefText text={f.body} />
+						</p>
+						{f.disproof && (
+							<p className="small">
+								<b>How to check this is wrong:</b> <RefText text={f.disproof} />
+							</p>
+						)}
+						{f.background && (
+							<details className="small">
+								<summary>Background</summary>
+								<p>
+									<RefText text={f.background} />
+								</p>
+							</details>
+						)}
+					</div>
+				) : (
+					<dl className="finding-body">
+						<dt>Problem</dt>
+						<dd>
+							<RefText text={f.problem ?? ''} />
+						</dd>
+						<dt>Consequence</dt>
+						<dd>
+							<RefText text={f.consequence ?? ''} />
+						</dd>
+						<dt>Suggestion</dt>
+						<dd>
+							<RefText text={f.suggestion ?? ''} />
+						</dd>
+					</dl>
 				)}
-				{team && f.alsoBy?.length
-					? `, also ${f.alsoBy.map((id) => team.members.find((m) => m.id === id)?.role ?? 'another reviewer').join(', ')}`
-					: ''}
-				{f.fromNearMiss && (
-					<span title={`The reviewer let this go with the note: “${f.fromNearMiss.note}”`}>
-						{' '}
-						· found by double-checking a near miss
-						{team && f.fromNearMiss.memberId
-							? ` of ${team.members.find((m) => m.id === f.fromNearMiss!.memberId)?.role ?? 'another reviewer'}`
-							: ''}
-					</span>
-				)}
-				{f.late && (
-					<span title="Raised by a reviewer the run didn't wait for, after the run had finished. The conclusion and anything added before then didn't include it.">
-						{' '}
-						· arrived after the run finished
-					</span>
-				)}
-				{f.repeatOf ? ' · also reported by an earlier run' : ''}
-				{f.carried ? ` · carried from the run on ${f.carried.from.headSha.slice(0, 7)}, the file's diff is unchanged` : ''}
-				{p.timeline && <Timeline heads={p.timeline} />}
 			</div>
-			{p.screened.length > 0 && (
-				<div className="discussed-note raised-note rejected small" title="Automatic review doesn't post a finding like this.">
-					<b>Read before posting:</b> its text has {p.screened.join(', ')}. The AI read pull request text anyone can write.
-				</div>
-			)}
-			{f.unread?.length ? (
-				<div
-					className="discussed-note raised-note rejected small"
-					title="Checked against the code, related code and lookups the request that raised it had. Its level and place in the list are unchanged."
-				>
-					<b>Unread citation:</b> it <RefText text={unreadText(f.unread)} />, so that part is a guess, not something it checked.
-				</div>
-			) : null}
-			{f.raisedBefore && <RaisedBeforeNote r={f.raisedBefore} thread={p.earlier} reply={!!f.replyTo} />}
-			{f.underNote && (
-				<div
-					className="discussed-note raised-note under-note small"
-					title="The reviewer said one of your reviewer notes covers this and raised it anyway. The note is quoted as it read when the run started."
-				>
-					<b>A note of yours covers this:</b> “{f.underNote.text}”{' '}
-					<button className="link" onClick={p.onOpenNotes}>
-						Reviewer notes
-					</button>
-					{f.underNote.why && (
-						<div>
-							<b>Raised anyway because:</b> <RefText text={f.underNote.why} />
+			<details className="finding-why">
+				<summary>
+					{fixture ? 'Why the fixture raised it' : 'Why the AI raised it'}
+					<span className="muted">
+						{' '}
+						· {f.verification && !f.verification.error ? VERDICT_LABEL[verdictOf(f.verification)] : 'claim not verified'}
+						{discussed.length || f.raisedBefore ? ' · discussed on GitHub' : ''}
+						{f.underNote ? ' · a note of yours covers it' : ''}
+						{f.unread?.length ? ' · unread citation' : ''}
+					</span>
+				</summary>
+				<div className="finding-body">
+					{f.unread?.length ? (
+						<div
+							className="discussed-note raised-note rejected small"
+							title="Checked against the code, related code and lookups the request that raised it had. Its level and place in the list are unchanged."
+						>
+							<b>Unread citation:</b> it <RefText text={unreadText(f.unread)} />, so that part is a guess, not something it checked.
+						</div>
+					) : null}
+					{f.raisedBefore && <RaisedBeforeNote r={f.raisedBefore} thread={p.earlier} reply={!!f.replyTo} />}
+					{f.underNote && (
+						<div
+							className="discussed-note raised-note under-note small"
+							title="The reviewer said one of your reviewer notes covers this and raised it anyway. The note is quoted as it read when the run started."
+						>
+							<b>A note of yours covers this:</b> “{f.underNote.text}”{' '}
+							<button className="link" onClick={p.onOpenNotes}>
+								Reviewer notes
+							</button>
+							{f.underNote.why && (
+								<div>
+									<b>Raised anyway because:</b> <RefText text={f.underNote.why} />
+								</div>
+							)}
 						</div>
 					)}
-				</div>
-			)}
-			<AlreadyDiscussed threads={discussed} unclaimed />
-			{f.body !== undefined ? (
-				<div className="finding-body">
-					<p className="finding-text selectable">
-						<RefText text={f.body} />
-					</p>
-					{f.reasoning && (
-						<p className="small muted">
-							<b>Why flagged:</b> <RefText text={f.reasoning} />
-						</p>
-					)}
-					{f.disproof && (
-						<p className="small">
-							<b>Would prove it wrong:</b> <RefText text={f.disproof} />
-						</p>
-					)}
-					{f.reach && (
-						<p className="small">
-							<b>Reaches:</b> {REACH_LABEL[f.reach.path]}
-							{f.reach.losesData ? ', and loses or leaks data' : ''}. <RefText text={f.reach.note} />
-						</p>
-					)}
-					{f.background && (
-						<details className="small">
-							<summary>Background</summary>
-							<p>
-								<RefText text={f.background} />
-							</p>
-						</details>
+					<AlreadyDiscussed threads={discussed} unclaimed />
+					<div className="fact-chips">
+						<span className="fact-chip">location verified</span>
+						<span className="fact-chip">
+							{f.verification && !f.verification.error ? VERDICT_LABEL[verdictOf(f.verification)] : 'claim not verified'}
+						</span>
+						{p.sameModel && (
+							<span className="fact-chip" title={SAME_MODEL_HINT}>
+								checked by the same model
+							</span>
+						)}
+						{f.support?.some((s) => s.strength === 'flags') && <span className="fact-chip">CI flagged these lines too</span>}
+						{team && f.memberId && <span className="fact-chip">{team.members.find((m) => m.id === f.memberId)?.role ?? 'reviewer'}</span>}
+						{team && f.alsoBy?.length ? (
+							<span className="fact-chip">
+								also {f.alsoBy.map((id) => team.members.find((m) => m.id === id)?.role ?? 'another reviewer').join(', ')}
+							</span>
+						) : null}
+						{f.fromCommit && (
+							<span className="fact-chip" title={`Noted while reviewing commit ${f.fromCommit.sha.slice(0, 7)}: ${f.fromCommit.subject}`}>
+								from commit {f.fromCommit.sha.slice(0, 7)}
+								{f.atHead && !f.atHead.error ? (f.atHead.verdict === 'holds' ? ', still in the final code' : ', may still be there') : ''}
+							</span>
+						)}
+						{f.fromNearMiss && (
+							<span className="fact-chip" title={`The reviewer let this go with the note: “${f.fromNearMiss.note}”`}>
+								found by double-checking a near miss
+								{team && f.fromNearMiss.memberId
+									? ` of ${team.members.find((m) => m.id === f.fromNearMiss!.memberId)?.role ?? 'another reviewer'}`
+									: ''}
+							</span>
+						)}
+						{f.late && (
+							<span
+								className="fact-chip"
+								title="Raised by a reviewer the run didn't wait for, after the run had finished. The conclusion and anything added before then didn't include it."
+							>
+								arrived after the run finished
+							</span>
+						)}
+						{f.repeatOf && <span className="fact-chip">also reported by an earlier run</span>}
+						{f.carried && (
+							<span className="fact-chip">carried from the run on {f.carried.from.headSha.slice(0, 7)}, the file's diff is unchanged</span>
+						)}
+						{p.timeline && <Timeline heads={p.timeline} chip />}
+					</div>
+					{f.body !== undefined && (
+						<>
+							{f.reasoning && (
+								<p>
+									<RefText text={f.reasoning} />
+								</p>
+							)}
+							{f.reach && (
+								<p>
+									<b>Reaches:</b> {REACH_LABEL[f.reach.path]}
+									{f.reach.losesData ? ', and loses or leaks data' : ''}. <RefText text={f.reach.note} />
+								</p>
+							)}
+						</>
 					)}
 					<pre className="ci-excerpt">{f.evidence}</pre>
-					{p.folded.length > 0 && (
-						<div className="folded small">
-							<b>Same problem also at:</b>
-							{p.folded[0].mergedReason && <span className="muted"> {p.folded[0].mergedReason}</span>}
-							<ul>
-								{p.folded.map((x) => (
-									<li key={x.id}>
-										<span className="mono">
-											{anchorPath(x.anchor)} {anchorLabel(x.anchor)}
-										</span>{' '}
-										{x.title}{' '}
-										<button className="link" onClick={() => p.onShowSeparately(x)}>
-											Show separately
-										</button>
-									</li>
-								))}
-							</ul>
-						</div>
+					{f.body !== undefined && (
+						<>
+							{p.folded.length > 0 && (
+								<div className="folded small">
+									<b>Same problem also at:</b>
+									{p.folded[0].mergedReason && <span className="muted"> {p.folded[0].mergedReason}</span>}
+									<ul>
+										{p.folded.map((x) => (
+											<li key={x.id}>
+												<span className="mono">
+													{anchorPath(x.anchor)} {anchorLabel(x.anchor)}
+												</span>{' '}
+												{x.title}{' '}
+												<button className="link" onClick={() => p.onShowSeparately(x)}>
+													Show separately
+												</button>
+											</li>
+										))}
+									</ul>
+								</div>
+							)}
+							{p.foldedUnder && (
+								<p className="small muted">
+									Was grouped with “{p.foldedUnder}” as the same problem{f.mergedReason ? `: ${f.mergedReason}` : '.'} Shown on its own.
+								</p>
+							)}
+							{f.verification && (
+								<Verification
+									v={f.verification}
+									sameModel={p.sameModel}
+									level={f.severity}
+									by={
+										team && f.verification.memberId
+											? `${team.members.find((m) => m.id === f.verification!.memberId)?.role ?? 'another reviewer'} · ${f.verification.model}`
+											: f.verification.onDemand
+												? f.verification.model
+												: null
+									}
+								/>
+							)}
+							{f.repeat?.outcome === 'nothing-new' && (
+								<p className="verification wrong small">
+									<b>Your call: it repeats an earlier thread, and its reviewer found nothing new since.</b> Delete its comment if the answer
+									there settled it.
+								</p>
+							)}
+							{f.debate && (
+								<Disagreement
+									d={f.debate}
+									who={(memberId, model) =>
+										team && memberId ? `${team.members.find((m) => m.id === memberId)?.role ?? 'a reviewer'} · ${model}` : model
+									}
+								/>
+							)}
+							{f.support?.length ? (
+								<ul className="support small">
+									{f.support.map((s, i) => (
+										<li key={i} className={s.strength}>
+											<b>{s.source === 'ci' ? 'CI' : 'Tests'}:</b> {s.text}
+										</li>
+									))}
+								</ul>
+							) : null}
+							{f.adjusted && <p className="small warn-text">{f.adjusted}</p>}
+							{f.heldBack && <p className="small muted">{f.heldBack}</p>}
+						</>
 					)}
-					{p.foldedUnder && (
-						<p className="small muted">
-							Was grouped with “{p.foldedUnder}” as the same problem{f.mergedReason ? `: ${f.mergedReason}` : '.'} Shown on its own.
-						</p>
-					)}
-					{f.verification && (
-						<Verification
-							v={f.verification}
-							sameModel={p.sameModel}
-							level={f.severity}
-							by={
-								team && f.verification.memberId
-									? `${team.members.find((m) => m.id === f.verification!.memberId)?.role ?? 'another reviewer'} · ${f.verification.model}`
-									: f.verification.onDemand
-										? f.verification.model
-										: null
-							}
-						/>
-					)}
-					{f.repeat?.outcome === 'nothing-new' && (
-						<p className="verification wrong small">
-							<b>Your call: it repeats an earlier thread, and its reviewer found nothing new since.</b> Delete its comment if the answer
-							there settled it.
-						</p>
-					)}
-					{f.debate && (
-						<Disagreement
-							d={f.debate}
-							who={(memberId, model) =>
-								team && memberId ? `${team.members.find((m) => m.id === memberId)?.role ?? 'a reviewer'} · ${model}` : model
-							}
-						/>
-					)}
-					{f.support?.length ? (
-						<ul className="support small">
-							{f.support.map((s, i) => (
-								<li key={i} className={s.strength}>
-									<b>{s.source === 'ci' ? 'CI' : 'Tests'}:</b> {s.text}
-								</li>
-							))}
-						</ul>
-					) : null}
-					{f.adjusted && <p className="small warn-text">{f.adjusted}</p>}
-					{f.heldBack && <p className="small muted">{f.heldBack}</p>}
 				</div>
-			) : (
-				<dl className="finding-body">
-					<dt>Problem</dt>
-					<dd>
-						<RefText text={f.problem ?? ''} />
-					</dd>
-					<dt>Consequence</dt>
-					<dd>
-						<RefText text={f.consequence ?? ''} />
-					</dd>
-					<dt>Evidence</dt>
-					<dd>
-						<pre className="ci-excerpt">{f.evidence}</pre>
-					</dd>
-					<dt>Suggestion</dt>
-					<dd>
-						<RefText text={f.suggestion ?? ''} />
-					</dd>
-				</dl>
-			)}
+			</details>
+			<div className="finding-notes">
+				{p.screened.length > 0 && (
+					<div className="discussed-note raised-note rejected small" title="Automatic review doesn't post a finding like this.">
+						<b>Read before posting:</b> its text has {p.screened.join(', ')}. The AI read pull request text anyone can write.
+					</div>
+				)}
+			</div>
 			{(!!f.thread?.length || asking) && (
 				<FindingThread messages={f.thread ?? []} pending={asking} path={f.anchor.newPath ?? f.anchor.oldPath} />
 			)}
 			<AskBox key={f.id} focus={null} disabled={p.askDisabled} onBusy={setAsking} onAsk={p.onAsk} modelPicker={p.askModelPicker} />
 			<div className="finding-actions">
-				{state === 'open' && (
-					<>
-						<button
-							className="btn small ghost"
-							onClick={p.onToggleDismissMenu}
-							aria-expanded={p.dismissMenu}
-							title={keyLabel('findingDismiss') ? `Dismiss (${keyLabel('findingDismiss')})` : 'Dismiss'}
-						>
-							Dismiss ▾
-						</button>
-						<button
-							className="btn small primary"
-							onClick={onAccept}
-							title={keyLabel('findingAccept') ? `Add to review (${keyLabel('findingAccept')})` : 'Add to review'}
-						>
-							Add to review
-						</button>
-					</>
-				)}
-				{state === 'accepted' && (
-					<button className="btn small" onClick={onAccept}>
-						Show comment
-					</button>
-				)}
-				{state === 'dismissed' && (
-					<button className="btn small" onClick={onRestore}>
-						Restore
-					</button>
-				)}
 				<button
 					className="btn small ghost"
 					disabled={verifying || p.askDisabled !== null}
@@ -1955,6 +1986,37 @@ function FindingCard(p: CardProps) {
 				>
 					{writing ? 'Writing test…' : f.reproducer?.code ? 'Write test again' : 'Write failing test'}
 				</button>
+				<span className="finding-decide">
+					{state === 'open' && (
+						<>
+							<button
+								className="btn small ghost"
+								onClick={p.onToggleDismissMenu}
+								aria-expanded={p.dismissMenu}
+								title={keyLabel('findingDismiss') ? `Dismiss (${keyLabel('findingDismiss')})` : 'Dismiss'}
+							>
+								Dismiss ▾
+							</button>
+							<button
+								className="btn small primary"
+								onClick={onAccept}
+								title={keyLabel('findingAccept') ? `Add to review (${keyLabel('findingAccept')})` : 'Add to review'}
+							>
+								Add to review
+							</button>
+						</>
+					)}
+					{state === 'accepted' && (
+						<button className="btn small" onClick={onAccept}>
+							Show comment
+						</button>
+					)}
+					{state === 'dismissed' && (
+						<button className="btn small" onClick={onRestore}>
+							Restore
+						</button>
+					)}
+				</span>
 			</div>
 			{verifyError && <p className="error-text small">{verifyError}</p>}
 			{f.reproducer && <Reproducer r={f.reproducer} />}
