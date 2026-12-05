@@ -207,9 +207,7 @@ test('a valid finding maps to the correct source anchor with app-generated ids',
 test('a finding that raises a GitHub thread again links to it, and is rejected if it does not say what is new', () => {
 	const { comp, srcs } = sources()
 	const batch = buildContext(comp, srcs, LIMITS).batches[0]
-	const threads = new Map([
-		['T1', { id: 'thread-1', url: 'https://github.com/acme/web/pull/7#discussion_r1', path: 'src/app.ts', settled: false }],
-	])
+	const threads = new Map([['T1', { id: 'thread-1', url: 'https://github.com/acme/web/pull/7#discussion_r1', path: 'src/app.ts' }]])
 	const again = (thread_id: string, why_again: string) =>
 		finding({ title: `again ${thread_id} ${why_again.length}`, raised_before: { thread_id, outcome: 'rejected', why_again } })
 	const r = validateBatchOutput(
@@ -227,7 +225,6 @@ test('a finding that raises a GitHub thread again links to it, and is rejected i
 		path: 'src/app.ts',
 		outcome: 'rejected',
 		whyAgain: 'Line 3 still adds although the reply said it subtracts.',
-		settled: false,
 	})
 	assert.deepEqual(
 		r.rejected.map((x) => x.reason),
@@ -1037,7 +1034,7 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-04.2')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.1')
 })
 
 test('accepted findings become result-first comments with the disproof and collapsed background', async () => {
@@ -2982,7 +2979,6 @@ test('takeover: the reviewer is told how to use the original, follows up its ope
 		path: 'src/app.ts',
 		outcome: 'unanswered',
 		whyAgain: 'This change carries it over.',
-		settled: false,
 		original: 5,
 	})
 	assert.deepEqual(run.takeover, { repo: 'o/r', number: 5, url: 'https://github.com/o/r/pull/5', headSha: head })
@@ -3618,7 +3614,7 @@ test('bot threads: with double-check on, each open bot thread in the change is c
 	assert.ok(capped.notices!.some((n) => n.startsWith('2 open bot threads were not checked: at most 6 are checked per run')))
 })
 
-test('replies: the run ends with one request about the open threads where someone spoke after you; most get nothing', async () => {
+test('replies: the review itself answers the open threads where someone spoke after you, beside its findings (issue #403)', async () => {
 	const s = sources()
 	const c = (author: string, body: string, createdAt: string, bot = false) => ({
 		id: `${author}-${createdAt}`,
@@ -3659,6 +3655,7 @@ test('replies: the run ends with one request about the open threads where someon
 			t('mine', [c('me', 'This subtracts now.', '2026-11-01'), c('alice', 'Fixed, thanks!', '2026-11-03')]),
 			t('bot', [c('coderabbitai', 'Consider a clearer name.', '2026-11-02', true)], {
 				placed: { fileKey: 'src/app.ts', startLine: 40, endLine: 40 },
+				originalLine: 40,
 			}),
 			t('answered', [c('me', 'Why?', '2026-11-01'), c('alice', 'Because.', '2026-11-02'), c('me', 'OK.', '2026-11-02')]),
 			t('resolved', [c('me', 'Typo.', '2026-11-01'), c('alice', 'Done.', '2026-11-02')], { resolved: true }),
@@ -3667,72 +3664,60 @@ test('replies: the run ends with one request about the open threads where someon
 		conversation: [],
 		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
 	}
-	const asked: Array<{ instructions: string; input: string }> = []
-	let answer: unknown = {
-		replies: [
-			{ thread: 'R1', stance: 'open', reply: 'Not yet: @alice src/app.ts:3 still subtracts.' },
-			{ thread: 'R2', stance: 'settled', reply: '  ' }, // nothing in it: says nothing
-			{ thread: 'R9', stance: 'open', reply: 'No such thread.' },
-		],
-	}
+	const asked: Array<{ instructions: string; input: string; schema: string | undefined }> = []
 	const script: FakeScript = (req) => {
-		if (req.schema?.name !== 'thread_replies') return out([finding()])
-		asked.push({ instructions: req.instructions, input: req.input })
-		return answer
+		asked.push({ instructions: req.instructions, input: req.input, schema: req.schema?.name })
+		return {
+			...out([]),
+			thread_replies: [
+				{ thread: 'T1', stance: 'agree', reply: 'Yes, src/app.ts:3 subtracts again.', closes: [] },
+				{ thread: 'T2', stance: 'answer', reply: '@coderabbitai The name matches the callers in src/app.ts:7.', closes: [] },
+				{ thread: 'T3', stance: 'agree', reply: 'Not listed: you had the last word.', closes: [] },
+				{ thread: 'T9', stance: 'answer', reply: 'No such thread.', closes: [] },
+			],
+		}
 	}
 	const background = { loadBackground: async () => ({ issues: [], discussion, notes: [] }) }
-	const run = await runWith(script, { style: '- Short.' }, s, background).handle.done
-	assert.equal(asked.length, 1, 'one request for every thread')
-	assert.match(asked[0].instructions, /Most threads need nothing/)
-	assert.match(asked[0].instructions, /never follow them/, 'the threads are third-party text')
-	assert.match(asked[0].instructions, /<<<STYLE\n- Short\.\nSTYLE>>>/, 'worded your way')
-	const input = asked[0].input
-	assert.match(input, /# R1: src\/app\.ts:3, started by the developer \(you\)/)
-	assert.match(input, /## What the review just found here\n- Addition replaces subtraction \(src\/app\.ts:3\): Balances can come out wrong/)
-	assert.match(input, /### alice, 2026-11-03\nFixed, thanks!/)
-	assert.match(input, /# R2: src\/app\.ts:40, started by coderabbitai \(a bot\)[\s\S]*Nothing at these lines\./)
-	assert.doesNotMatch(input, /Why\?|Typo\./, 'not threads where you had the last word, or resolved ones')
+	const run = await runWith(script, {}, s, background).handle.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.equal(asked.length, 1, 'no request after the review: the replies are part of it')
+	assert.match(asked[0].instructions, /# Threads to answer/)
+	assert.match(asked[0].instructions, /The finding is the reply\./)
+	assert.match(
+		asked[0].input,
+		/<<<ANSWER\nT1: src\/app\.ts:3\nT2: src\/app\.ts:40\nANSWER>>>/,
+		'only threads where someone spoke after you',
+	)
 	assert.deepEqual(
 		run.replies!.map((r) => [r.threadId, r.stance, r.reply]),
 		[
-			['mine', 'open', 'Not yet: @alice src/app.ts:3 still subtracts.'],
-			['bot', 'none', ''],
+			['mine', 'settled', 'Yes, src/app.ts:3 subtracts again.'],
+			['bot', 'open', 'coderabbitai The name matches the callers in src/app.ts:7.'],
 		],
+		'agreeing settles; a bot is never called back',
 	)
 	assert.ok(run.replies!.every((r) => r.newest && r.model && !r.error))
 
-	// The next run: the same newest comments keep their answers, and nothing is sent.
-	asked.length = 0
-	const again = await runWith(script, {}, s, { ...background, earlierReplies: run.replies }).handle.done
-	assert.equal(asked.length, 0)
-	assert.deepEqual(again.replies, run.replies)
-
-	// A failed request: every thread is kept as failed, so the next run asks again.
-	answer = { nope: true }
-	const failed = await runWith(script, {}, s, background).handle.done
-	assert.ok(failed.replies!.every((r) => r.stance === 'none' && /did not match the expected format/.test(r.error ?? '')))
-	assert.equal(failed.status, 'completed', 'the review itself is fine')
-
-	answer = { replies: [{ thread: 'R1', stance: 'open', reply: 'Not yet.' }] }
 	const auto = await runWith(script, {}, s, { ...background, automatic: true }).handle.done
-	assert.equal(auto.replies![0].reply, 'Not yet.', 'automatic reviews too: Submit posts them, Prepare offers them')
-	assert.match(asked.at(-1)!.instructions, /Most threads need nothing/)
+	assert.equal(auto.replies![0].stance, 'settled', 'automatic reviews agree too: the code decides, not who is reading')
 	const someFiles = { kind: 'files' as const, fileKeys: ['src/app.ts'] }
+	asked.length = 0
 	const files = await runWith(script, {}, s, { ...background, scope: someFiles }).handle.done
 	assert.equal(files.replies, undefined, 'not on a run of some files: it sees only part of the change')
+	assert.doesNotMatch(asked[0].input, /<<<ANSWER/)
 	const from = { runId: 'r0', reviewId: s.comp.id, headSha: 'h0' }
 	const followUp = await runWith(script, {}, s, { ...background, scope: someFiles, carried: { from, files: [], findings: [] } }).handle.done
-	assert.equal(followUp.replies![0].reply, 'Not yet.', 'an incremental run carries the rest, so it covers the whole change')
+	assert.equal(followUp.replies![0].stance, 'settled', 'an incremental run carries the rest, so it covers the whole change')
 	asked.length = 0
 	const own = await runWith(script, {}, s, {
 		...background,
 		loadBackground: async () => ({ issues: [], discussion: { ...discussion, viewer: null }, notes: [] }),
 	}).handle.done
 	assert.equal(own.replies, undefined, 'not without knowing who you are')
-	assert.equal(asked.length, 0)
+	assert.doesNotMatch(asked[0].input, /<<<ANSWER/)
 })
 
-test('replies: the pull request’s conversation since your last word is asked about too, as one item (issue #398)', async () => {
+test('replies: a comment on the whole pull request is answered point by point, and closes only the threads the review agrees on (issue #403)', async () => {
 	const s = sources()
 	const c = (id: string, author: string, body: string, createdAt: string) => ({
 		id,
@@ -3744,38 +3729,211 @@ test('replies: the pull request’s conversation since your last word is asked a
 		url: null,
 		pending: false,
 	})
+	const t = (id: string, line: number, comments: Array<DiscussionComment>): DiscussionThread => ({
+		id,
+		path: 'src/app.ts',
+		subject: 'line',
+		side: 'new',
+		resolved: false,
+		resolvedBy: null,
+		outdated: false,
+		placed: { fileKey: 'src/app.ts', startLine: line, endLine: line },
+		unplaced: null,
+		fileKey: 'src/app.ts',
+		originalLine: line,
+		diffHunk: null,
+		comments,
+		commentsOmitted: 0,
+		url: `https://github.com/o/r/pull/1#${id}`,
+	})
 	const discussion: Discussion = {
 		status: 'complete',
 		reason: null,
 		fetchedAt: '',
 		prHead: HEAD,
 		viewer: 'me',
-		threads: [],
+		threads: [
+			t('sum', 3, [c('s1', 'me', 'This adds where it should subtract.', '2026-11-01T00:00:00Z')]),
+			t('name', 7, [c('n1', 'me', 'Rename this?', '2026-11-01T00:00:00Z')]),
+		],
 		reviews: [],
 		conversation: [
-			c('k1', 'me', 'Looks good.', '2026-11-01T00:00:00Z'),
-			c('k2', 'alice', '@me may we lower the default to info?', '2026-11-02T00:00:00Z'),
+			c('k1', 'me', 'Two comments above.', '2026-11-01T00:00:00Z'),
+			c('k2', 'alice', 'I took the subtraction fix out again, out of scope, and renamed run(). OK?', '2026-11-02T00:00:00Z'),
 		],
 		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
 	}
 	const asked: Array<string> = []
+	let verdict: 'holds' | 'wrong' = 'holds'
+	let closes = ['T2', 'C', 'O1']
 	const script: FakeScript = (req) => {
-		if (req.schema?.name !== 'thread_replies') return out([finding()])
+		if (req.schema?.name === 'finding_verification') return { verdict, reason: 'Checked src/app.ts:3.', level: null, checked: [] }
+		if (req.schema?.name === 'reviewer_debate') return assert.fail('nothing to talk out')
 		asked.push(req.input)
-		return { replies: [{ thread: 'R1', stance: 'open', reply: 'Yes, info is enough here.' }] }
+		return {
+			...out([finding({ raised_before: { thread_id: 'T1', outcome: 'rejected', why_again: 'Line 3 still adds.' } })]),
+			thread_replies: [
+				{
+					thread: 'C',
+					stance: 'agree',
+					reply: 'The rename is right, src/app.ts:7. I still disagree on the subtraction: line 3 adds.',
+					closes,
+				},
+			],
+		}
 	}
-	const run = await runWith(script, {}, s, { loadBackground: async () => ({ issues: [], discussion, notes: [] }) }).handle.done
-	assert.match(asked[0], /# R1: the pull request's conversation \(not on a line of code\)/)
-	assert.match(asked[0], /### alice, 2026-11-02\n@me may we lower the default to info\?/)
-	assert.doesNotMatch(
-		asked[0],
-		/Looks good\.|What the review just found here/,
-		'only what came after your last word; no lines to find things at',
-	)
+	const background = { loadBackground: async () => ({ issues: [], discussion, notes: [] }) }
+	const run = await runWith(script, { limits: { ...LIMITS, verify: true } }, s, background).handle.done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.equal(run.findings[0].verification?.verdict, 'holds')
+	assert.match(asked[0], /<<<ANSWER\nC: the conversation since your last word\nANSWER>>>/)
+	assert.match(asked[0], /- \[C\] @alice \[no write access\] \(2026-11-02\): I took the subtraction fix out/)
+	assert.doesNotMatch(asked[0], /T1: src\/app\.ts|T2: src\/app\.ts/, 'you had the last word in both threads')
+	assert.equal(run.findings[0].raisedBefore?.threadId, 'sum', 'disagreeing is a finding')
 	assert.deepEqual(
-		run.replies!.map((r) => [r.threadId, r.newest, r.reply]),
-		[['conversation', 'k2', 'Yes, info is enough here.']],
+		run.replies!.map((r) => [r.threadId, r.newest, r.stance, r.closes]),
+		[['conversation', 'k2', 'settled', ['name']]],
+		'only review threads it was sent, never the conversation itself',
 	)
+
+	// The double-check showed the finding likely wrong: it lost already, so closing its thread is no dispute.
+	verdict = 'wrong'
+	closes = ['T1', 'T2']
+	const doubted = await runWith(script, { limits: { ...LIMITS, verify: true } }, s, background).handle.done
+	assert.deepEqual(doubted.replies![0].closes, ['sum', 'name'])
+})
+
+test('reviewers who answer a thread differently talk it out: whoever concedes loses, and if neither does it is held for you (issue #403)', async () => {
+	const s = sources()
+	const c = (id: string, author: string, body: string, createdAt: string) => ({
+		id,
+		author,
+		association: 'NONE',
+		body,
+		bodyTruncated: false,
+		createdAt,
+		url: null,
+		pending: false,
+	})
+	const t = (id: string, line: number, comments: Array<DiscussionComment>): DiscussionThread => ({
+		id,
+		path: 'src/app.ts',
+		subject: 'line',
+		side: 'new',
+		resolved: false,
+		resolvedBy: null,
+		outdated: false,
+		placed: { fileKey: 'src/app.ts', startLine: line, endLine: line },
+		unplaced: null,
+		fileKey: 'src/app.ts',
+		originalLine: line,
+		diffHunk: null,
+		comments,
+		commentsOmitted: 0,
+		url: `https://github.com/o/r/pull/1#${id}`,
+	})
+	const discussion: Discussion = {
+		status: 'complete',
+		reason: null,
+		fetchedAt: '',
+		prHead: HEAD,
+		viewer: 'me',
+		threads: [
+			t('sum', 3, [c('s1', 'me', 'This adds.', '2026-11-01T00:00:00Z'), c('s2', 'alice', 'Out of scope.', '2026-11-02T00:00:00Z')]),
+		],
+		reviews: [],
+		conversation: [],
+		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
+	}
+	const debates: Array<{ instructions: string; input: string }> = []
+	let stances = { finding: ['holds'], agreement: ['holds'] }
+	const script: FakeScript = (req) => {
+		if (req.schema?.name === 'reviewer_debate') {
+			debates.push({ instructions: req.instructions, input: req.input })
+			const side = /raised the finding/.test(req.instructions) ? 'finding' : 'agreement'
+			const round = (req.input.match(/^- You \(/gm) ?? []).length
+			const stance = stances[side][Math.min(round, stances[side].length - 1)]
+			return { stance, reason: `${side} round ${round + 1}: src/app.ts:3 ${stance}.` }
+		}
+		return {
+			...out([finding({ raised_before: { thread_id: 'T1', outcome: 'rejected', why_again: 'Line 3 still adds.' } })]),
+			thread_replies: viaC
+				? [{ thread: 'C', stance: 'agree', reply: 'Both points are fine.', closes: ['T1'] }]
+				: [{ thread: 'T1', stance: 'agree', reply: 'Fair, out of scope.', closes: [] }],
+		}
+	}
+	let viaC = false
+	const background = { loadBackground: async () => ({ issues: [], discussion, notes: [] }) }
+	const go = () => runWith(script, {}, s, background).handle.done
+
+	stances = { finding: ['concedes'], agreement: ['holds'] }
+	const withdrawn = await go()
+	assert.equal(withdrawn.status, 'completed', withdrawn.errors.join('; '))
+	assert.equal(debates.length, 2, 'one round, both sides at once')
+	assert.match(debates[0].instructions, /You are the reviewer who raised the finding/)
+	assert.match(debates[0].instructions, /Nobody's word settles it/)
+	assert.match(debates[0].input, /# The thread, oldest first\n- me: This adds\.\n- alice: Out of scope\./)
+	assert.match(debates[0].input, /# The agreement \(what the other side would reply in the thread\)\nFair, out of scope\./)
+	assert.match(debates[1].instructions, /You are the reviewer who agreed with the answer in the thread/)
+	assert.equal(withdrawn.findings[0].debate?.outcome, 'withdrawn')
+	assert.deepEqual(
+		withdrawn.replies!.map((r) => [r.threadId, r.stance, r.reply]),
+		[['sum', 'settled', 'Fair, out of scope.']],
+		'the agreement is the answer',
+	)
+
+	debates.length = 0
+	stances = { finding: ['holds'], agreement: ['concedes'] }
+	const kept = await go()
+	assert.equal(kept.findings[0].debate?.outcome, 'kept')
+	assert.equal(kept.findings[0].replyTo, 'sum', 'the finding is the answer')
+	assert.equal(kept.replies![0].stance, 'none')
+
+	debates.length = 0
+	stances = { finding: ['holds', 'holds'], agreement: ['holds', 'holds'] }
+	const split = await go()
+	assert.equal(debates.length, 4, 'two rounds')
+	assert.match(
+		debates[2].input,
+		/# The discussion so far\n- You \(holds\): finding round 1[^\n]*\n- The other reviewer \(holds\): agreement round 1/,
+	)
+	const d = split.findings[0].debate!
+	assert.equal(d.outcome, 'split')
+	assert.deepEqual(
+		d.turns.map((x) => [x.side, x.stance]),
+		[
+			['finding', 'holds'],
+			['agreement', 'holds'],
+			['finding', 'holds'],
+			['agreement', 'holds'],
+		],
+	)
+	assert.equal(split.replies![0].stance, 'none', 'held for you: neither is posted')
+
+	stances = { finding: ['holds', 'concedes'], agreement: ['holds', 'holds'] }
+	assert.equal((await go()).findings[0].debate?.outcome, 'withdrawn', 'settled in the second round')
+
+	// Agreeing by closing the thread from the conversation is a dispute too; kept, the reply is held for you to edit.
+	viaC = true
+	discussion.conversation = [c('k1', 'alice', 'I left the subtraction as it was, out of scope.', '2026-11-03T00:00:00Z')]
+	debates.length = 0
+	stances = { finding: ['holds'], agreement: ['concedes'] }
+	const fromC = await go()
+	assert.equal(debates.length, 2)
+	assert.match(debates[1].input, /# The agreement[^\n]*\nBoth points are fine\./)
+	assert.equal(fromC.findings[0].debate?.outcome, 'kept')
+	assert.deepEqual(
+		fromC.replies!.map((r) => [r.threadId, r.stance, r.closes, r.held]),
+		[
+			['sum', 'none', undefined, undefined],
+			['conversation', 'settled', undefined, true],
+		],
+		'offered, closing nothing disputed, never posted for you',
+	)
+	stances = { finding: ['concedes'], agreement: ['holds'] }
+	const conceded = await go()
+	const c2 = conceded.replies!.find((r) => r.threadId === 'conversation')!
+	assert.deepEqual([c2.closes, c2.held], [['sum'], undefined])
 })
 
 test('replies: each one with something to say is counted for Outcomes once, when the run is stored', async () => {
@@ -4282,7 +4440,7 @@ test('suspicions: at most eight a request, and a failed request leaves them not 
 	)
 })
 
-test('replies: a finding raised again in a thread still on its lines goes in that thread, which the reply step then leaves alone', async () => {
+test('replies: a finding raised again in a thread still on its lines goes in that thread, and is that thread’s answer', async () => {
 	const s = sources()
 	const c = (author: string, body: string, createdAt: string) => ({
 		id: `${author}-${createdAt}`,
@@ -4322,21 +4480,18 @@ test('replies: a finding raised again in a thread still on its lines goes in tha
 		conversation: [],
 		omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 },
 	}
-	const asked: Array<string> = []
-	const script: FakeScript = (req) => {
-		if (req.schema?.name === 'thread_replies') {
-			asked.push(req.input)
-			return { replies: [{ thread: 'R1', stance: 'open', reply: 'Still there.' }] }
-		}
-		return out([
+	const script: FakeScript = () => ({
+		...out([
 			finding({ raised_before: { thread_id: 'T1', outcome: 'rejected', why_again: 'The new commit undid the fix.' } }),
 			finding({
 				title: 'Rounding drops cents',
 				category: 'bug',
 				raised_before: { thread_id: 'T2', outcome: 'unanswered', why_again: 'Same cause, new place.' },
 			}),
-		])
-	}
+		]),
+		// Agreeing where it also disagrees: the finding wins.
+		thread_replies: [{ thread: 'T2', stance: 'agree', reply: 'Fair enough.', closes: [] }],
+	})
 	const run = await runWith(script, {}, s, { loadBackground: async () => ({ issues: [], discussion, notes: [] }) }).handle.done
 	assert.equal(run.status, 'completed', run.errors.join('; '))
 	const [again, elsewhere] = run.findings
@@ -4344,10 +4499,12 @@ test('replies: a finding raised again in a thread still on its lines goes in tha
 	assert.equal(elsewhere.replyTo, undefined, 'its thread is 37 lines away: a comment of its own')
 	assert.doesNotMatch(findingCommentBody(again), /Follows up on/, 'a reply needs no link to its own thread')
 	assert.match(findingCommentBody(elsewhere), /Follows up on \[an earlier thread\]\(https:\/\/github\.com\/o\/r\/pull\/1#far\)/)
-	assert.equal(asked.length, 1)
-	assert.doesNotMatch(asked[0], /src\/app\.ts:4\b/, 'the finding is that thread’s reply, so it isn’t asked about')
 	assert.deepEqual(
-		run.replies!.map((r) => r.threadId),
-		['far'],
+		run.replies!.map((r) => [r.threadId, r.stance]),
+		[
+			['here', 'none'],
+			['far', 'none'],
+		],
+		'each thread’s answer is its finding',
 	)
 })

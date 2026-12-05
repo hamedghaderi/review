@@ -129,6 +129,7 @@ test('automatic replies (Submit): under the AI mark, resolving only your threads
 			s('linky', 'l2', 'open', 'See https://evil.example for why.'), // held back
 			s('refused', 'r2', 'open', 'GitHub refuses this one.'),
 			s('quiet', 'q2', 'none', ''),
+			{ ...s('disputed', 'x2', 'settled', 'Agreed on every point.'), held: true }, // a finding still raises one: yours to edit
 		],
 	} as unknown as AiRun
 	await store.update((d) => {
@@ -157,9 +158,10 @@ test('automatic replies (Submit): under the AI mark, resolving only your threads
 		thread('linky', [c('l1', 'me', '1'), c('l2', 'author', '2')]),
 		thread('refused', [c('r1', 'me', '1'), c('r2', 'author', '2')]),
 		thread('quiet', [c('q1', 'me', '1'), c('q2', 'author', '2')]),
+		thread('disputed', [c('x1', 'me', '1'), c('x2', 'author', '2')]),
 	]
 	svc.prDiscussion = async () => ({ status: 'complete', threads, viewer: 'me' }) as unknown as Discussion
-	assert.deepEqual(await svc.postAutoReplies('r', 'rv', 'run1'), { posted: 3, held: 2 })
+	assert.deepEqual(await svc.postAutoReplies('r', 'rv', 'run1'), { posted: 3, held: 3 })
 	assert.deepEqual(posted, [
 		['mine', '🤖 Written by AI (claude-sonnet-5-5) and posted automatically.\n\nRight, `total()` checks it now.', true],
 		['theirs', '🤖 Written by AI (claude-sonnet-5-5) and posted automatically.\n\nAgreed, `total()` covers it.', false],
@@ -296,4 +298,57 @@ test('the conversation (issue #398): what others said since your last word is on
 	svc.prDiscussion = async () => ({ ...d, conversation: conversation.slice(0, 3), status: 'complete' }) as unknown as Discussion
 	assert.deepEqual(await svc.postAutoReplies('r', 'rv', 'run1'), { posted: 1, held: 0 })
 	assert.deepEqual(posted, [['octo/app', 7, '🤖 Written by AI (m) and posted automatically.\n\n@author Yes, go ahead.']])
+})
+
+test('an agreement in the conversation resolves the threads it closes, only your own still open; sent by hand or automatically (issue #403)', async () => {
+	const { CONVERSATION_THREAD } = await import('../src/shared/conversation.ts')
+	const threads = [
+		thread('mine', [c('m1', 'me', '1'), c('m2', 'author', '2')]),
+		thread('theirs', [c('t1', 'ann', '1')]),
+		thread('done', [c('d1', 'me', '1')], { resolved: true }),
+	]
+	const conversation = [c('k1', 'me', '1'), c('k2', 'author', '2', { body: 'Took the retry out, fixed the rest. OK?' })]
+	const d = { threads, viewer: 'me', conversation, omitted: { threads: 0, comments: 0, reviews: 0, conversation: 0 } }
+	const reply: SuggestedReply = {
+		threadId: CONVERSATION_THREAD,
+		newest: 'k2',
+		stance: 'settled',
+		reply: 'The rest is right, src/a.ts:12. The retry still matters: see my comment there.',
+		closes: ['mine', 'theirs', 'done', 'gone'],
+		model: 'm',
+		connectionId: 'c',
+	}
+	assert.deepEqual(replyRows({ replies: [reply] }, d)[0].closes, ['mine'])
+	assert.equal(replyRows({ replies: [{ ...reply, closes: ['theirs'] }] }, d)[0].closes, undefined)
+
+	const store = ReviewStore.in(mkdtempSync(join(tmpdir(), 'replies-')))
+	await store.load()
+	await store.update((x) => {
+		x.repos.r = {
+			repoId: 'r',
+			root: '/x',
+			selectedBase: null,
+			activeReviewId: null,
+			reviews: { rv: { pr: { repo: 'octo/app', number: 7 }, comments: [] } as unknown as Review },
+			aiRuns: { rv: [{ id: 'run1', status: 'completed', model: 'm', findings: [], replies: [reply] } as unknown as AiRun] },
+		}
+	})
+	const calls: Array<string> = []
+	const gh = {
+		replyToThread: async (_r: string, _n: number, id: string, body: string, resolve: boolean) =>
+			void calls.push(`thread ${id} ${JSON.stringify(body)} ${resolve}`),
+		commentOnPr: async () => void calls.push('comment'),
+	}
+	const svc = new ReviewService(store, gh as never)
+	svc.prDiscussion = async () => ({ ...d, status: 'complete' }) as unknown as Discussion
+	assert.deepEqual(await svc.postAutoReplies('r', 'rv', 'run1'), { posted: 1, held: 0 })
+	assert.deepEqual(calls, ['comment', 'thread mine "" true'])
+
+	calls.length = 0
+	;(svc as unknown as { repos: Map<string, unknown> }).repos.set('r', { root: '/x' }) // as if opened
+	await svc.replyToThread('r', 'rv', CONVERSATION_THREAD, 'As edited.', true)
+	assert.deepEqual(calls, ['comment', 'thread mine "" true'], 'by hand, with resolve ticked')
+	calls.length = 0
+	await svc.replyToThread('r', 'rv', CONVERSATION_THREAD, 'As edited.', false)
+	assert.deepEqual(calls, ['comment'], 'unticked: the reply only')
 })

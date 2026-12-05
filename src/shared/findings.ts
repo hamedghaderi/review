@@ -281,6 +281,8 @@ export function autoAddFindings(
 		if (f.mergedInto) continue
 		// The double-check showed it is likely wrong: leave it for a person to decide.
 		if (f.verification?.verdict === 'wrong' && !f.verification.error) continue
+		// Its reviewer withdrew it after talking with another, or they still disagree: yours to decide (issue #403).
+		if (f.debate && f.debate.outcome !== 'kept') continue
 		if (findingState(review, roots, f, byId) !== 'open') continue
 		if (hold(f)) continue
 		const t = new Date().toISOString()

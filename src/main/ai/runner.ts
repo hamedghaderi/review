@@ -9,9 +9,9 @@ import {
 	type Comparison,
 	type BotThreadCheck,
 	type Discussion,
+	type DebateTurn,
 	type DiscussionThread,
 	type SuggestedReply,
-	type Anchor,
 	type FileCoverage,
 	type Finding,
 	type FindingLevel,
@@ -50,8 +50,9 @@ import {
 	sameProblem,
 	validateBatchOutput,
 	withKnownMentions,
+	type ValidatedBatch,
 } from './findings.ts'
-import { buildBackground } from './background.ts'
+import { buildBackground, type Background } from './background.ts'
 import { buildInput, DEFAULT_LEVELS, instructionsFor, withExternalTools, PROMPT_VERSION, TAKEOVER_INSTRUCTIONS } from './prompt.ts'
 import { modelMaker } from './catalog.ts'
 import type { RelatedResult } from './related.ts'
@@ -59,7 +60,9 @@ import { classifyRisk } from './risk.ts'
 import { routeFiles, unroutedReason } from './routing.ts'
 import { buildEvidence, supportFor, uncoveredCi, type EvidenceIndex } from './evidence.ts'
 import { buildBotClaimRequest, buildVerifyRequest, MAX_BOT_CHECKS, MAX_VERIFIED, parseVerification } from './verify.ts'
-import { buildThreadRepliesRequest, parseThreadReplies, withoutBotMentions, type ThreadItem } from './reply.ts'
+import { withoutBotMentions } from './reply.ts'
+import { CONVERSATION_THREAD, conversationThread } from '../../shared/conversation.ts'
+import { buildDebateRequest, MAX_DEBATES, MAX_ROUNDS, parseDebate, roundOutcome } from './debate.ts'
 import { replyCandidates } from '../threadReplies.ts'
 import { buildNearMissRequest, parseNearMissCheck, pickNearMisses, type NearMissCandidate } from './nearMiss.ts'
 import { buildMergeRequest, readGroups } from './merge.ts'
@@ -188,7 +191,7 @@ export interface RunInput {
 	tools?: (budget: LookupBudget, external: boolean) => ReviewTools
 	/** MCP tools offered with the lookups (already part of `tools`); described in the instructions and the run's record. */
 	external?: ExternalTools | null
-	/** An automatic review: nobody reads the findings before they are posted, so the conversation can't settle one. */
+	/** An automatic review: nobody reads the findings before they are posted, so it never waits for a late member. */
 	automatic?: boolean
 	previousFindings: Array<Finding> // from earlier runs of the same review, used to mark repeats
 	/** Findings the reviewer dismissed on earlier runs of the same pull request or branch, told to this run. */
@@ -199,8 +202,6 @@ export interface RunInput {
 	earlier?: EarlierLimitations | null
 	/** Files earlier runs of the same pull request or branch kept finding new problems in (issue #367); a retry passes its run's own. */
 	circling?: Array<CirclingFile>
-	/** Replies earlier runs of this review suggested (issue #356): one for a thread's same newest comment is reused, not asked again. */
-	earlierReplies?: Array<SuggestedReply>
 	/**
 	 * Re-asks rules of a finished run, on the requests that did not cover them, and merges the answers into that run.
 	 * `providers` holds each owning reviewer's provider, by member id (null for a single-model run); `options.team` is ignored.
@@ -305,7 +306,7 @@ export function startRun(
 	const imageChars = images.length * IMAGE_TOKENS * CHARS_PER_TOKEN
 	const pr = input.comparison.pr ? { login: input.comparison.pr.author ?? null, association: input.comparison.pr.authorAssociation } : null
 	const automatic = input.automatic === true
-	let background = buildBackground({ description, context: input.context ?? null, issues: [], discussion: null, pr, automatic })
+	let background = buildBackground({ description, context: input.context ?? null, issues: [], discussion: null, pr })
 	let discussion: Discussion | null = null // the PR's threads, once read, for checking the ones bots started
 	let takeoverFact: ContextFact | null = null // what the pull request this one takes over changed (issue #168)
 	let takeoverFiles = new Set<string>()
@@ -392,6 +393,11 @@ export function startRun(
 	let settled = false
 	// Once the run has finished without the members it does not wait for: they still review, and their answers still count.
 	let lateOpen = false
+	// Who answers the open threads, which ones, and what it said there, by thread id (issue #403): see pickAnswerer.
+	let answerer: Worker | null = null
+	let toAnswer: Array<DiscussionThread> = []
+	type Answer = ValidatedBatch['replies'][number] & { model: string; connectionId: string | null; memberId: string | null }
+	const answers = new Map<string, Answer>()
 	const lateErrors = new Set<string>() // their failed requests, which never make the run partial
 	const open = (): boolean => run.status === 'running' || lateOpen
 	let settle: (r: AiRun) => void = () => {}
@@ -478,7 +484,6 @@ export function startRun(
 						issues: b.issues,
 						discussion: b.discussion,
 						pr,
-						automatic,
 						takeover: b.takeover ?? null,
 					})
 					if (b.takeover?.status === 'read') {
@@ -673,6 +678,7 @@ export function startRun(
 				`${total} request${total === 1 ? '' : 's'}${workers.length > 1 ? ` for ${workers.length} reviewers` : ''}${run.coverage.related?.sent ? `, with ${run.coverage.related.sent} related snippet${run.coverage.related.sent === 1 ? '' : 's'}` : ''}`,
 			)
 			emit()
+			pickAnswerer()
 			// Every member starts now; the run waits only for the ones it waits for.
 			const late = workers.filter((w) => w.late)
 			const lateDone = Promise.all(late.map((w) => runBatches(w.pkg!, w)))
@@ -682,8 +688,9 @@ export function startRun(
 			await mergeDuplicates()
 			await verifyBlocking()
 			await checkBotThreads()
+			await settleDisputes()
 			markReplies()
-			await suggestReplies()
+			buildReplies()
 			const pkg = pkgs[0]
 			const first = finish(pkg)
 			if (lateOpen) void lateDone.then(() => finishLate(pkg))
@@ -866,6 +873,14 @@ export function startRun(
 			const text = w.role ? `${w.role}: ${l}` : l
 			if (!run.limitations.includes(text)) run.limitations.push(text)
 		}
+		for (const r of value.replies)
+			if (!answers.has(r.threadId))
+				answers.set(r.threadId, {
+					...r,
+					model: w.provider.model,
+					connectionId: w.member?.connectionId ?? run.connectionId ?? null,
+					memberId: w.id,
+				})
 		return budget.kept
 	}
 
@@ -900,11 +915,12 @@ export function startRun(
 			if (notebook) earlier.push(notebook)
 			const tools = budget && input.tools ? lookupTools(w.id, budget, external !== null, notebook) : undefined
 			const sendImages = images.length > 0 && !w.imagesRejected
+			const answering = answeringIn(batch, w)
 			try {
 				const response = await w.provider.review(
 					{
 						instructions: w.instructions,
-						input: buildInput(batch, background.sections),
+						input: buildInput(batch, [...background.sections, ...answerSection(answering)]),
 						batch,
 						tools,
 						...(notebook ? { schema: { name: SCHEMA_NAME, json: NARRATED_JSON_SCHEMA } } : {}),
@@ -924,7 +940,17 @@ export function startRun(
 						`${w.role ? `${w.role}: the` : 'The'} endpoint does not support native structured output; JSON mode was used and the output was validated against the same schema.`,
 					)
 				checkTruncation(batch, response.usage?.inputTokens ?? null, w)
-				const value = validateBatchOutput(response.output, batch, input.comparison, run.id, w.rules, levels, background.threads, noteLabels)
+				const value = validateBatchOutput(
+					response.output,
+					batch,
+					input.comparison,
+					run.id,
+					w.rules,
+					levels,
+					background.threads,
+					noteLabels,
+					answering,
+				)
 				const seen = seenInBatch(batch, tools?.log.seen ?? [])
 				// What MCP tools returned can't be told apart from the rest of the answer, so every finding of the request carries it.
 				const servers = mcpServers(tools?.log.external ?? [])
@@ -1199,52 +1225,178 @@ export function startRun(
 	}
 
 	/**
-	 * Last (issue #356): what you'd say next in the open threads where someone spoke after you, in one request with what
-	 * this run found at each thread's lines. A thread whose newest comment an earlier run already answered keeps that
-	 * answer. Nothing is posted here: the review offers the replies, and an automatic review in Submit mode posts the ones
-	 * that pass screenReply. Not on retries, or on runs of some files (a run that carries the rest covers the whole change).
+	 * Who answers the open threads where someone spoke after you (issue #403): one reviewer, so two never answer one
+	 * thread differently, and the one with the largest window, since a thread may sit in a file it doesn't review. Not on
+	 * retries, on runs of some files (a run that carries the rest covers the whole change), on your own pull request, or
+	 * without knowing who you are.
 	 */
-	async function suggestReplies(): Promise<void> {
+	function pickAnswerer(): void {
 		const whole = input.scope.kind === 'all' || !!input.carried
-		if (retry || !whole || overBudget || controller.signal.aborted || run.status !== 'running') return
-		const viewer = discussion?.viewer
-		if (!discussion || !viewer) return
-		const taken = new Set(run.findings.flatMap((f) => (f.replyTo ? [f.replyTo] : [])))
-		const threads = replyCandidates(discussion, input.comparison.pr?.author ?? null, taken)
-		const usable = workers.filter((w) => !w.stopped && w.member?.status !== 'failed')
-		if (!threads.length || !usable.length) return
-		const newest = (t: DiscussionThread): string => t.comments.filter((c) => !c.pending).at(-1)!.id
-		const earlier = new Map((input.earlierReplies ?? []).filter((r) => !r.error).map((r) => [`${r.threadId}:${r.newest}`, r]))
-		const replies = threads.map((t) => earlier.get(`${t.id}:${newest(t)}`) ?? null)
-		const ask = threads.filter((_, i) => !replies[i])
-		if (ask.length) {
-			// The member with the largest window: the threads may sit in files it didn't review.
-			const w = usable.sort((a, b) => b.provider.limits.contextWindow - a.provider.limits.contextWindow)[0]
-			const items: Array<ThreadItem> = ask.map((t, i) => ({
-				label: `R${i + 1}`,
-				thread: t,
-				code: t.placed ? (excerptUnder(t)?.excerpt.text ?? null) : null,
-				found: run.findings.filter((f) => !f.mergedInto && (f.raisedBefore?.threadId === t.id || near(f.anchor, t))),
-				check: run.botChecks?.find((c) => c.threadId === t.id) ?? null,
-			}))
-			stage('replies', `Deciding whether to reply in ${ask.length} open thread${ask.length === 1 ? '' : 's'}`)
-			emit()
-			const pr = input.comparison.pr ? { title: input.comparison.pr.title, body: input.comparison.pr.body ?? '' } : null
-			const answered = await askReplies(items, viewer, pr, w)
-			const connectionId = w.member?.connectionId ?? run.connectionId ?? null
-			for (const [i, t] of threads.entries()) {
-				if (replies[i]) continue
-				const item = items.find((x) => x.thread === t)!
-				const base = { threadId: t.id, newest: newest(t), model: w.provider.model, connectionId }
-				if ('error' in answered) replies[i] = { ...base, stance: 'none', reply: '', error: answered.error }
-				else {
-					const a = answered.replies.get(item.label)
-					replies[i] = a ? { ...base, stance: a.stance, reply: withoutBotMentions(a.reply, t) } : { ...base, stance: 'none', reply: '' }
+		if (retry || !whole || !discussion?.viewer) return
+		toAnswer = replyCandidates(discussion, input.comparison.pr?.author ?? null)
+		if (!toAnswer.length) return
+		answerer =
+			workers.filter((w) => !w.late && !w.stopped).sort((a, b) => b.provider.limits.contextWindow - a.provider.limits.contextWindow)[0] ??
+			null
+	}
+
+	/** The threads request `batch` answers, by label: each line thread in the request that has its file, the rest in the first. */
+	function answeringIn(batch: ContextBatch, w: Worker): Map<string, string> {
+		const out = new Map<string, string>()
+		if (w !== answerer || !w.pkg) return out
+		const labelOf = new Map([...background.threads].filter(([l]) => !l.startsWith('O')).map(([l, t]) => [t.id, l]))
+		for (const t of toAnswer) {
+			const label = labelOf.get(t.id)
+			const key = t.placed?.fileKey
+			const home = (key && w.pkg.batches.find((b) => b.excerpts.some((e) => e.file.key === key))) || w.pkg.batches[0]
+			if (label && home === batch) out.set(label, t.id)
+		}
+		return out
+	}
+
+	/** The "Threads to answer" list for one request: labels only, the threads themselves are in the conversation. */
+	function answerSection(answering: Map<string, string>): Background['sections'] {
+		if (!answering.size) return []
+		const where = (id: string): string => {
+			const t = toAnswer.find((x) => x.id === id)!
+			const line = t.placed?.startLine ?? t.originalLine
+			return id === CONVERSATION_THREAD ? 'the conversation since your last word' : `${t.path}${line ? `:${line}` : ''}`
+		}
+		return [
+			{
+				tag: 'ANSWER',
+				title: `Threads to answer in this request (open, someone wrote after the reviewer, ${discussion!.viewer}; see "Threads to answer")`,
+				text: [...answering].map(([label, id]) => `${label}: ${where(id)}`).join('\n'),
+			},
+		]
+	}
+
+	/**
+	 * The replies the review wrote, as the run offers them (issue #403). A finding that raises a thread again is that
+	 * thread's answer, so an agreement there is dropped, unless the double-check found the finding likely wrong or its
+	 * reviewer withdrew it (see settleDisputes). The conversation's reply goes point by point and its findings are
+	 * comments of their own, so it stays; one that agreed on a point still disputed is held for you to edit, never posted
+	 * for you, and closes only the rest.
+	 */
+	function buildReplies(): void {
+		if (!answerer) return
+		const disputed = new Set(run.findings.flatMap((f) => (f.raisedBefore && stands(f) ? [f.raisedBefore.threadId] : [])))
+		const base = { model: answerer.provider.model, connectionId: answerer.member?.connectionId ?? run.connectionId ?? null }
+		run.replies = toAnswer.map((t): SuggestedReply => {
+			const at = { ...base, threadId: t.id, newest: t.comments.filter((c) => !c.pending).at(-1)!.id }
+			const a = answers.get(t.id)
+			if (!a || (t.id !== CONVERSATION_THREAD && disputed.has(t.id))) return { ...at, stance: 'none', reply: '' }
+			const closes = a.closes.filter((id) => !disputed.has(id))
+			return {
+				...at,
+				model: a.model,
+				connectionId: a.connectionId,
+				stance: a.stance,
+				reply: withoutBotMentions(a.reply, t),
+				...(closes.length ? { closes } : {}),
+				...(closes.length < a.closes.length ? { held: true } : {}),
+			}
+		})
+	}
+
+	/** Still standing as a finding that answers its thread: not folded, held back, shown likely wrong or withdrawn. */
+	function stands(f: Finding): boolean {
+		const refuted = f.verification?.verdict === 'wrong' && !f.verification.error
+		return !f.mergedInto && !f.heldBack && !refuted && f.debate?.outcome !== 'withdrawn'
+	}
+
+	/**
+	 * Reviewers who answered a thread differently talk it out (issue #403): a finding raises a thread again where the
+	 * answering reviewer agreed with the answer, there or by closing it from the conversation. Each side reads the other's
+	 * argument and the code, and holds or concedes, at most MAX_ROUNDS rounds (see FindingDebate). Over MAX_DEBATES, the
+	 * rest are held for you as split. A finding the double-check found likely wrong has lost already.
+	 */
+	async function settleDisputes(): Promise<void> {
+		if (!answerer || overBudget || controller.signal.aborted || !open()) return
+		const agreedIn = (id: string): Answer | null => {
+			const a = answers.get(id)
+			if (a && a.stance === 'settled' && id !== CONVERSATION_THREAD) return a
+			return [...answers.values()].find((x) => x.closes.includes(id)) ?? null
+		}
+		const todo = run.findings.flatMap((f) => {
+			const id = f.raisedBefore?.threadId
+			if (!id || f.debate || !stands(f)) return []
+			const agreement = agreedIn(id)
+			const finder = workers.find((w) => w.id === (f.memberId ?? null))
+			const agreer = agreement ? workers.find((w) => w.id === agreement.memberId) : undefined
+			return agreement && finder && agreer ? [{ f, id, agreement, finder, agreer }] : []
+		})
+		if (!todo.length) return
+		const queue = todo.slice(0, MAX_DEBATES)
+		for (const x of todo.slice(MAX_DEBATES)) x.f.debate = { threadId: x.id, agreement: x.agreement.reply, outcome: 'split', turns: [] }
+		if (todo.length > queue.length)
+			notice(
+				`${todo.length - queue.length} disagreement${todo.length - queue.length === 1 ? '' : 's'} between reviewers ${todo.length - queue.length === 1 ? 'was' : 'were'} held for you: at most ${MAX_DEBATES} are talked out per run.`,
+			)
+		stage('debate', `Settling ${queue.length} disagreement${queue.length === 1 ? '' : 's'} between reviewers`)
+		emit()
+		const threads = [
+			...(discussion?.threads ?? []),
+			...(discussion && conversationThread(discussion) ? [conversationThread(discussion)!] : []),
+		]
+		const next = async (): Promise<void> => {
+			for (let x = queue.shift(); x && !controller.signal.aborted && !overBudget; x = queue.shift()) {
+				const thread = threads.find((t) => t.id === x.id) ?? null
+				const turns: Array<DebateTurn> = []
+				for (let round = 1; ; round++) {
+					const ask = (side: DebateTurn['side'], w: Worker) =>
+						debateTurn(w, x.finder, { side, finding: x.f, agreement: x.agreement.reply, thread, turns: [...turns] })
+					const [mine, theirs] = await Promise.all([ask('finding', x.finder), ask('agreement', x.agreer)])
+					if (controller.signal.aborted || !open()) return
+					turns.push(mine, theirs)
+					const outcome = roundOutcome(mine, theirs, round >= MAX_ROUNDS)
+					if (outcome) {
+						x.f.debate = { threadId: x.id, agreement: x.agreement.reply, outcome, turns }
+						emit()
+						break
+					}
 				}
 			}
 		}
-		run.replies = replies.filter((r): r is SuggestedReply => r !== null)
-		emit()
+		await Promise.all(Array.from({ length: Math.min(options.concurrency, queue.length) }, next))
+	}
+
+	/** One side's turn, with the change around the finding and the lookups a double-check gets. A failure holds. */
+	async function debateTurn(
+		w: Worker,
+		raiser: Worker,
+		c: Omit<Parameters<typeof buildDebateRequest>[0], 'excerpt' | 'tools'>,
+	): Promise<DebateTurn> {
+		const f = c.finding
+		const batch = raiser.pkg?.batches.find((b) => b.excerpts.some((e) => e.id === f.excerptId))
+		const excerpt = batch?.excerpts.find((e) => e.id === f.excerptId)?.text ?? null
+		const turn = { side: c.side, memberId: w.id, model: w.provider.model }
+		for (let attempt = 0; ; attempt++) {
+			const draft = buildDebateRequest({ ...c, excerpt })
+			const l = w.provider.limits
+			const room = capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + toolChars) - draft.input.length
+			const tools =
+				lookups && input.tools && room >= 2000
+					? lookupTools(
+							w.id,
+							{ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) },
+							false, // no MCP tools: what it says may be posted in a thread
+						)
+					: undefined
+			try {
+				const response = await w.provider.review(buildDebateRequest({ ...c, excerpt, tools }), controller.signal)
+				addUsage(response.usage, w)
+				return { ...turn, ...parseDebate(response.output) }
+			} catch (error) {
+				const e = asProviderError(error)
+				const failed = (why: string): DebateTurn => ({ ...turn, stance: 'holds', reason: `Could not answer: ${why}`, error: true })
+				if (controller.signal.aborted || e.kind === 'cancelled') return failed('cancelled')
+				if (!e.retryAfter(attempt, options.maxAttempts)) return failed(e.message)
+				await sleep(options.backoffMs(attempt, e), controller.signal)
+			} finally {
+				if (tools && run.coverage.lookups && !controller.signal.aborted) addLookups(run.coverage.lookups, tools.log)
+			}
+		}
 	}
 
 	/**
@@ -1259,52 +1411,6 @@ export function startRun(
 			const p = t?.placed
 			if (t && p && nearAnchor(f.anchor, { fileKey: p.fileKey, side: t.side ?? 'new', startLine: p.startLine, endLine: p.endLine }))
 				f.replyTo = t.id
-		}
-		const taken = new Set(run.findings.flatMap((f) => (f.replyTo ? [f.replyTo] : [])))
-		if (run.replies) run.replies = run.replies.filter((r) => !taken.has(r.threadId))
-	}
-
-	/** The run's finding is at the thread's lines (same file, within 3 lines). */
-	function near(a: Anchor, t: DiscussionThread): boolean {
-		const p = t.placed
-		if (!p || a.fileKey !== p.fileKey || a.side !== (t.side ?? 'new')) return false
-		if (p.startLine === null || a.startLine === null) return true
-		return a.startLine <= (p.endLine ?? p.startLine) + 3 && p.startLine <= (a.endLine ?? a.startLine) + 3
-	}
-
-	async function askReplies(
-		items: Array<ThreadItem>,
-		viewer: string,
-		pr: { title: string; body: string } | null,
-		w: Worker,
-	): Promise<{ replies: Map<string, Pick<SuggestedReply, 'stance' | 'reply'>> } | { error: string }> {
-		for (let attempt = 0; ; attempt++) {
-			const style = options.style ?? null
-			const draft = buildThreadRepliesRequest({ items, viewer, pr, style })
-			const l = w.provider.limits
-			const room = capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + toolChars) - draft.input.length
-			// Too much to send even without lookups: the newest threads wait for a run with fewer to answer.
-			if (room < 0) return { error: 'The threads were too long to send together.' }
-			const tools =
-				lookups && input.tools && room >= 2000
-					? lookupTools(
-							w.id,
-							{ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) },
-							false, // no MCP tools: a reply goes into a thread anyone with access reads, maybe on a public repository
-						)
-					: undefined
-			try {
-				const response = await w.provider.review(buildThreadRepliesRequest({ items, viewer, pr, style, tools }), controller.signal)
-				addUsage(response.usage, w)
-				return { replies: parseThreadReplies(response.output, new Set(items.map((x) => x.label))) }
-			} catch (error) {
-				const e = asProviderError(error)
-				if (controller.signal.aborted || e.kind === 'cancelled') return { error: 'cancelled' }
-				if (!e.retryAfter(attempt, options.maxAttempts)) return { error: e.message }
-				await sleep(options.backoffMs(attempt, e), controller.signal)
-			} finally {
-				if (tools && run.coverage.lookups && !controller.signal.aborted) addLookups(run.coverage.lookups, tools.log)
-			}
 		}
 	}
 
@@ -1680,7 +1786,9 @@ export function startRun(
 		try {
 			await checkNearMisses()
 			await verifyBlocking()
+			await settleDisputes()
 			markReplies()
+			buildReplies()
 		} catch (e) {
 			notice(`The late findings could not be double-checked: ${e instanceof Error ? e.message : String(e)}`)
 		}

@@ -159,6 +159,17 @@ export const reviewOutputSchema = z.object({
 		.describe(
 			'Only with the fact "What #N changed": behaviour the pull request this one takes over set out to deliver that this change drops. Empty if none.',
 		),
+	thread_replies: z
+		.array(
+			z.object({
+				thread: z.string().describe('A label under "Threads to answer", e.g. "T3" or "C".'),
+				stance: z.enum(['agree', 'answer']).describe('agree: the code shows they are right. answer: a question answered.'),
+				reply: z.string().describe('Your comment, in Markdown, as the reviewer.'),
+				closes: z.array(z.string()).default([]).describe('For "C": the T threads you agreed on. Otherwise empty.'),
+			}),
+		)
+		.default([])
+		.describe('Only for threads under "Threads to answer"; disagreeing is a finding. Empty if none.'),
 })
 
 /**
@@ -318,24 +329,6 @@ export const replySchema = z.object({
 export const REPLY_SCHEMA_NAME = 'thread_reply'
 export const REPLY_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(replySchema, { target: 'draft-7' }))
 
-export const threadRepliesSchema = z.object({
-	replies: z
-		.array(
-			z.object({
-				thread: z.string().describe('The thread\'s label, e.g. "R1".'),
-				stance: z
-					.enum(['settled', 'open'])
-					.describe(
-						'settled: the point the thread raised is dealt with (fixed, or the other person is right). open: it still stands, or the reply answers or adds something.',
-					),
-				reply: z.string().describe('Your next comment in the thread, in Markdown, written as the developer.'),
-			}),
-		)
-		.describe('One entry per thread you would reply in. Leave out the threads that need nothing; empty when none do.'),
-})
-export const THREAD_REPLIES_SCHEMA_NAME = 'thread_replies'
-export const THREAD_REPLIES_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(threadRepliesSchema, { target: 'draft-7' }))
-
 /** How you word review comments, written from your own comments (issue #135). */
 export const styleSchema = z.object({
 	style: z
@@ -418,6 +411,14 @@ export const verifySchema = z.object({
 export type ModelVerification = z.infer<typeof verifySchema>
 export const VERIFY_SCHEMA_NAME = 'finding_verification'
 export const VERIFY_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(verifySchema, { target: 'draft-7' }))
+
+/** One reviewer's turn when two of a run answered a thread differently (issue #403). */
+export const debateSchema = z.object({
+	stance: z.enum(['holds', 'concedes']).describe('holds: the code shows you are right. concedes: the code shows the other reviewer is.'),
+	reason: z.string().describe('One to three sentences: what in the code decides it, with file and line.'),
+})
+export const DEBATE_SCHEMA_NAME = 'reviewer_debate'
+export const DEBATE_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(debateSchema, { target: 'draft-7' }))
 
 /** The double-check of a near miss: was the reviewer right to let it go? */
 export const nearMissCheckSchema = z.object({

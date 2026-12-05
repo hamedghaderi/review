@@ -1365,6 +1365,7 @@ export interface Finding {
 	adjusted?: string | null // what the app changed, e.g. blocking lowered for lack of a disproof
 	support?: Array<FindingSupport> // evidence the app found after the review (CI messages on these lines, tests); absent on older runs
 	verification?: FindingVerification // a second request that tried to prove it wrong (see FindingVerification)
+	debate?: FindingDebate // it raises a thread again where another reviewer agreed with the answer: how they settled it (issue #403)
 	// Raised by the double-check of a near miss: the reviewer (memberId) that let it go under `rule`, and its note.
 	fromNearMiss?: { rule: ReviewRule; note: string; memberId: string | null }
 	// A commit run's note whose lines a later commit changed: whether it is still a problem in the final code ('wrong':
@@ -1405,7 +1406,7 @@ export interface RaisedBefore {
 	path: string
 	outcome: RaisedOutcome
 	whyAgain: string
-	settled?: boolean // someone with write access other than the PR author answered or resolved it (false on automatic reviews)
+	settled?: boolean // before issue #403: someone with write access other than the PR author answered or resolved it
 	original?: number // the thread is on this pull request, which the reviewed one takes over (issue #168)
 }
 
@@ -1633,6 +1634,28 @@ export interface FindingVerification {
 	earlier?: Array<Omit<FindingVerification, 'earlier'>> // the checks it replaced, newest first
 }
 
+/**
+ * Two reviewers of one run on opposite sides of a thread (issue #403): this finding says the point still stands, another
+ * reviewer agreed with the answer there. They trade arguments, at most two rounds, until one concedes. "withdrawn": the
+ * finding's reviewer conceded, so the agreement is the thread's answer; "kept": the other did, so the finding is;
+ * "split": neither did (or a request failed), so neither is posted and you decide.
+ */
+export interface FindingDebate {
+	threadId: string
+	agreement: string // what the other reviewer would have said in the thread
+	outcome: 'withdrawn' | 'kept' | 'split'
+	turns: Array<DebateTurn>
+}
+
+export interface DebateTurn {
+	side: 'finding' | 'agreement'
+	memberId: string | null
+	model: string
+	stance: 'holds' | 'concedes'
+	reason: string
+	error?: boolean // the request failed; counts as holding
+}
+
 /** Evidence the app attached to a finding; never written by the model. 'flags': a tool flagged the same lines. */
 export interface FindingSupport {
 	source: 'ci' | 'tests'
@@ -1696,18 +1719,20 @@ export interface GoneFinding {
  * "confirmed" ones (the double-check says the problem is no longer there) are offered; the rest are listed as such.
  */
 /**
- * What the AI would say next in an open GitHub thread, decided at the end of a run (issue #356), or that it would say
- * nothing. Kept on the run; a later run reuses it while the thread's newest comment is the same.
+ * What the AI would say next in an open GitHub thread (issue #356), or that it would say nothing. Written by the review
+ * itself, beside its findings (issue #403): disagreeing is a finding, so a reply agrees or answers. Kept on the run.
  */
 export interface SuggestedReply {
 	threadId: string
 	newest: string // the thread's newest comment when it was asked; a newer one makes this out of date
 	stance: 'none' | 'settled' | 'open' // none: nothing worth saying; settled: the point is dealt with; open: it still stands
 	reply: string // '' with stance none, or when it couldn't be asked
+	closes?: Array<string> // DiscussionThread ids an agreement in the conversation settles: yours are resolved with it (issue #403)
+	held?: boolean // it agreed on a point a finding of the run still raises: offered for you to edit, never posted for you (issue #403)
 	model: string | null
 	connectionId: string | null
 	textId?: string // its record for Outcomes (issue #289), made once it is stored; only for a reply with something to say
-	error?: string // couldn't be asked (a failure); asked again by the next run
+	error?: string // before issue #403: the separate reply request failed
 }
 
 /** A suggested reply as the review offers it: the thread it goes in and what was said last. */
@@ -2231,7 +2256,8 @@ export type RunStage =
 	| 'grouping' // findings are being grouped as duplicates
 	| 'double-check' // blocking findings are being double-checked
 	| 'bot-threads' // open bot threads are being checked against the code
-	| 'replies' // deciding what to say in open threads where someone spoke after you (issue #356)
+	| 'replies' // before issue #403: deciding what to say in open threads, after the review
+	| 'debate' // reviewers who answered a thread differently are talking it out (issue #403)
 	| 'finished' // the run finished (the members it waits for are done)
 	| 'late-finished' // the members it did not wait for are done too
 

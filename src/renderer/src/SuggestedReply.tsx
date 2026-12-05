@@ -32,7 +32,8 @@ export function SuggestedReply({
 		const problem = await onReply(s.threadId, body, resolve)
 		setBusy(false)
 		if (problem) return setError(problem)
-		announce(resolve ? (body ? 'Reply sent, and the thread resolved.' : 'Thread resolved.') : 'Reply sent.', 'result')
+		const resolved = s.reply?.closes?.length ? 'the threads it agrees on resolved' : 'the thread resolved'
+		announce(resolve ? (body ? `Reply sent, and ${resolved}.` : 'Thread resolved.') : 'Reply sent.', 'result')
 		handlers.sent(s, body)
 		onDone('sent')
 	}
@@ -83,7 +84,9 @@ export function SuggestedReply({
 								handlers.keep(s, text, e.target.checked)
 							}}
 						/>{' '}
-						Resolve the thread
+						{s.reply?.closes?.length
+							? `Resolve the ${s.reply.closes.length === 1 ? 'thread' : `${s.reply.closes.length} threads`} it agrees ${s.reply.closes.length === 1 ? 'is' : 'are'} settled`
+							: 'Resolve the thread'}
 					</label>
 				)}
 				<button

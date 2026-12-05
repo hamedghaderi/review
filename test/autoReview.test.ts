@@ -106,6 +106,29 @@ test('verdict: dismissed findings never count; a blocking finding the double-che
 	assert.match(v.body, /1 finding not posted, left for a person to check/)
 })
 
+test('verdict: it approves only when it agrees with every earlier thread and comment; a nit it still disagrees on holds it (issue #403)', () => {
+	const raisedBefore = { threadId: 't1', url: null, path: 'a.ts', outcome: 'rejected', whyAgain: 'Line 3 still adds.' } as const
+	const disagrees = run([finding('f1', { severity: 'nit', raisedBefore })])
+	const v = autoVerdict(disagrees, review(), [disagrees], 0, who, green)
+	assert.equal(v.event, 'COMMENT')
+	assert.match(v.body, /It still disagrees with an answer in earlier threads or comments, so this is not an approval\./)
+	assert.doesNotMatch(v.body, /It found no blocking/)
+
+	const doubted = run([finding('f1', { severity: 'nit', raisedBefore, verification: { verdict: 'wrong' } as Finding['verification'] })])
+	assert.equal(autoVerdict(doubted, review(), [doubted], 0, who, green).event, 'APPROVE', 'the double-check found it likely wrong')
+	const dismissed = review({ findingDecisions: { f1: { status: 'dismissed', decidedAt: 't' } } })
+	assert.equal(autoVerdict(disagrees, dismissed, [disagrees], 0, who, green).event, 'APPROVE')
+
+	// Two reviewers of the run on opposite sides of the thread: settled, or held for a person.
+	const debate = (outcome: 'withdrawn' | 'kept' | 'split') => ({ threadId: 't1', agreement: 'Fair.', outcome, turns: [] })
+	const withdrawn = run([finding('f1', { severity: 'nit', raisedBefore, debate: debate('withdrawn') })])
+	assert.equal(autoVerdict(withdrawn, review(), [withdrawn], 0, who, green).event, 'APPROVE', 'its reviewer conceded')
+	const split = run([finding('f1', { severity: 'blocking', raisedBefore, debate: debate('split') })])
+	const s = autoVerdict(split, review(), [split], 0, who, green)
+	assert.equal(s.event, 'COMMENT', 'held for a person: no change request, no approval')
+	assert.match(s.body, /still disagrees/)
+})
+
 const event = (over: Partial<RepoEvent['pr']> = {}, kind: RepoEvent['kind'] = 'requested'): RepoEvent => ({
 	kind,
 	repoId: 'r',

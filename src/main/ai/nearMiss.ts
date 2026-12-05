@@ -23,9 +23,6 @@ export interface NearMissCandidate {
 	raiserId: string | null // the member whose near miss it is (null in a single-model run)
 }
 
-// A note that only records a maintainer's answer in the PR conversation is a decision people made, not the reviewer's.
-const SETTLED = /\braised in T\d+/i
-
 /**
  * The near misses worth challenging: the correctness rules, on files rated high risk, that point at a line in an
  * excerpt. One per place (the first reviewer's), bugs first, at most MAX_NEAR_MISS_CHECKS.
@@ -42,7 +39,7 @@ export function pickNearMisses(
 			if (e.rule !== rule) continue
 			for (const miss of e.nearMisses) {
 				if (picked.length >= max) return picked
-				if (!miss.fileKey || miss.line === null || !miss.excerptId || miss.check || SETTLED.test(miss.note)) continue
+				if (!miss.fileKey || miss.line === null || !miss.excerptId || miss.check) continue
 				if (riskOf(miss.fileKey) !== 'high') continue
 				const place = `${miss.fileKey}\u0000${miss.line}`
 				if (places.has(place)) continue

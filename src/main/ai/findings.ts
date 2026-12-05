@@ -39,6 +39,7 @@ const TEXT_LIMITS = {
 	note: 400,
 	whyAgain: 600,
 	whyAnyway: 600,
+	reply: 4000,
 }
 const MAX_FINDINGS_PER_BATCH = 50
 const MAX_LIMITATIONS_PER_BATCH = 20
@@ -56,6 +57,9 @@ export interface ValidatedBatch {
 	// How the answer closed the suspicions noted during the request, by the ids note_suspicion gave (issue #299). A finding
 	// that settles one carries its id in `suspicion` until the runner names it for the run.
 	suspicions: Array<{ id: string; outcome: 'cleared' | 'near_miss'; reason: string; evidence: string | null }>
+	// What the review says in the threads this request was asked to answer (issue #403): agreeing ("settled") or answering
+	// a question ("open"); disagreeing is a finding. `closes`: the threads an agreement in the conversation settles.
+	replies: Array<{ threadId: string; stance: 'settled' | 'open'; reply: string; closes: Array<string> }>
 }
 
 export class InvalidOutputError extends Error {}
@@ -74,6 +78,7 @@ export function validateBatchOutput(
 	levels: ReadonlyArray<FindingLevel> = DEFAULT_LEVELS,
 	threads: ReadonlyMap<string, EarlierThread> = new Map(),
 	notes: ReadonlyMap<string, ReviewerNote> = new Map(),
+	answering: ReadonlyMap<string, string> = new Map(), // the threads this request answers: label ("T3", "C") to thread id
 ): ValidatedBatch {
 	const parsed = reviewEnvelopeSchema.safeParse(output)
 	if (!parsed.success) throw new InvalidOutputError(`Output does not match the findings schema: ${issueText(parsed.error)}`)
@@ -188,6 +193,20 @@ export function validateBatchOutput(
 			},
 		]
 	})
+	// Only the threads this request was asked to answer, once each; "closes" only review threads ("T") that were sent.
+	const replies: ValidatedBatch['replies'] = []
+	for (const r of parsed.data.thread_replies ?? []) {
+		const threadId = answering.get(r.thread.trim().toUpperCase())
+		const reply = r.reply.trim()
+		if (!threadId || !reply || replies.some((x) => x.threadId === threadId)) continue
+		const closes = r.stance === 'agree' ? r.closes.map((l) => l.trim().toUpperCase()).filter((l) => l.startsWith('T')) : []
+		replies.push({
+			threadId,
+			stance: r.stance === 'agree' ? 'settled' : 'open',
+			reply: clip(reply, TEXT_LIMITS.reply),
+			closes: [...new Set(closes.flatMap((l) => (threads.get(l) ? [threads.get(l)!.id] : [])))].filter((id) => id !== threadId),
+		})
+	}
 	return {
 		findings,
 		rejected,
@@ -199,6 +218,7 @@ export function validateBatchOutput(
 		reaches,
 		dropped,
 		suspicions: suspicions.slice(0, 20),
+		replies,
 	}
 }
 
@@ -219,7 +239,6 @@ function raisedBefore(f: ModelFinding, threads: ReadonlyMap<string, EarlierThrea
 		path: t.path,
 		outcome: b.outcome,
 		whyAgain: clip(why, TEXT_LIMITS.whyAgain),
-		settled: t.settled,
 		...(t.original ? { original: t.original } : {}),
 	}
 }

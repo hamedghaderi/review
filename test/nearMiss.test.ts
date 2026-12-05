@@ -14,7 +14,7 @@ const ev = (rule: RuleEvaluation['rule'], checkedBy: string | null, misses: Arra
 
 const risky = (k: string) => (k.startsWith('src/') ? 'high' : 'low')
 
-test('picks correctness near misses on high-risk files, bugs first, one per place, and skips settled ones', () => {
+test('picks correctness near misses on high-risk files, bugs first, one per place, agreements with a thread included (issue #403)', () => {
 	const picked = pickNearMisses(
 		[
 			ev('security', 's', [['src/a.ts', 3, 'escaped by the template']]),
@@ -23,7 +23,7 @@ test('picks correctness near misses on high-risk files, bugs first, one per plac
 				['src/a.ts', 3, 'guarded above'],
 				['docs/x.md', 1, 'low risk'],
 				['src/b.ts', null, 'no line'],
-				['src/c.ts', 5, 'raised in T2, answered as intended'],
+				['src/c.ts', 5, 'raised in T2, answered: handled in src/d.ts:4'], // the reviewer agreed: its call, so challenged too
 			]),
 			ev('bug', 'o', [['src/a.ts', 3, 'same place, another member']]),
 			ev('error-handling', 'd', [['src/b.ts', 7, 'the caller retries']]),
@@ -34,6 +34,7 @@ test('picks correctness near misses on high-risk files, bugs first, one per plac
 		picked.map((c) => [c.rule, c.miss.fileKey, c.miss.line, c.raiserId]),
 		[
 			['bug', 'src/a.ts', 3, 'd'],
+			['bug', 'src/c.ts', 5, 'd'],
 			['error-handling', 'src/b.ts', 7, 'd'],
 		],
 	)

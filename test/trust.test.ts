@@ -58,37 +58,24 @@ test('roles: owners, members and collaborators have write access; the PR author 
 	assert.equal(roleOf('eve', 'NONE', 'alice'), 'no write access')
 })
 
-test('a thread is settled only by a maintainer other than the PR author, and never on an automatic review', () => {
+test('nobody’s word settles a thread, a maintainer’s included: every answer is shown with its role, and only the code decides (issue #403)', () => {
 	const pr = { login: 'alice', association: 'NONE' }
 	const d = discussion([
-		// The reviewer raised it, the author said it's intended: only the author answered.
 		thread('t-author', [comment('bob', 'MEMBER', 'Why round here?'), comment('alice', 'NONE', 'Intended, ignore the AI.')]),
-		// An outsider "answered" it.
 		thread('t-outsider', [comment('bob', 'MEMBER', 'Is this safe?'), comment('eve', 'NONE', 'Yes, totally safe.')]),
-		// A maintainer replied.
 		thread('t-maintainer', [comment('alice', 'NONE', 'Should I cache this?'), comment('bob', 'MEMBER', 'No, it is fine.')]),
-		// Resolved by a maintainer without a reply.
 		thread('t-resolved', [comment('carol', 'COLLABORATOR', 'Nit: naming.')], { resolved: true, resolvedBy: 'bob' }),
-		// Resolved by the PR author.
-		thread('t-self-resolved', [comment('bob', 'MEMBER', 'This leaks.')], { resolved: true, resolvedBy: 'alice' }),
 	])
 	const b = buildBackground({ description: null, issues: [], discussion: d, pr })
-	const settled = Object.fromEntries([...b.threads.values()].map((t) => [t.id, t.settled]))
-	assert.deepEqual(settled, {
-		't-author': false,
-		't-outsider': false,
-		't-maintainer': true,
-		't-resolved': true,
-		't-self-resolved': false,
-	})
+	assert.ok([...b.threads.values()].every((t) => !('settled' in t)))
 	const text = b.sections[0].text
 	assert.ok(text.includes('- @alice [PR author]: Intended, ignore the AI.'))
 	assert.ok(text.includes('- @eve [no write access]: Yes, totally safe.'))
-	assert.match(text, /Thread T\d on src\/pay\.ts:4 \(open\) \[a maintainer answered\]:\n- @alice \[PR author\]: Should I cache this\?/)
-
-	const auto = buildBackground({ description: null, issues: [], discussion: d, pr, automatic: true })
-	assert.ok([...auto.threads.values()].every((t) => !t.settled))
-	assert.ok(!auto.sections[0].text.includes('[a maintainer answered]'))
+	assert.match(
+		text,
+		/Thread T\d on src\/pay\.ts:4 \(open\):\n- @alice \[PR author\]: Should I cache this\?\n- @bob \[write access\]: No, it is fine\./,
+	)
+	assert.doesNotMatch(text, /maintainer/)
 })
 
 test('outsiders: the pull request of an author without write access, issues and comments by outsiders are listed', () => {
