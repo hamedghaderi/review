@@ -1592,10 +1592,17 @@ export function App() {
 
 	// A finding a comment was made from, for Ask AI in that comment's card. Like the Findings tab, a question waits for
 	// its run to finish.
-	const findingFor = (id: string): { finding: Finding; disabled: string | null } | null => {
+	const findingFor = (
+		id: string,
+	): { finding: Finding; disabled: string | null; who: (memberId: string | null, model: string) => string } | null => {
 		for (const r of aiRuns) {
 			const f = r.findings.find((x) => x.id === id)
-			if (f) return { finding: f, disabled: r.status === 'running' ? 'Wait for the run to finish before asking.' : null }
+			if (f)
+				return {
+					finding: f,
+					disabled: r.status === 'running' ? 'Wait for the run to finish before asking.' : null,
+					who: (memberId, model) => r.team?.members.find((m) => m.id === memberId)?.role ?? model,
+				}
 		}
 		return null
 	}

@@ -1158,6 +1158,33 @@ test('auto-add: a finished run adds its open findings at the chosen levels as co
 	)
 	assert.equal(first.review.drafts.length, 0)
 	assert.equal(ops.autoAddFindings(first.review, run, [run], roots, ['blocking', 'should_fix']).added, 0)
+	// Reviewers still split over one: added for you to read both sides, unless nobody reads it before it is posted (issue #403).
+	const debate = (outcome: 'split' | 'withdrawn' | 'kept') => ({ debate: { threadId: 't', agreement: 'Fair.', outcome, turns: [] } })
+	const argued = {
+		id: 'run2',
+		findings: [mk('s', 'should_fix', debate('split')), mk('w', 'should_fix', debate('withdrawn')), mk('k', 'should_fix', debate('kept'))],
+	} as AiRun
+	const yours = ops.autoAddFindings(emptyReview(), argued, [argued], findingRoots([argued]), ['should_fix'])
+	assert.deepEqual(
+		yours.review.comments.map((c) => c.findingId),
+		['s', 'k'],
+		'split and kept added; withdrawn not',
+	)
+	const submitted = ops.autoAddFindings(
+		emptyReview(),
+		argued,
+		[argued],
+		findingRoots([argued]),
+		['should_fix'],
+		undefined,
+		undefined,
+		false,
+	)
+	assert.deepEqual(
+		submitted.review.comments.map((c) => c.findingId),
+		['k'],
+		'posted unread: a split one stays held',
+	)
 })
 
 test('ask: the question goes to the model that raised the finding, with the code, and the answer is saved on it', async () => {

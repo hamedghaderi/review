@@ -271,6 +271,9 @@ export function autoAddFindings(
 	levels: ReadonlyArray<FindingLevel>,
 	hold: (f: Finding) => boolean = () => false,
 	mark: (f: Finding) => string | null = () => null,
+	// Add one the reviewers still disagree about too, with both sides shown on it to you: your run, or one you publish
+	// (Prepare). Not when nobody reads it before it is posted (issue #403).
+	addSplit = true,
 ): { review: Review; added: number; commentIds: Array<string> } {
 	const byId = new Map(runs.flatMap((x) => x.findings.map((f) => [f.id, f] as const)))
 	let review = r
@@ -281,8 +284,10 @@ export function autoAddFindings(
 		if (f.mergedInto) continue
 		// The double-check showed it is likely wrong: leave it for a person to decide.
 		if (f.verification?.verdict === 'wrong' && !f.verification.error) continue
-		// Its reviewer withdrew it after talking with another, or they still disagree: yours to decide (issue #403).
-		if (f.debate && f.debate.outcome !== 'kept') continue
+		// Its reviewer withdrew it after talking with another (issue #403).
+		if (f.debate?.outcome === 'withdrawn') continue
+		// The reviewers still disagree: added for you to read both sides, unless nobody reads it before it is posted.
+		if (f.debate?.outcome === 'split' && !addSplit) continue
 		// It repeats an earlier thread and its reviewer found nothing new since: yours to decide.
 		if (f.repeat?.outcome === 'nothing-new') continue
 		if (findingState(review, roots, f, byId) !== 'open') continue

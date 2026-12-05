@@ -137,7 +137,7 @@ function relationLine(rel: HeadRelation, reviewed: string): string {
 const DEBATE_LINE = {
 	withdrawn: 'Another reviewer agreed with the answer in that thread, and this finding’s reviewer conceded: withdrawn.',
 	kept: 'Another reviewer agreed with the answer in that thread, then conceded: kept.',
-	split: 'Reviewers still disagree about it: held for the reviewer, not posted.',
+	split: 'Reviewers still disagree about it: the reviewer decides, with both sides shown; never posted automatically.',
 } as const
 
 export function findingsText(repo: StoredRepo, r: Review, rel: HeadRelation, q: FindingsQuery = {}): string {

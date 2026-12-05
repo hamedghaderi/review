@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Disagreement } from './Disagreement.tsx'
 import type {
 	Anchor,
 	BotThreadCheck,
@@ -99,7 +100,9 @@ interface Props {
 	onEditComment(id: string): void
 	onDeleteComment(id: string): void
 	onShowFinding?(findingId: string): void // opens the finding a comment was made from in the Findings tab
-	findingFor?(findingId: string): { finding: Finding; disabled: string | null } | null // that finding, for Ask AI in the card
+	findingFor?(
+		findingId: string,
+	): { finding: Finding; disabled: string | null; who: (memberId: string | null, model: string) => string } | null // that finding, for Ask AI in the card
 	onAskFinding?(finding: Finding, question: string): Promise<string | null> // returns why it failed, or null
 	onReply?: ReplyFn // reply to / resolve a GitHub thread (PR reviews)
 	suggest?: SuggestHandlers // replies the latest run suggests, offered in their threads (issue #373)
@@ -129,6 +132,12 @@ export function DiffView(p: Props) {
 	const [extending, setExtending] = useState(false)
 	// The comment or draft whose Ask AI is open, in its own card; nonce: focus the box again on each click.
 	const [askOpen, setAskOpen] = useState<{ id: string; nonce: number } | null>(null)
+	// A comment made from a finding the reviewers still disagree about shows both sides, privately (issue #403).
+	const heldFor = (findingId: string | null): React.ReactNode => {
+		const hit = findingId && p.findingFor ? p.findingFor(findingId) : null
+		const d = hit?.finding.debate
+		return d && d.outcome === 'split' ? <Disagreement d={d} who={hit.who} private /> : undefined
+	}
 	const askAbout = (itemId: string, findingId: string | null): { onAskAi?(): void; asking?: React.ReactNode } => {
 		const hit = findingId && p.findingFor ? p.findingFor(findingId) : null
 		if (!hit || !p.onAskFinding) return {}
@@ -687,6 +696,7 @@ export function DiffView(p: Props) {
 					modelPicker={p.askModelPicker}
 					mine={p.mine}
 					suggest={p.suggest}
+					held={heldFor(it.c.findingId)}
 				/>
 			)
 		}

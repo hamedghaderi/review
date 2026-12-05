@@ -5640,12 +5640,108 @@ textarea.style-edit {
 	border-left-color: var(--warn-fg);
 	background: var(--warn-bg);
 }
-.finding-body .debate summary {
-	cursor: pointer;
+/* Two reviewers on opposite sides of a point (issue #403): who says what, round by round, readable at a glance. */
+.disagree {
+	margin: 8px 0 0;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--panel);
+	font-size: 13px;
+	line-height: 1.5;
 }
-.finding-body .debate ol {
-	margin: 4px 0 0;
-	padding-left: 20px;
+.disagree.split {
+	border-color: var(--warn-fg);
+}
+.disagree > summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px 10px;
+	padding: 8px 10px;
+	cursor: pointer;
+	list-style: none;
+}
+.disagree > summary::-webkit-details-marker {
+	display: none;
+}
+.disagree > summary::before {
+	content: '▸';
+	color: var(--text);
+	opacity: 0.6;
+}
+.disagree[open] > summary::before {
+	content: '▾';
+}
+.disagree-chip {
+	padding: 1px 8px;
+	border-radius: 999px;
+	font-weight: 600;
+	font-size: 12px;
+	white-space: nowrap;
+	background: var(--pill);
+}
+.disagree-chip.split {
+	background: var(--warn-bg);
+	color: var(--warn-fg);
+}
+.disagree-chip.kept {
+	color: var(--ok);
+}
+.disagree-summary {
+	flex: 1 1 260px;
+}
+.disagree-cols {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 10px;
+	padding: 0 10px 10px;
+}
+.disagree-side {
+	padding: 8px 10px;
+	border-radius: 6px;
+	background: var(--bg);
+	border: 1px solid var(--border);
+}
+.disagree-side h5 {
+	margin: 0 0 6px;
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+.disagree-opening {
+	margin: 0 0 6px;
+}
+.disagree-side ol {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.disagree-side .stance {
+	display: block;
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+.disagree-side .stance.holds {
+	color: var(--text);
+}
+.disagree-side .stance.concedes {
+	color: var(--ok);
+}
+.disagree-side .stance.failed {
+	color: var(--danger);
+}
+.disagree-note {
+	margin: 0;
+	padding: 0 10px 8px;
+}
+/* On your comment: set apart and dashed like Ask AI in the card, since none of it is posted. */
+.ic-held .disagree {
+	border-style: dashed;
 }
 .finding-card .reproducer {
 	margin: 6px 0 0;
