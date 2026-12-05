@@ -971,6 +971,10 @@ input[type='checkbox']:disabled {
 	display: flex;
 	min-height: 20px;
 }
+/* Buttons side by side on an empty screen (Home): without outlines they need space between them. */
+.empty > .row {
+	gap: 8px;
+}
 .line .ln {
 	flex: 0 0 52px;
 	padding: 0 8px 0 0;
@@ -1904,6 +1908,11 @@ a.ic-state:hover {
 	align-items: center;
 	min-width: 0;
 	overflow-wrap: anywhere;
+}
+/* Each choice as wide as its label, where equal widths would leave a short one floating in space. */
+.seg.fit button {
+	flex: 0 0 auto;
+	padding: 0 10px;
 }
 .seg.soft {
 	gap: 2px;
@@ -5676,7 +5685,7 @@ textarea.style-edit {
 	border-radius: 6px;
 }
 .side-tab.on .side-item {
-	background: var(--sel-bg);
+	background: var(--pill);
 	color: var(--text);
 	font-weight: 600;
 }
@@ -5720,7 +5729,7 @@ textarea.style-edit {
 	background: var(--hover);
 }
 .side-tab.on:hover .side-close {
-	background: var(--sel-bg);
+	background: var(--pill);
 }
 .side-close:hover {
 	color: var(--text);
@@ -6753,11 +6762,6 @@ textarea.style-edit {
 	max-width: 1080px;
 }
 /* The period choices get equal columns, each as wide as the longest label. */
-.outcomes .seg {
-	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: 1fr;
-}
 .outcomes .home-tools select {
 	max-width: 260px;
 }
@@ -7631,8 +7635,10 @@ body.resizing-y * {
 	flex-direction: column;
 	flex-shrink: 0;
 	min-height: 0;
-	border-top: 1px solid var(--border-strong);
-	background: var(--panel);
+	margin: 0 6px 6px;
+	border-top: 1px solid var(--region-line);
+	border-radius: 10px;
+	background: var(--bg); /* a card, like the code above it */
 }
 .run-drawer-grip {
 	position: absolute;
@@ -7649,7 +7655,7 @@ body.resizing-y * {
 	gap: 8px;
 	height: 32px;
 	padding: 0 8px 0 12px;
-	border-bottom: 1px solid var(--border);
+	border-bottom: 1px solid var(--region-line);
 	flex-shrink: 0;
 }
 .run-drawer-head h2 {
@@ -8046,7 +8052,7 @@ body.resizing-y * {
 }
 .run-drawer-tabs button.on {
 	color: var(--text);
-	background: var(--track);
+	background: var(--pill);
 }
 .console {
 	flex: 1;
