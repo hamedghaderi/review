@@ -5,13 +5,13 @@ import { InterDiff } from './SinceReview.tsx'
 export function BackportLabel({ backports: b, open, onToggle }: { backports: Backports; open: boolean; onToggle(): void }) {
 	if (b.error)
 		return (
-			<span className="agent-share nowrap" title={b.error}>
+			<span className="agent-share fact fact-backport nowrap" title={b.error}>
 				Backport: not matched with {b.defaultBranch}
 			</span>
 		)
 	return (
 		<button
-			className={`btn small ghost fact-toggle${open ? ' on' : ''}`}
+			className={`btn small ghost fact-toggle fact fact-backport${open ? ' on' : ''}`}
 			aria-expanded={open}
 			onClick={onToggle}
 			title={`This pull request's commits, matched with their originals on ${b.defaultBranch}. A commit that differs from its original is where the backport needs a look.`}

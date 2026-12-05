@@ -159,6 +159,30 @@ export const ICONS = {
 			<path d="M4 13l8 4.5 8-4.5" />
 		</Icon>
 	),
+	// The header bar's actions (issue #395).
+	commit: (
+		<Icon size={15}>
+			<circle cx="12" cy="12" r="3.5" />
+			<path d="M3 12h5.5M15.5 12H21" />
+		</Icon>
+	),
+	walk: (
+		<Icon size={15}>
+			<path d="M5 12h14M13 6l6 6-6 6" />
+		</Icon>
+	),
+	conclusion: (
+		<Icon size={15}>
+			<path d="M4 6h16M4 12h10M4 18h7" />
+		</Icon>
+	),
+	// Earlier versions of the review, stacked; the clock is "since your review" on the facts line.
+	snapshot: (
+		<Icon size={15}>
+			<rect x="4" y="8" width="12" height="12" rx="2" />
+			<path d="M8 4h10a2 2 0 0 1 2 2v10" />
+		</Icon>
+	),
 }
 
 /** A window outline with the part a panel takes filled in: solid when open, faint when minimised, empty when hidden. */
