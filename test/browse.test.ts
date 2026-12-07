@@ -873,6 +873,15 @@ test('PR search is provider-side and paginates beyond the first page; exact look
 		await assert.rejects(slow, { code: 'cancelled' })
 		assert.equal((await fast).items[0].number, 1120)
 
+		// Cancelled after the request went out (the response body still being read): the raw abort becomes "cancelled" too.
+		const original = anon.search.bind(anon)
+		anon.search = (_repo, _q, signal) => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason)))
+		const reading = svc.searchPrs(s.repo.id, { filter: 'all', text: 'Change', cursor: null })
+		anon.search = original
+		const newer = svc.searchPrs(s.repo.id, { filter: 'all', text: 'Needle', cursor: null })
+		await assert.rejects(reading, { code: 'cancelled' })
+		assert.equal((await newer).items[0].number, 1120)
+
 		// With a token: GraphQL search with cursor pagination and branch names in rows.
 		const tokens = memoryTokens()
 		const authed = new GitHubService(tokens, { base: mock.base })
