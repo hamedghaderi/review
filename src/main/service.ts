@@ -1812,6 +1812,10 @@ export class ReviewService {
 		try {
 			const page = await this.requireGitHub().search(repo, query, ctl.signal)
 			return query.filter === 'inbox' ? this.withInboxStatus(repoId, page) : page
+		} catch (e) {
+			// Replaced by a newer search: an expected outcome the renderer ignores, not a failure to log.
+			if (ctl.signal.aborted) throw new AppFail('cancelled', 'Cancelled.')
+			throw e
 		} finally {
 			if (this.searching.get(slot) === ctl) this.searching.delete(slot)
 		}
