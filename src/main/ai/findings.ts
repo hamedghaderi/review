@@ -637,11 +637,11 @@ export function isDuplicate(a: Pick<Finding, 'anchor' | 'title'>, b: Pick<Findin
 }
 
 /**
- * Two team members describe the same problem in their own words and under their own rule, so titles rarely match. Treat
- * overlapping lines that quote the same source as one problem.
+ * Overlapping lines that quote the same source. Two team members describe one problem in their own words, so titles
+ * rarely match; but two different problems often sit in one statement, so this only makes a pair for the model to
+ * judge (see sameCause.ts), never a match on its own.
  */
-export function sameProblem(a: Pick<Finding, 'anchor' | 'title' | 'evidence'>, b: Pick<Finding, 'anchor' | 'title' | 'evidence'>): boolean {
-	if (isDuplicate(a, b)) return true
+export function sameQuote(a: Pick<Finding, 'anchor' | 'evidence'>, b: Pick<Finding, 'anchor' | 'evidence'>): boolean {
 	if (!overlaps(a.anchor, b.anchor)) return false
 	const ea = squash(a.evidence)
 	const eb = squash(b.evidence)

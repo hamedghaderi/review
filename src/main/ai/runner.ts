@@ -57,7 +57,7 @@ import {
 	InvalidOutputError,
 	isDuplicate,
 	reachLowered,
-	sameProblem,
+	sameQuote,
 	validateBatchOutput,
 	withKnownMentions,
 	type ValidatedBatch,
@@ -77,12 +77,13 @@ import { buildRepeatRequest, LABEL, MAX_REPEAT_CHECKS, parseRepeat, repeatCandid
 import { replyCandidates } from '../threadReplies.ts'
 import { buildNearMissRequest, parseNearMissCheck, pickNearMisses, type NearMissCandidate } from './nearMiss.ts'
 import { buildMergeRequest, readGroups } from './merge.ts'
+import { buildSameRequest, readSame, type SamePair } from './sameCause.ts'
 import { circlingFacts, decisionFacts, earlierFacts } from './decisions.ts'
 import { noteFacts, notesSummary } from './notes.ts'
 import { recheckFacts } from './incremental.ts'
 import { findingTexts, Seen, seenInBatch, unreadRefs, verificationTexts, withUnread } from './citations.ts'
 import { NARRATED_JSON_SCHEMA, SCHEMA_NAME } from './schema.ts'
-import { traceFindings, type Baseline } from './history.ts'
+import { historyPairs, sameKey, traceFindings, type Baseline } from './history.ts'
 import { importFacts, importSummary } from './imports.ts'
 import type { FactsResult } from './facts.ts'
 import {
@@ -774,6 +775,7 @@ export function startRun(
 			await Promise.all(workers.filter((w) => !w.late).map((w) => runBatches(w.pkg!, w)))
 			lateOpen = late.some((w) => w.member?.status === 'running')
 			await checkNearMisses()
+			await checkSameCause()
 			await mergeDuplicates()
 			await linkRepeats()
 			await checkQuestions()
@@ -863,6 +865,7 @@ export function startRun(
 				}
 			}),
 		)
+		await checkSameCause()
 		await verifyBlocking()
 		return finish(pkg)
 	}
@@ -926,9 +929,12 @@ export function startRun(
 		// Arriving after the run finished: marked, so a reader who already went through the list can find them.
 		const late = lateOpen && w.late ? { late: true } : {}
 		for (const f of value.findings.map((x) => withSupport({ ...markRepeat(x), memberId: w.id, ...late }))) {
-			// Two members quoting the same source on overlapping lines found one problem. One reviewer reporting two findings
-			// there means two problems (it is told to report each once), so its own findings only merge on the same title.
-			const dup = [...run.findings, ...fresh].find((e) => isDuplicate(e, f) || (w.id !== null && e.memberId !== w.id && sameProblem(e, f)))
+			// Two members quoting the same source on overlapping lines may have found one problem, or two in one statement:
+			// both are listed and the model judges the pair after the review. One reviewer reporting two findings there means
+			// two problems (it is told to report each once), so its own findings only merge on the same title.
+			const dup = [...run.findings, ...fresh].find((e) => isDuplicate(e, f))
+			const quoted = !dup && w.id !== null ? [...run.findings, ...fresh].find((e) => e.memberId !== w.id && sameQuote(e, f)) : undefined
+			if (quoted) samePairs.push({ earlier: quoted, f })
 			if (!dup) fresh.push(f)
 			else if (w.id && dup.memberId !== w.id) {
 				dup.alsoBy = [...new Set([...(dup.alsoBy ?? []), w.id])]
@@ -1111,6 +1117,76 @@ export function startRun(
 		return support.length ? { ...f, support } : f
 	}
 
+	/** A simple step's worker: the helper when there is one (issue #408), else the reviewer with the largest context. */
+	function simpleWorker(): Worker | undefined {
+		return (
+			helper ??
+			[...workers]
+				.filter((x) => !x.stopped && x.member?.status !== 'failed')
+				.sort((a, b) => b.provider.limits.contextWindow - a.provider.limits.contextWindow)[0]
+		)
+	}
+
+	// Pairs that only quote the same lines (see sameCause.ts): two members' findings in this run, waiting to be judged,
+	// and the earlier run's findings the model said this run raised again, for traceHistory.
+	const samePairs: Array<SamePair> = []
+	const sameAsked = new Set<string>()
+	const sameAsEarlier = new Set<string>()
+
+	/**
+	 * Asks the model, in one request, which pairs of findings that quote the same lines are one problem: two members'
+	 * findings in this run, and this run's findings with the earlier run's (for the history). One it confirms is folded
+	 * under the first, or linked to the earlier one; anything else, a failure included, leaves them apart.
+	 */
+	async function checkSameCause(): Promise<void> {
+		const pending = [...samePairs.splice(0), ...(input.history ? historyPairs(run, input.history) : [])].filter((p) => {
+			const key = sameKey(p.earlier.id, p.f.id)
+			if (sameAsked.has(key) || p.f.mergedInto || p.earlier.mergedInto) return false
+			sameAsked.add(key)
+			return true
+		})
+		if (!pending.length || overBudget || controller.signal.aborted) return
+		const w = simpleWorker()
+		if (!w) return
+		const { request, labels } = buildSameRequest(pending)
+		if (pending.length > labels.size)
+			notice(
+				`Only ${labels.size} of ${pending.length} pairs of findings on the same code were checked for being one problem; the rest are kept apart.`,
+			)
+		for (let attempt = 0; ; attempt++) {
+			try {
+				const response = await w.provider.review(request, controller.signal)
+				addUsage(response.usage, w)
+				if (controller.signal.aborted) return
+				for (const { earlier, f } of readSame(response.output, labels)) {
+					if (input.history?.findings.some((b) => b.finding.id === earlier.id)) {
+						sameAsEarlier.add(sameKey(earlier.id, f.id))
+						continue
+					}
+					if (f.mergedInto || earlier.mergedInto) continue
+					f.mergedInto = earlier.id
+					f.mergedReason = 'Another reviewer raised the same problem on these lines.'
+					if (f.memberId) earlier.alsoBy = [...new Set([...(earlier.alsoBy ?? []), f.memberId])]
+					const a = f.anchor
+					earlier.alsoAt = [
+						...(earlier.alsoAt ?? []),
+						{ findingId: f.id, path: (a.side === 'old' ? a.oldPath : a.newPath) ?? a.fileKey, line: a.startLine, title: f.title },
+					]
+				}
+				emit()
+				return
+			} catch (error) {
+				const e = asProviderError(error)
+				if (controller.signal.aborted || e.kind === 'cancelled') return
+				if (!e.retryAfter(attempt, options.maxAttempts)) {
+					notice(`Findings on the same code could not be checked for being one problem, so each is listed on its own: ${e.message}`)
+					return
+				}
+				await sleep(options.backoffMs(attempt, e), controller.signal)
+			}
+		}
+	}
+
 	/**
 	 * Folds findings that describe the same problem at different places under the most severe one, from one request to
 	 * the model with the largest context window that did not fail. Every finding is kept. A failure leaves them as they
@@ -1120,12 +1196,7 @@ export function startRun(
 		if (!grouping || retry || overBudget || controller.signal.aborted || run.status !== 'running') return
 		const open = run.findings.filter((f) => !f.heldBack && !f.mergedInto)
 		if (open.length < 2) return
-		// A simple step: the helper groups them when there is one (issue #408).
-		const w =
-			helper ??
-			[...workers]
-				.filter((x) => !x.stopped && x.member?.status !== 'failed')
-				.sort((a, b) => b.provider.limits.contextWindow - a.provider.limits.contextWindow)[0]
+		const w = simpleWorker()
 		if (!w) return
 		const { request, labels } = buildMergeRequest(open)
 		if (open.length > labels.size) notice(`Only the first ${labels.size} of ${open.length} findings were checked for duplicates.`)
@@ -1772,7 +1843,9 @@ export function startRun(
 						withSupport({ ...markRepeat(v.finding), memberId: w.id, ...(servers.length ? { external: servers } : {}) }),
 						unreadRefs(findingTexts(v.finding), seen),
 					)
-					const dup = run.findings.find((e) => isDuplicate(e, f) || (e.memberId !== f.memberId && sameProblem(e, f)))
+					const dup = run.findings.find((e) => isDuplicate(e, f))
+					const quoted = dup ? undefined : run.findings.find((e) => e.memberId !== f.memberId && sameQuote(e, f))
+					if (quoted) samePairs.push({ earlier: quoted, f })
 					if (dup) {
 						if (w.id && dup.memberId !== w.id) dup.alsoBy = [...new Set([...(dup.alsoBy ?? []), w.id])]
 						run.rejected.push({
@@ -2027,6 +2100,7 @@ export function startRun(
 	async function finishLate(pkg: ContextPackage | null): Promise<void> {
 		try {
 			await checkNearMisses()
+			await checkSameCause()
 			await linkRepeats()
 			await checkQuestions()
 			await verifyBlocking()
@@ -2057,7 +2131,7 @@ export function startRun(
 	/** A run that reviewed nothing says nothing about what was fixed. */
 	function traceHistory(): void {
 		if (!input.history || (run.status !== 'completed' && run.status !== 'partial')) return
-		const traced = traceFindings(run, input.history)
+		const traced = traceFindings(run, input.history, sameAsEarlier)
 		run.findings = traced.findings
 		run.history = traced.history
 	}

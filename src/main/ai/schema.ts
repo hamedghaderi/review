@@ -492,6 +492,14 @@ export type ModelGroups = z.infer<typeof mergeSchema>
 export const MERGE_SCHEMA_NAME = 'finding_groups'
 export const MERGE_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(mergeSchema, { target: 'draft-7' }))
 
+/** Pairs of findings that quote the same lines: which ones are one problem (see sameCause.ts). */
+export const sameSchema = z.object({
+	same: z.array(z.string()).describe('The ids of the pairs that are the same problem, e.g. ["P1", "P4"]; [] for none.'),
+})
+export type ModelSame = z.infer<typeof sameSchema>
+export const SAME_SCHEMA_NAME = 'same_problem_pairs'
+export const SAME_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(sameSchema, { target: 'draft-7' }))
+
 /** Dismissed findings grouped by the problem they are about, each group with a drafted reviewer note (issue #278). */
 export const noteGroupsSchema = z.object({
 	groups: z

@@ -13,7 +13,7 @@ import { Mapper } from '../src/main/linemap.ts'
 import { ReviewService } from '../src/main/service.ts'
 import { ReviewStore } from '../src/main/store.ts'
 import { findingRoots, findingState, findingTimeline, historyCounts, sinceState } from '../src/shared/findings.ts'
-import type { AiRun, ReviewerChoice } from '../src/shared/types.ts'
+import type { AiRun, Finding, ReviewerChoice } from '../src/shared/types.ts'
 
 const SEL = { connectionId: '00000000-0000-4000-8000-000000000000', modelId: 'fixture-v1' }
 const MODEL: ReviewerChoice = { kind: 'model', selection: SEL }
@@ -248,4 +248,32 @@ test('you can ask whether a gone finding is still there; the verdict is saved on
 
 	await assert.rejects(svc.checkFixed(v2.comparison.id, next.id, 'nope', null), /no longer exists/)
 	await assert.rejects(svc.checkFixed(v2.comparison.id, first.id, gone.finding.id, null), /no longer exists/, 'another run')
+})
+
+test('history: quoting the same code links two findings only when the model said they are one problem', async () => {
+	const { historyPairs, sameKey, traceFindings } = await import('../src/main/ai/history.ts')
+	const anchor = { fileKey: 'cart.ts', side: 'new', startLine: 40, endLine: 44, newPath: 'cart.ts', oldPath: 'cart.ts' }
+	const quote = 'const discount = input.discount ?? saved.discount ?? null'
+	const earlier = { id: 'old', title: 'A partial update keeps the previous discount', evidence: quote, anchor } as Finding
+	const baseline = {
+		from: { runId: 'r1', reviewId: 'v1', headSha: 'h1' },
+		baseMoved: false,
+		rewritten: false,
+		findings: [{ finding: earlier, near: anchor, changed: null, decision: null, comment: 'k1' }],
+	} as never
+	const fresh = { id: 'new', title: 'A list as the discount crashes the request', evidence: quote, anchor } as Finding
+	const run = { findings: [fresh], coverage: { files: [{ fileKey: 'cart.ts', state: 'reviewed' }] }, evaluation: [] } as never
+
+	assert.deepEqual(
+		historyPairs(run, baseline).map((p) => [p.earlier.id, p.f.id]),
+		[['old', 'new']],
+		'a pair to ask about',
+	)
+	assert.equal(traceFindings(run, baseline).findings[0].previous ?? null, null, 'not linked on the quote alone')
+	const linked = traceFindings(run, baseline, new Set([sameKey('old', 'new')])).findings[0]
+	assert.equal(linked.previous?.findingId, 'old')
+	assert.equal(linked.previous?.comment, 'k1')
+
+	const retitled = { ...fresh, title: earlier.title }
+	assert.deepEqual(historyPairs({ ...(run as object), findings: [retitled] } as never, baseline), [], 'the same title needs no question')
 })

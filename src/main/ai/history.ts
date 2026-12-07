@@ -14,7 +14,8 @@ import type {
 import { findingDecision, findingLink, findingRoots, ruleChecked } from '../../shared/findings.ts'
 import { isAncestor } from '../git.ts'
 import { Mapper } from '../linemap.ts'
-import { sameProblem } from './findings.ts'
+import { isDuplicate, sameQuote } from './findings.ts'
+import type { SamePair } from './sameCause.ts'
 
 /**
  * Finding history: a run on a new snapshot of a pull request or branch is compared with the newest finished run on an
@@ -104,12 +105,32 @@ export async function findingBaseline(root: string, earlier: AiRun, review: Revi
 	}
 }
 
+/** The key of an earlier finding and a run's finding the model said are one problem (see historyPairs). */
+export const sameKey = (earlierId: string, findingId: string): string => `${earlierId} ${findingId}`
+
+/**
+ * The run's findings that only quote the same lines as one of the baseline's, with a different title: for the model to
+ * judge before traceFindings links them. Those already linked, by title or by an earlier trace, are left out.
+ */
+export function historyPairs(run: AiRun, baseline: Baseline): Array<SamePair> {
+	const moved = baseline.findings.flatMap((b) => (b.near ? [{ ...b.finding, anchor: b.near }] : []))
+	return run.findings.flatMap((f) => {
+		if (f.carried || f.previous?.from.runId === baseline.from.runId || moved.some((x) => isDuplicate(x, f))) return []
+		return moved.filter((x) => sameQuote(x, f)).map((earlier) => ({ earlier, f }))
+	})
+}
+
 /**
  * Links each of the run's findings to the one it matches in `baseline` (a carried finding is the same one), and lists
  * the baseline's findings it did not raise. Findings already linked to this baseline keep their link, so a retry that
- * adds findings can trace the run again.
+ * adds findings can trace the run again. A match is the same title on the moved lines, or a pair in `same`: quoting
+ * the same code alone is not one, since two problems often sit in one statement.
  */
-export function traceFindings(run: AiRun, baseline: Baseline): { findings: Array<Finding>; history: FindingHistory } {
+export function traceFindings(
+	run: AiRun,
+	baseline: Baseline,
+	same: ReadonlySet<string> = new Set(),
+): { findings: Array<Finding>; history: FindingHistory } {
 	const byId = new Map(baseline.findings.map((b) => [b.finding.id, b]))
 	const link = (b: BaselineFinding): PreviousFinding => ({
 		from: baseline.from,
@@ -123,7 +144,7 @@ export function traceFindings(run: AiRun, baseline: Baseline): { findings: Array
 		const b =
 			(f.carried && byId.get(f.id)) ||
 			(f.previous?.from.runId === baseline.from.runId && byId.get(f.previous.findingId)) ||
-			baseline.findings.find((x) => x.near && sameProblem({ ...x.finding, anchor: x.near }, f))
+			baseline.findings.find((x) => x.near && (isDuplicate({ ...x.finding, anchor: x.near }, f) || same.has(sameKey(x.finding.id, f.id))))
 		if (!b) return f.previous ? { ...f, previous: null } : f
 		matched.add(b.finding.id)
 		return { ...f, previous: link(b) }

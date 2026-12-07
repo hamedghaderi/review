@@ -3,10 +3,12 @@ import {
 	ANSWER_SCHEMA_NAME,
 	COMMIT_CHECK_SCHEMA_NAME,
 	MERGE_SCHEMA_NAME,
+	SAME_SCHEMA_NAME,
 	VERIFY_SCHEMA_NAME,
 	type ModelAnswer,
 	type ModelFinding,
 	type ModelGroups,
+	type ModelSame,
 	type ModelVerification,
 	type ReviewOutput,
 } from './schema.ts'
@@ -122,8 +124,9 @@ function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
 	})
 }
 
-export function defaultScript(request: ProviderRequest): ReviewOutput | ModelAnswer | ModelVerification | ModelGroups {
+export function defaultScript(request: ProviderRequest): ReviewOutput | ModelAnswer | ModelVerification | ModelGroups | ModelSame {
 	if (request.schema?.name === MERGE_SCHEMA_NAME) return { groups: [] }
+	if (request.schema?.name === SAME_SCHEMA_NAME) return { same: [] }
 	if (request.schema?.name === VERIFY_SCHEMA_NAME)
 		return { verdict: 'unsure', reason: 'Fixture: the finding was not checked.', level: null, checked: [], reach: null }
 	if (request.schema?.name === ANSWER_SCHEMA_NAME)
