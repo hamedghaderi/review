@@ -2197,8 +2197,8 @@ test('chat usage counts cache tokens reported beside prompt_tokens (Anthropic th
 	assert.equal(plain.usage!.inputTokens, 3000, 'OpenAI includes cached tokens in prompt_tokens; not double-counted')
 })
 
-test('team merge: the same lines and quoted source from two members is one finding, even with different titles and rules', async () => {
-	const { sameProblem } = await import('../src/main/ai/findings.ts')
+test('team merge: the same lines and quoted source make a pair to ask about, whatever the titles', async () => {
+	const { sameQuote } = await import('../src/main/ai/findings.ts')
 	const a = {
 		anchor: { fileKey: 'b.ts', side: 'new', startLine: 9, endLine: 11 },
 		title: 'Unreadable invoices marked complete',
@@ -2209,9 +2209,9 @@ test('team merge: the same lines and quoted source from two members is one findi
 		title: 'loadInvoices no longer throws on read failure',
 		evidence: 'console.warn("x", e)\nreturn []',
 	} as Finding
-	assert.equal(sameProblem(a, b), true)
-	assert.equal(sameProblem(a, { ...b, anchor: { ...b.anchor, startLine: 20, endLine: 22 } }), false, 'different lines')
-	assert.equal(sameProblem(a, { ...b, evidence: 'const text = ""' }), false, 'different source')
+	assert.equal(sameQuote(a, b), true)
+	assert.equal(sameQuote(a, { ...b, anchor: { ...b.anchor, startLine: 20, endLine: 22 } }), false, 'different lines')
+	assert.equal(sameQuote(a, { ...b, evidence: 'const text = ""' }), false, 'different source')
 })
 
 test('convention findings have their own budget, and saved teams take on the convention rule', async () => {

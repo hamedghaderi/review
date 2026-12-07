@@ -28,18 +28,7 @@ const EMPTY_BATCH: ContextBatch = { index: 0, excerpts: [], references: [], fact
 export function buildMergeRequest(findings: Array<Finding>): { request: ProviderRequest; labels: Map<string, Finding> } {
 	const labels = new Map(findings.slice(0, MAX_MERGE_FINDINGS).map((f, i) => [`F${i + 1}`, f]))
 	const lines = ['# Findings']
-	for (const [id, f] of labels) {
-		const a = f.anchor
-		const path = (a.side === 'old' ? a.oldPath : a.newPath) ?? a.newPath ?? a.oldPath ?? a.fileKey
-		const body = (f.body ?? [f.problem, f.consequence].filter(Boolean).join(' ')).replace(/\s+/g, ' ').trim()
-		lines.push(
-			'',
-			`## ${id}: ${f.title}`,
-			`${f.severity}${f.category ? ` · ${f.category}` : ''} · ${path}${a.startLine === null ? '' : `, ${a.side} lines ${a.startLine}-${a.endLine}`}`,
-			body.length > BODY_CHARS ? `${body.slice(0, BODY_CHARS - 1)}…` : body,
-			`Cited: ${f.evidence.replace(/\s+/g, ' ').trim().slice(0, 200)}`,
-		)
-	}
+	for (const [id, f] of labels) lines.push('', `## ${id}: ${f.title}`, ...findingLines(f))
 	return {
 		request: {
 			instructions: MERGE_INSTRUCTIONS,
@@ -49,6 +38,18 @@ export function buildMergeRequest(findings: Array<Finding>): { request: Provider
 		},
 		labels,
 	}
+}
+
+/** A finding as a model judging it against others reads it: level, place, a short body and what it cites. */
+export function findingLines(f: Finding): Array<string> {
+	const a = f.anchor
+	const path = (a.side === 'old' ? a.oldPath : a.newPath) ?? a.newPath ?? a.oldPath ?? a.fileKey
+	const body = (f.body ?? [f.problem, f.consequence].filter(Boolean).join(' ')).replace(/\s+/g, ' ').trim()
+	return [
+		`${f.severity}${f.category ? ` · ${f.category}` : ''} · ${path}${a.startLine === null ? '' : `, ${a.side} lines ${a.startLine}-${a.endLine}`}`,
+		body.length > BODY_CHARS ? `${body.slice(0, BODY_CHARS - 1)}…` : body,
+		`Cited: ${f.evidence.replace(/\s+/g, ' ').trim().slice(0, 200)}`,
+	]
 }
 
 export interface MergeGroup {

@@ -306,7 +306,8 @@ test('double-check in a team: a member whose review failed is not asked; with on
 })
 
 /** The team above with "everyone checks bugs" on; Defects and Callers both report the same bug in Button.tsx. */
-function bugTeam(seen: Seen, fail: Set<string> = new Set()): Array<TeamRunMember> {
+// `callersTitle`: Callers words its finding on the same line its own way; `same`: what the one asked answers about such pairs.
+function bugTeam(seen: Seen, fail: Set<string> = new Set(), o: { callersTitle?: string; same?: boolean } = {}): Array<TeamRunMember> {
 	const saved: ReviewTeam = {
 		id: 't',
 		name: 'Team',
@@ -324,6 +325,7 @@ function bugTeam(seen: Seen, fail: Set<string> = new Set()): Array<TeamRunMember
 			script: (req) => {
 				seen.set(m.id, [...(seen.get(m.id) ?? []), req])
 				if (fail.has(m.id)) return new ProviderError('server', 'server error (500)')
+				if (req.schema?.name === 'same_problem_pairs') return { same: o.same ? ['P1'] : [] }
 				const e = req.batch.excerpts.find((ex) => ex.file.newPath === 'src/ui/Button.tsx')
 				const findings =
 					e && (m.id === 'defects' || m.id === 'callers')
@@ -338,7 +340,7 @@ function bugTeam(seen: Seen, fail: Set<string> = new Set()): Array<TeamRunMember
 									signature: null,
 									test_pattern: null,
 									severity: 'should_fix' as const,
-									title: 'Button submits the form twice',
+									title: (m.id === 'callers' && o.callersTitle) || 'Button submits the form twice',
 									body: 'Clicking once can send the order twice.',
 									reasoning: 'The handler is attached on every render.',
 									disproof: null,
@@ -453,6 +455,27 @@ test('everyone checks bugs: each member answers "bug" on its own requests, and a
 	assert.equal(found.length, 1)
 	assert.deepEqual([found[0].memberId, ...(found[0].alsoBy ?? [])].sort(), ['callers', 'defects'])
 	assert.ok(run.rejected.some((r) => /Same problem as "Button submits the form twice", also reported by/.test(r.reason)))
+})
+
+test('two members quoting the same line under different titles: the model is asked, and only a pair it confirms is one finding', async () => {
+	const titles = ['Button submits the form twice', 'Disabled button still accepts Enter']
+	for (const same of [true, false]) {
+		const seen: Seen = new Map()
+		const run = await startRun(input(), options(bugTeam(seen, new Set(), { callersTitle: titles[1], same })), () => {}).done
+		assert.equal(run.status, 'completed', run.errors.join('; '))
+		const asked = [...seen.values()].flat().filter((r) => r.schema?.name === 'same_problem_pairs')
+		assert.equal(asked.length, 1, 'one request for the pair')
+		assert.ok(titles.every((t) => asked[0].input.includes(t)))
+		const found = run.findings.filter((f) => titles.includes(f.title))
+		assert.equal(found.length, 2, 'both are kept')
+		const folded = found.filter((f) => f.mergedInto)
+		if (same) {
+			assert.equal(folded.length, 1, 'one problem: the later one is folded under the first')
+			const lead = found.find((f) => !f.mergedInto)!
+			assert.equal(folded[0].mergedInto, lead.id)
+			assert.deepEqual([lead.memberId, ...(lead.alsoBy ?? [])].sort(), ['callers', 'defects'])
+		} else assert.equal(folded.length, 0, 'two problems in one statement stay apart')
+	}
 })
 
 test('everyone checks bugs: retrying "bug" asks only the member that missed it', async () => {
