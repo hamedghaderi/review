@@ -1425,6 +1425,8 @@ function setMenu(): void {
 				submenu: [
 					{ label: 'What’s New…', click: () => focusWindow((w) => w.webContents.send(IPC.whatsNewOpen)) },
 					{ label: 'Send Feedback…', click: feedback },
+					{ type: 'separator' },
+					{ label: 'Play Merge…', click: () => focusWindow((w) => w.webContents.send(IPC.mergeOpen)) },
 				],
 			},
 		]),

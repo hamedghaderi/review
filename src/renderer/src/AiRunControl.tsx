@@ -34,6 +34,8 @@ interface Props {
 	onOpened?(): void
 	onStart(scope: AiStartScope, passes: boolean, bugsOnly: boolean, persona: PersonaId | null, overBudget: boolean): void
 	onCancel(): void
+	/** Opens Merge, the game, to pass the time while the run goes on. */
+	onPlay(): void
 	/** Changes the model the next run uses, as choosing another effort does. */
 	onSelectModel(selection: ModelSelection): void
 	/** The review's commits, when it can be reviewed commit by commit (Settings › Reviewing › Step through commits); else 0. */
@@ -56,6 +58,7 @@ export function AiRunControl({
 	onOpened,
 	onStart,
 	onCancel,
+	onPlay,
 	onSelectModel,
 	commits,
 	onStartCommits,
@@ -189,6 +192,9 @@ export function AiRunControl({
 				</span>
 				<button className="btn small ghost" onClick={onCancel} title="Stop this run. Answers that already arrived are kept.">
 					Stop
+				</button>
+				<button className="btn small ghost" onClick={onPlay} title="Play Merge while the AI reviews. Closing the game keeps your board.">
+					Play
 				</button>
 			</span>
 		)

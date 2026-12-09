@@ -237,6 +237,11 @@ const api: ReviewApi = {
 		ipcRenderer.on(IPC.feedbackOpen, listener)
 		return () => ipcRenderer.removeListener(IPC.feedbackOpen, listener)
 	},
+	onMergeOpen: (handler) => {
+		const listener = (): void => handler()
+		ipcRenderer.on(IPC.mergeOpen, listener)
+		return () => ipcRenderer.removeListener(IPC.mergeOpen, listener)
+	},
 	onWhatsNewOpen: (handler) => {
 		const listener = (): void => handler()
 		ipcRenderer.on(IPC.whatsNewOpen, listener)

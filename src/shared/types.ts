@@ -2804,6 +2804,7 @@ export const IPC = {
 	systemInfo: 'app:system-info',
 	feedbackOpen: 'feedback:open',
 	whatsNewOpen: 'whats-new:open',
+	mergeOpen: 'merge:open',
 	whatsNewStatus: 'whats-new:status',
 	whatsNewSeen: 'whats-new:seen',
 	releaseNotes: 'whats-new:notes',
@@ -3120,6 +3121,8 @@ export interface ReviewApi {
 	onFeedbackOpen(handler: () => void): () => void
 	/** Help › What's New. */
 	onWhatsNewOpen(handler: () => void): () => void
+	/** Help › Play Merge. */
+	onMergeOpen(handler: () => void): () => void
 	/** The release notes to show now that the app has started, or null when there is nothing new since you last looked. */
 	whatsNewStatus(): Promise<Result<NotesRange | null>>
 	/** Marks this version's notes as seen, so they aren't shown on the next start. */
