@@ -117,6 +117,7 @@ import { MergeScore } from './MergeScore.tsx'
 import { ExplainChange } from './ExplainChange.tsx'
 import { EmptyFigure } from './EmptyFigure.tsx'
 import { WhatsNew } from './WhatsNew.tsx'
+import { Merge } from './Merge.tsx'
 import { TabStrip } from './TabStrip.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
 import { FilesPanel, ICONS, LayoutButtons, MinimiseButton, PANEL_STATES, PanelStrip, shown, type PanelState } from './Panels.tsx'
@@ -557,6 +558,9 @@ export function App() {
 	}, [openSession])
 	useEffect(() => window.review.onLinkOpen(() => void takeLinkRef.current()), [])
 	useEffect(() => window.review.onFeedbackOpen(() => setFeedbackOpen(true)), [])
+	const [mergeOpen, setMergeOpen] = useState(false)
+	useEffect(() => window.review.onMergeOpen(() => setMergeOpen(true)), [])
+	const closeMerge = useCallback(() => setMergeOpen(false), [])
 	// What's new: once after an update (marked seen when closed), from the update banner, and from Help › What's New.
 	const [whatsNew, setWhatsNew] = useState<{ range: NotesRange; afterUpdate: boolean } | null>(null)
 	useEffect(() => {
@@ -2338,6 +2342,7 @@ export function App() {
 													onStart={(scope, passes, bugsOnly, persona, overBudget) =>
 														void startAi(scope, passes, bugsOnly, persona, overBudget)
 													}
+													onPlay={() => setMergeOpen(true)}
 													onCancel={() => activeRun && void window.review.cancelAiReview(activeRun.id)}
 													onSelectModel={(sel) => void selectModel(sel)}
 													commits={steppable ? commitsHere.length : 0}
@@ -3311,6 +3316,7 @@ export function App() {
 						}}
 						onOpenSnapshot={(id) => void chooseSnapshot(id)}
 						onFeedback={() => setFeedbackOpen(true)}
+						onPlay={() => setMergeOpen(true)}
 						onOpenInEditor={comparison?.pr ? openInEditor : undefined}
 					/>
 				)}
@@ -3339,6 +3345,7 @@ export function App() {
 					/>
 				)}
 				{whatsNew && <WhatsNew range={whatsNew.range} onClose={closeWhatsNew} />}
+				{mergeOpen && <Merge onClose={closeMerge} />}
 				{settingsOpen && aiSettings && github && (
 					<Settings
 						page={settingsOpen.page}

@@ -4066,6 +4066,58 @@ button.palette-action:hover {
 	max-height: min(640px, 100%);
 }
 
+/* Merge: the sliding-tile game in Help › Play Merge */
+.modal.merge-game {
+	width: min(380px, 100%);
+}
+.merge-body {
+	padding: 12px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.merge-scores {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.merge-board {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 8px;
+	border-radius: 8px;
+	background: var(--track);
+}
+.merge-row {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 8px;
+}
+.merge-tile {
+	aspect-ratio: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 6px;
+	font-family: var(--mono);
+	font-weight: 700;
+	font-size: 20px;
+	color: var(--text);
+	/* A light tint keeps body text readable in every theme; the top tiles switch to the accent pair. */
+	background: color-mix(in srgb, var(--accent) calc(var(--level) * 4%), var(--bg));
+	border: 1px solid var(--border);
+}
+.merge-tile.empty {
+	background: var(--panel);
+	border-color: transparent;
+}
+.merge-tile[data-top] {
+	background: var(--accent);
+	color: var(--accent-text);
+	border-color: var(--accent);
+}
+
 /* What's new: release notes */
 .modal.whats-new {
 	width: min(640px, 100%);
