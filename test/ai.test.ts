@@ -1034,7 +1034,7 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-05.3')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-10.1')
 	// An answer is judged by its reason: a loosely worded sentence does not reopen a point whose reason still holds.
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the reason they gave, not its exact wording'))
 	// An answer is weighed by whether its claims hold in the code, likelihood and impact included; yours decides a choice (issue #403).

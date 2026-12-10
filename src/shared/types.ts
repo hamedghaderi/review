@@ -1877,6 +1877,7 @@ export interface AiRunCoverage {
 			| 'project'
 			| 'dependencies'
 			| 'coverage'
+			| 'suppression'
 			| 'hidden'
 			| 'ci'
 			| 'structure'

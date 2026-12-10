@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { FileSource } from '../src/main/ai/context.ts'
-import { coverageMarkerFacts } from '../src/main/ai/coverageMarkers.ts'
+import { coverageMarkerFacts, suppressionFacts } from '../src/main/ai/coverageMarkers.ts'
 import type { DiffLine } from '../src/shared/types.ts'
 
 function source(path: string, lines: Array<[DiffLine['kind'], string]>): FileSource {
@@ -68,4 +68,38 @@ test('coverage exclusions: a file with many markers lists ten and says how many 
 	assert.equal(result.facts[0].text.split('\n').length, 12)
 	assert.match(result.facts[0].text, /- and 3 more$/)
 	assert.match(result.summary, /^13 coverage exclusions added in 1 file;/)
+})
+
+test('suppressions: every added linter or type-check marker, with the rule it names; prose and removed lines are not', () => {
+	const result = suppressionFacts([
+		source('src/a.tsx', [
+			['add', '// eslint-disable-next-line react-hooks/exhaustive-deps'],
+			['add', '// @ts-ignore'],
+			['add', '// biome-ignore lint/suspicious/noExplicitAny: legacy'],
+			['del', '// @ts-expect-error'],
+			['add', '// we used to need eslint disables here'],
+		]),
+		source('app/b.py', [
+			['add', 'x = load()  # type: ignore[arg-type]'],
+			['add', 'import os  # noqa: F401'],
+			['add', '# pylint: disable=broad-except'],
+			['add', 'noqa = "# not a marker"'],
+		]),
+		source('app/C.php', [
+			['add', '/** @phpstan-ignore-next-line */'],
+			['add', '// phpcs:ignore Generic.Files.LineLength'],
+			['add', '/** @psalm-suppress MixedAssignment */'],
+		]),
+		source('main.go', [['add', 'x := f() //nolint:errcheck']]),
+		source('src/lib.rs', [['add', '#[allow(clippy::unwrap_used)]']]),
+	])!
+	assert.equal(result.facts.length, 5)
+	assert.equal(result.facts[0].kind, 'suppression')
+	assert.equal(
+		result.facts[0].text,
+		'src/a.tsx:\n- line 1: // eslint-disable-next-line react-hooks/exhaustive-deps\n- line 2: // @ts-ignore\n- line 3: // biome-ignore lint/suspicious/noExplicitAny: legacy',
+	)
+	assert.equal(result.facts[1].text.split('\n').length, 4) // the string assignment is not a marker
+	assert.equal(result.summary, '11 lint and type-check suppressions added in 5 files.')
+	assert.equal(suppressionFacts([source('a.ts', [['ctx', '// @ts-ignore']])]), null)
 })
