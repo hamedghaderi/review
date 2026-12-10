@@ -78,21 +78,20 @@ import { buildVerifyRequest, parseVerification } from './verify.ts'
 import { consistencyFindings, placeOf, summarize, variantRequest, VARIANTS } from './consistency.ts'
 import { buildReproducerRequest, parseReproducer } from './reproduce.ts'
 import { capacityChars } from './context.ts'
-import { LOOKUPS_BY_RISK, TOOL_DEFINITIONS } from './lookup.ts'
+import { LOOKUP_RESERVE, lookupRoom, TOOL_DEFINITIONS } from './lookup.ts'
 import { outputBudget, type ModelLimits } from './provider.ts'
 import {
 	buildConclusionRequest,
-	CONCLUSION_LOOKUPS,
 	conclusionInstructions,
 	MAX_CONCLUSION_CHARS,
 	MAX_CONCLUSION_QUESTION_CHARS,
 	MAX_CONCLUSION_MESSAGES,
 	parseConclusion,
 } from './conclusion.ts'
-import { buildExplainRequest, EXPLAIN_LOOKUPS, MAX_CODE_MESSAGES, MAX_CODE_QUESTION_CHARS, parseExplain } from './explain.ts'
-import { buildOverviewRequest, MAX_OVERVIEW_CHARS, OVERVIEW_INSTRUCTIONS, OVERVIEW_LOOKUPS, parseOverview } from './overview.ts'
+import { buildExplainRequest, MAX_CODE_MESSAGES, MAX_CODE_QUESTION_CHARS, parseExplain } from './explain.ts'
+import { buildOverviewRequest, MAX_OVERVIEW_CHARS, OVERVIEW_INSTRUCTIONS, parseOverview } from './overview.ts'
 import { type Background, buildBackground } from './background.ts'
-import { buildReplyRequest, parseReply, REPLY_LOOKUPS, withoutBotMentions } from './reply.ts'
+import { buildReplyRequest, parseReply, withoutBotMentions } from './reply.ts'
 import { buildStyleRequest, parseStyle, type StyleExamples } from './style.ts'
 import { buildSummaryRequest, parseSummary } from './summary.ts'
 import { buildAuthorReplyRequest, parseAuthorReply } from './authorReply.ts'
@@ -648,7 +647,7 @@ export class AiController {
 		const lines = inChange && finding.anchor.side === 'new' ? await access.loadFileLines(fileKey).catch(() => null) : null
 		const context = { finding, question: text, history, patch, fileLines: lines?.kind === 'text' ? lines.lines : null }
 		const raisedByAnother = modelId !== (member?.model ?? run.model)
-		// Lookups as the double-check gets them: what the window has left after the question, at most a high-risk request's.
+		// Lookups as the double-check gets them: what the window has left after the question.
 		const l = config.provider.limits
 		const room =
 			capacityChars(
@@ -656,10 +655,7 @@ export class AiController {
 				outputBudget(l),
 				buildAskRequest(context, raisedByAnother).instructions.length + JSON.stringify(TOOL_DEFINITIONS).length,
 			) - askInput(context).length
-		const tools =
-			config.limits.lookups !== false && access.tools && room >= 2000
-				? access.tools({ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) }, null)
-				: undefined
+		const tools = config.limits.lookups !== false && access.tools && room >= 2000 ? access.tools(lookupRoom(room), null) : undefined
 		let reply: FindingMessage
 		try {
 			const response = await config.provider.review(buildAskRequest(context, raisedByAnother, tools), AbortSignal.timeout(300_000))
@@ -931,14 +927,12 @@ export class AiController {
 				memberId: picked ? null : (member?.id ?? null),
 				around: codeAround(finding, patch, lines?.kind === 'text' ? lines.lines : null),
 				seen: seenAround(finding, patch, lines?.kind === 'text' ? lines.lines : null),
-				// Lookups get what the window has left after the request, never more than a high-risk review request gets.
+				// Lookups get what the window has left after the request.
 				tools: (draft) => {
 					const room =
 						capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + JSON.stringify(TOOL_DEFINITIONS).length) -
 						draft.input.length
-					return run.limitsUsed?.lookups === true && access.tools && room >= 2000
-						? access.tools({ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) }, null)
-						: undefined
+					return run.limitsUsed?.lookups === true && access.tools && room >= 2000 ? access.tools(lookupRoom(room), null) : undefined
 				},
 			})
 		} finally {
@@ -997,14 +991,12 @@ export class AiController {
 		const lines = await access.loadFileLines(at.fileKey).catch(() => null)
 		// The full file is only one side; the old side's lines come from the excerpt and the diff.
 		const fileLines = lines?.kind === 'text' && at.side !== 'old' ? lines.lines : null
-		const tools = config.limits.lookups !== false && access.tools ? access.tools(EXPLAIN_LOOKUPS) : undefined
 		const pr = access.comparison.pr ? { title: access.comparison.pr.title, body: access.comparison.pr.body } : null
+		const ask = { anchor: at, question: text, history, patch, fileLines, pr }
+		const tools = lookupsFor(config, access, buildExplainRequest(ask))
 		let reply: CodeMessage
 		try {
-			const response = await config.provider.review(
-				buildExplainRequest({ anchor: at, question: text, history, patch, fileLines, pr, tools }),
-				AbortSignal.timeout(180_000),
-			)
+			const response = await config.provider.review(buildExplainRequest({ ...ask, tools }), AbortSignal.timeout(180_000))
 			reply = { id: randomUUID(), role: 'ai', text: parseExplain(response.output), at: new Date().toISOString(), model: selection.modelId }
 		} catch (e) {
 			const why = e instanceof Error ? e.message : String(e)
@@ -1040,20 +1032,22 @@ export class AiController {
 		let explanation: ChangeExplanation
 		try {
 			const { background, commits, patches } = await this.wholeChange(access)
-			const tools = config.limits.lookups !== false && access.tools ? access.tools(OVERVIEW_LOOKUPS) : undefined
+			const lookups = config.limits.lookups !== false && !!access.tools
 			const l = config.provider.limits
-			const room =
-				capacityChars(
-					l.contextWindow,
-					outputBudget(l),
-					OVERVIEW_INSTRUCTIONS.length + (tools ? JSON.stringify(TOOL_DEFINITIONS).length : 0),
-				) - (tools ? OVERVIEW_LOOKUPS.maxChars : 0)
+			const room = capacityChars(
+				l.contextWindow,
+				outputBudget(l),
+				OVERVIEW_INSTRUCTIONS.length + (lookups ? JSON.stringify(TOOL_DEFINITIONS).length : 0),
+			)
+			// With lookups, the change takes at most its share of the window and the lookups get the rest.
+			const maxChars = Math.min(MAX_OVERVIEW_CHARS, lookups ? Math.floor(room * (1 - LOOKUP_RESERVE)) : room)
+			const tools = lookups ? access.tools!(lookupRoom(room - maxChars)) : undefined
 			const { request, omitted } = buildOverviewRequest({
 				files: comparison.files,
 				patches,
 				background,
 				commits,
-				maxChars: Math.min(MAX_OVERVIEW_CHARS, room),
+				maxChars,
 				tools,
 			})
 			const response = await config.provider.review(request, AbortSignal.timeout(300_000))
@@ -1206,19 +1200,24 @@ export class AiController {
 					access.loadOverlap ? access.loadOverlap(AbortSignal.timeout(60_000)).catch(() => null) : null,
 					text === null && access.loadMergeData ? access.loadMergeData(AbortSignal.timeout(60_000)).catch(() => null) : null,
 				])
-				const tools = config.limits.lookups !== false && access.tools ? access.tools(CONCLUSION_LOOKUPS) : undefined
+				const lookups = config.limits.lookups !== false && !!access.tools
 				const l = config.provider.limits
-				const instructions = conclusionInstructions(!!tools, !!drift, !!overlap, !!merge)
-				const room =
-					capacityChars(l.contextWindow, outputBudget(l), instructions.length + (tools ? JSON.stringify(TOOL_DEFINITIONS).length : 0)) -
-					(tools ? CONCLUSION_LOOKUPS.maxChars : 0)
+				const instructions = conclusionInstructions(lookups, !!drift, !!overlap, !!merge)
+				const room = capacityChars(
+					l.contextWindow,
+					outputBudget(l),
+					instructions.length + (lookups ? JSON.stringify(TOOL_DEFINITIONS).length : 0),
+				)
+				// With lookups, the change takes at most its share of the window and the lookups get the rest.
+				const maxChars = Math.min(MAX_CONCLUSION_CHARS, lookups ? Math.floor(room * (1 - LOOKUP_RESERVE)) : room)
+				const tools = lookups ? access.tools!(lookupRoom(room - maxChars)) : undefined
 				const stored = this.store.read().repos[repoId]?.reviews[reviewId]
 				const built = buildConclusionRequest({
 					files: comparison.files,
 					patches,
 					background,
 					commits,
-					maxChars: Math.min(MAX_CONCLUSION_CHARS, room),
+					maxChars,
 					tools,
 					run,
 					decisions: stored?.findingDecisions ?? {},
@@ -1356,22 +1355,19 @@ export class AiController {
 			const fileKey = thread.placed?.fileKey ?? null
 			const patch = fileKey ? await access.loadPatch(fileKey).catch(() => null) : null
 			const lines = fileKey && thread.side === 'new' ? await access.loadFileLines(fileKey).catch(() => null) : null
-			const tools = config.limits.lookups !== false && access.tools ? access.tools(REPLY_LOOKUPS) : undefined
 			const pr = access.comparison.pr ? { title: access.comparison.pr.title, body: access.comparison.pr.body } : null
-			const response = await config.provider.review(
-				buildReplyRequest({
-					thread,
-					viewer,
-					finding,
-					patch,
-					fileLines: lines?.kind === 'text' ? lines.lines : null,
-					pr,
-					tools,
-					style: this.styleText(),
-					check,
-				}),
-				AbortSignal.timeout(180_000),
-			)
+			const context = {
+				thread,
+				viewer,
+				finding,
+				patch,
+				fileLines: lines?.kind === 'text' ? lines.lines : null,
+				pr,
+				style: this.styleText(),
+				check,
+			}
+			const tools = lookupsFor(config, access, buildReplyRequest(context))
+			const response = await config.provider.review(buildReplyRequest({ ...context, tools }), AbortSignal.timeout(180_000))
 			const text = withoutBotMentions(parseReply(response.output), thread)
 			// Counted for Outcomes; the reply box says later whether it was sent and how much you changed (issue #289).
 			let id = ''
@@ -1452,7 +1448,7 @@ export class AiController {
 				) - rewriteInput(context).length
 			const tools =
 				config.limits.lookups !== false && access.tools && cited.some((x) => x.path !== null) && room >= 2000
-					? access.tools({ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) }, null)
+					? access.tools(lookupRoom(room), null)
 					: undefined
 			const response = await config.provider.review(buildRewriteRequest(context, tools), AbortSignal.timeout(300_000))
 			return parseRewrite(response.output, text, cited)
@@ -1848,6 +1844,15 @@ export class AiController {
  * None: one request set with every rule.
  */
 /** An on-demand check with the references in its answer to lines it was never shown or looked up (see citations.ts). */
+/** Lookups for a question-sized request: whatever the model's window has left after `draft`, the request without them. */
+function lookupsFor(config: RunConfig, access: ComparisonAccess, draft: ProviderRequest): ReviewTools | undefined {
+	const l = config.provider.limits
+	const room =
+		capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + JSON.stringify(TOOL_DEFINITIONS).length) -
+		draft.input.length
+	return config.limits.lookups !== false && access.tools && room >= 2000 ? access.tools(lookupRoom(room)) : undefined
+}
+
 function checkedCitations(v: FindingVerification, around: Array<SeenLines>, tools: ReviewTools | undefined): FindingVerification {
 	return withUnread(v, unreadRefs(verificationTexts(v), new Seen().lines([...around, ...(tools?.log.seen ?? [])])))
 }

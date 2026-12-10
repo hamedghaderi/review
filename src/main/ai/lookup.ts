@@ -1,5 +1,5 @@
 import { grepCommit, listAt, readAt } from '../git.ts'
-import type { AiLookups, RiskLevel } from '../../shared/types.ts'
+import type { AiLookups } from '../../shared/types.ts'
 
 /**
  * Read-only lookups the reviewer can make while it reviews one request: read a file, search the repository, list a
@@ -64,13 +64,10 @@ export interface LookupBudget {
 	maxChars: number
 }
 
-export const LOOKUP_DEFAULTS = { maxCalls: 12, maxChars: 60_000 }
-// A request's lookups follow the riskiest file it carries: the full budget for high risk, less for the rest.
-export const LOOKUPS_BY_RISK: Record<RiskLevel, LookupBudget> = {
-	high: LOOKUP_DEFAULTS,
-	medium: { maxCalls: 8, maxChars: 40_000 },
-	low: { maxCalls: 4, maxChars: 20_000 },
-}
+// No rationing: a request reads until its context window is full. This only stops a model that loops on lookups.
+export const MAX_LOOKUP_CALLS = 100
+/** What one request may look up: whatever its context window has left (`room` characters), never rationed. */
+export const lookupRoom = (room: number): LookupBudget => ({ maxCalls: MAX_LOOKUP_CALLS, maxChars: room })
 // Share of a request's input kept free for lookups when the model's context window is what limits the request size.
 export const LOOKUP_RESERVE = 0.3
 
