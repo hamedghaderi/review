@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { ReviewService } from '../src/main/service.ts'
 import { ReviewStore } from '../src/main/store.ts'
-import { definedName } from '../src/main/symbols.ts'
+import { definedName, pythonScope, sameLanguage } from '../src/main/symbols.ts'
 
 function tmp(): string {
 	return mkdtempSync(join(tmpdir(), 'review-symbols-'))
@@ -273,4 +273,113 @@ test('⌘/Ctrl-click in a Python import opens the module, or the name in that mo
 		(await svc.lookupImport(comparison.id, 'new', from, { level: 0, parts: ['shop', 'types'], name: false })).hits.map((h) => h.path),
 		['shop/src/shop/types.py'],
 	)
+})
+
+test('Python uses: linked through imports and the class, other same-named matches apart, other languages left out (issue #415)', async () => {
+	const dir = tmp()
+	const run = (...a: Array<string>): string =>
+		execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], {
+			cwd: dir,
+			encoding: 'utf8',
+		}).trim()
+	const write = (files: Record<string, string>): void => {
+		for (const [f, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(dir, f)), { recursive: true })
+			writeFileSync(join(dir, f), text)
+		}
+	}
+	run('init', '-q', '-b', 'main')
+	write({
+		'src/pkg/__init__.py': 'from .table import build\n',
+		'src/pkg/table.py':
+			'class Table:\n    def apply(self, f):\n        return self.apply(f)\n\n\ndef build(x):\n    def helper():\n        return 1\n    return helper()\n',
+		'app/use.py': 'from pkg.table import Table\n\ndef run(t: Table):\n    return t.apply(len)\n',
+		'app/via_init.py': 'from pkg import build\n\nbuild(1)\n',
+		'app/passed.py': 'def run(state):\n    return state.apply(1)\n',
+		'app/frames.py': 'import pandas\n\ndf.apply(len)\nbuild = 2\nprint(build)\nhelper()\n',
+		'scripts/deploy.sh': 'kubectl apply -f x.yaml\n',
+		'web/x.ts': 'export const y = f.apply(null, [])\n',
+	})
+	run('add', '-A')
+	run('commit', '-qm', 'base')
+	run('checkout', '-qb', 'topic')
+	write({ 'app/use.py': 'from pkg.table import Table\n\ndef run(t: Table):\n    return t.apply(len) + 1\n' })
+	run('add', '-A')
+	run('commit', '-qm', 'topic')
+	const store = ReviewStore.in(tmp())
+	await store.load()
+	const svc = new ReviewService(store, null)
+	const s = await svc.open(dir)
+	const { comparison } = await svc.loadComparison(s.repo.id, {
+		kind: 'target',
+		target: { kind: 'branch', headRef: 'refs/heads/topic', baseRef: 'refs/heads/main' },
+	})
+	const uses = async (name: string, path: string, line: number | null) => {
+		const r = await svc.lookupSymbol(comparison.id, name, 'new', 'uses', { path, line })
+		return { linked: r.hits.map((h) => `${h.path}:${h.line}`), others: r.others?.map((h) => `${h.path}:${h.line}`) }
+	}
+	assert.deepEqual(
+		await uses('apply', 'src/pkg/table.py', 2),
+		{
+			linked: ['app/use.py:4', 'src/pkg/table.py:3'],
+			others: ['app/frames.py:3', 'app/passed.py:2'],
+		},
+		'no shell or TS lines; a method call on an object nothing links is set apart, not dropped',
+	)
+	assert.deepEqual(
+		await uses('build', 'src/pkg/table.py', 6),
+		{
+			linked: ['app/via_init.py:3'],
+			others: ['app/frames.py:4', 'app/frames.py:5'],
+		},
+		're-exported by the package __init__',
+	)
+	assert.deepEqual(
+		await uses('helper', 'src/pkg/table.py', 7),
+		{
+			linked: ['src/pkg/table.py:9'],
+			others: ['app/frames.py:6'],
+		},
+		'a nested function is only used where it is defined',
+	)
+	assert.deepEqual(
+		await uses('apply', 'app/use.py', 4),
+		{
+			linked: ['app/use.py:4', 'src/pkg/table.py:3'],
+			others: ['app/frames.py:3', 'app/passed.py:2'],
+		},
+		'clicked on a use: the definition is looked up',
+	)
+	assert.deepEqual(await uses('nothing_here', 'app/use.py', 1), { linked: [], others: undefined })
+	const ts = await svc.lookupSymbol(comparison.id, 'apply', 'new', 'uses', { path: 'web/x.ts', line: 1 })
+	assert.deepEqual([ts.hits.map((h) => h.path), ts.others], [['web/x.ts'], undefined], 'from TS: only TS matches, no split')
+	assert.deepEqual(
+		(await svc.lookupSymbol(comparison.id, 'apply', 'new', 'definition', { path: 'web/x.ts', line: 1 })).hits,
+		[],
+		'nor a Python definition',
+	)
+})
+
+test('language families and Python scopes', () => {
+	assert.equal(sameLanguage('a/x.py', 'b/y.pyi'), true)
+	assert.equal(sameLanguage('a/x.py', 'b/y.sh'), false)
+	assert.equal(sameLanguage('a/x.ts', 'b/y.vue'), true)
+	assert.equal(sameLanguage('a/x.go', 'b/y.go'), true)
+	assert.equal(sameLanguage('a/x.go', 'b/y.rs'), false)
+	assert.equal(sameLanguage('README.md', 'b/y.rs'), true, 'not code: no filter')
+	assert.equal(sameLanguage(null, 'b/y.rs'), true)
+	const lines = [
+		'class Table:',
+		'    """Rows."""',
+		'',
+		'    if TYPE_CHECKING:',
+		'        def apply(self): ...',
+		'    def build(self):',
+		'        def helper(): ...',
+		'def top(): ...',
+	]
+	assert.deepEqual(pythonScope(lines, 5), { kind: 'method', cls: 'Table' })
+	assert.deepEqual(pythonScope(lines, 6), { kind: 'method', cls: 'Table' })
+	assert.deepEqual(pythonScope(lines, 7), { kind: 'local' })
+	assert.deepEqual(pythonScope(lines, 8), { kind: 'module' })
 })

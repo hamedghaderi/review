@@ -190,7 +190,7 @@ export function SymbolPopover({ pop, onPick, onFindUses, onClose }: PopoverProps
 	if (pop.state === 'error') {
 		meta = `${commit} commit`
 		body = <p className="symbol-state small error-text">{pop.message}</p>
-	} else if (pop.state === 'done' && !pop.value.hits.length) {
+	} else if (pop.state === 'done' && !pop.value.hits.length && !pop.value.others?.length) {
 		meta = `${commit} commit`
 		body = module ? (
 			<p className="symbol-state muted small">
@@ -203,8 +203,13 @@ export function SymbolPopover({ pop, onPick, onFindUses, onClose }: PopoverProps
 		)
 	} else if (pop.state === 'done') {
 		const hits = pop.value.hits
-		const groups = new Map<string, Array<SymbolHit>>()
-		for (const h of hits) groups.set(h.path, [...(groups.get(h.path) ?? []), h])
+		const others = pop.value.others ?? []
+		const byFile = (list: Array<SymbolHit>): Map<string, Array<SymbolHit>> => {
+			const groups = new Map<string, Array<SymbolHit>>()
+			for (const h of list) groups.set(h.path, [...(groups.get(h.path) ?? []), h])
+			return groups
+		}
+		const groups = byFile(hits)
 		const outside = hits.filter((h) => !h.inDiff).length
 		const count = `${hits.length}${pop.value.truncated ? '+' : ''}`
 		const files = `${groups.size} file${groups.size === 1 ? '' : 's'}`
@@ -212,30 +217,42 @@ export function SymbolPopover({ pop, onPick, onFindUses, onClose }: PopoverProps
 			? `${files} · ${commit} commit`
 			: pop.kind === 'definition'
 				? `${count} matches in ${files} · ${commit} commit`
-				: `${count} in ${files} · ${outside ? `${outside} outside this change` : 'all in this change'} · ${commit} commit`
+				: !hits.length
+					? `No linked uses · ${others.length} with the same name · ${commit} commit`
+					: `${count} in ${files} · ${outside ? `${outside} outside this change` : 'all in this change'} · ${commit} commit`
+		const render = (g: Map<string, Array<SymbolHit>>): React.ReactNode =>
+			[...g].map(([path, list]) => {
+				const cut = path.lastIndexOf('/') + 1
+				return (
+					<div key={path} className="symbol-group">
+						<div className="symbol-file small" title={path}>
+							<span className="ellipsis">
+								<span className="muted">{path.slice(0, cut)}</span>
+								<strong>{path.slice(cut)}</strong>
+							</span>
+							{list[0].fileKey && <span className="symbol-chip">in this change</span>}
+						</div>
+						{list.map((h) => (
+							<button key={h.line} className="symbol-hit" title={h.text} onClick={() => onPick(h, pop.side, !!module)}>
+								<span className="symbol-ln">{module ? '' : h.line}</span>
+								<span className="ellipsis">{h.text}</span>
+								{h.inDiff && <span className="symbol-tag">{pop.side === 'old' ? 'removed' : 'changed'}</span>}
+							</button>
+						))}
+					</div>
+				)
+			})
 		body = (
 			<div className="symbol-hits">
-				{[...groups].map(([path, list]) => {
-					const cut = path.lastIndexOf('/') + 1
-					return (
-						<div key={path} className="symbol-group">
-							<div className="symbol-file small" title={path}>
-								<span className="ellipsis">
-									<span className="muted">{path.slice(0, cut)}</span>
-									<strong>{path.slice(cut)}</strong>
-								</span>
-								{list[0].fileKey && <span className="symbol-chip">in this change</span>}
-							</div>
-							{list.map((h) => (
-								<button key={h.line} className="symbol-hit" title={h.text} onClick={() => onPick(h, pop.side, !!module)}>
-									<span className="symbol-ln">{module ? '' : h.line}</span>
-									<span className="ellipsis">{h.text}</span>
-									{h.inDiff && <span className="symbol-tag">{pop.side === 'old' ? 'removed' : 'changed'}</span>}
-								</button>
-							))}
-						</div>
-					)
-				})}
+				{render(groups)}
+				{others.length > 0 && (
+					<details className="symbol-others" open={!hits.length}>
+						<summary className="small muted">
+							Same name, not linked ({others.length}) · no import or class name ties these to this definition
+						</summary>
+						{render(byFile(others))}
+					</details>
+				)}
 				{pop.value.truncated && <p className="symbol-state muted small">More matches are not listed.</p>}
 			</div>
 		)
@@ -267,7 +284,9 @@ export function SymbolPopover({ pop, onPick, onFindUses, onClose }: PopoverProps
 				<span className="muted small">
 					{module
 						? 'Found by matching the import’s path to the files in this repository.'
-						: 'Matched by name, so a match can be a different thing with the same name.'}
+						: pop.state === 'done' && pop.value.others
+							? 'Matched by name, then linked through imports and the class name. A call on an object passed in from elsewhere can’t be linked.'
+							: 'Matched by name, so a match can be a different thing with the same name.'}
 				</span>
 				{pop.kind === 'definition' && !module && (
 					<button className="btn small" onClick={() => onFindUses({ ...pop, kind: 'uses' })}>

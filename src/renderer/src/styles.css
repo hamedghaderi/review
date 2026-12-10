@@ -2562,6 +2562,14 @@ a.ic-state:hover {
 .symbol-group + .symbol-group {
 	margin-top: 4px;
 }
+.symbol-others {
+	margin-top: 6px;
+	border-top: 1px solid var(--border);
+}
+.symbol-others > summary {
+	padding: 8px 12px 4px;
+	cursor: pointer;
+}
 .symbol-file {
 	display: flex;
 	align-items: center;

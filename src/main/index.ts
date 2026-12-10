@@ -548,8 +548,11 @@ function registerIpc(): void {
 		service.loadFileAt(comparisonId(cid), repoPath(path), side === 'old' ? 'old' : 'new'),
 	)
 	handle(IPC.filesAtHead, (cid: unknown, paths: unknown) => service.filesAtHead(comparisonId(cid), repoPaths(paths)))
-	handle(IPC.lookupSymbol, (cid: unknown, name: unknown, side: unknown, kind: unknown) =>
-		service.lookupSymbol(comparisonId(cid), symbolName(name), side === 'old' ? 'old' : 'new', kind === 'uses' ? 'uses' : 'definition'),
+	handle(IPC.lookupSymbol, (cid: unknown, name: unknown, side: unknown, kind: unknown, from: unknown, line: unknown) =>
+		service.lookupSymbol(comparisonId(cid), symbolName(name), side === 'old' ? 'old' : 'new', kind === 'uses' ? 'uses' : 'definition', {
+			path: from == null ? null : repoPath(from),
+			line: Number.isSafeInteger(line) && (line as number) > 0 ? (line as number) : null,
+		}),
 	)
 	handle(IPC.lookupImport, (cid: unknown, side: unknown, from: unknown, ref: unknown) =>
 		service.lookupImport(comparisonId(cid), side === 'old' ? 'old' : 'new', from === null ? null : repoPath(from), pyImportRef(ref)),
