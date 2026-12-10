@@ -435,6 +435,11 @@ function decision(raw: unknown): FindingDecision {
 	if (d.status === 'dismissed') {
 		if (d.reason !== undefined && d.reason !== null) out.reason = oneOf(d.reason, DISMISS_REASONS, 'dismiss reason')
 		if (d.note !== undefined && d.note !== null) out.note = text(d.note, 'dismiss note', 500).trim() || null
+		if (d.comment !== undefined) {
+			const c = obj(d.comment, 'dismissed comment')
+			if (typeof c.saved !== 'boolean') bad('dismissed comment saved')
+			out.comment = { body: text(c.body, 'dismissed comment body', LIMITS.body), saved: c.saved }
+		}
 	}
 	return out
 }
