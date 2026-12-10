@@ -2566,6 +2566,10 @@ a.ic-state:hover {
 	margin-top: 6px;
 	border-top: 1px solid var(--border);
 }
+.symbol-others:first-child {
+	margin-top: 0;
+	border-top: 0;
+}
 .symbol-others > summary {
 	padding: 8px 12px 4px;
 	cursor: pointer;
