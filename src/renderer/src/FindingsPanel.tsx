@@ -20,6 +20,7 @@ import {
 	type HistoryCounts,
 	sinceState,
 	type SinceState,
+	takeBackFinding,
 } from '../../shared/findings.ts'
 import { changeRisk, DISMISS_REASONS, REVIEW_RULES } from '../../shared/types.ts'
 import type {
@@ -78,7 +79,7 @@ interface Props {
 	/** Opens a file a finding's text refers to, at the line it names. */
 	onOpenRef(t: RefTarget, line: number | null): void
 	onAccept(finding: Finding): void
-	onDismiss(finding: Finding, reason: DismissReason): void
+	onDismiss(finding: Finding, reason: DismissReason | null, note?: string): void
 	onNote(finding: Finding, note: string): void
 	onRestore(finding: Finding): void
 	/** Asks the model about a finding; resolves with an error message, or null once the answer is saved. */
@@ -181,7 +182,12 @@ export function FindingsPanel({
 		if (!run) return []
 		return (
 			run.findings
-				.map((f) => ({ f, state: findingState(review, roots, f, byId) }))
+				.map((f) => {
+					const state = findingState(review, roots, f, byId)
+					// Added but not on GitHub yet: dismissing takes the comment back (see takeBackFinding).
+					const canDismiss = state === 'open' || (state === 'accepted' && takeBackFinding(review, roots, f, byId) !== null)
+					return { f, state, canDismiss }
+				})
 				.filter((it) => !it.f.heldBack || it.state !== 'open')
 				// Folded under another finding as the same problem: shown there, unless you chose to show it on its own.
 				.filter((it) => !it.f.mergedInto || it.state !== 'open' || review.findingDecisions[it.f.id]?.status === 'open')
@@ -276,7 +282,7 @@ export function FindingsPanel({
 				const next = list[at < 0 ? 0 : Math.max(0, Math.min(list.length - 1, at + (down ? 1 : -1)))]
 				if (next) onOpen(next.f)
 			} else if (isKey(e, 'findingAccept') && cur?.state === 'open') onAccept(cur.f)
-			else if (isKey(e, 'findingDismiss') && cur?.state === 'open') setDismissMenu(menu === cur.f.id ? null : cur.f.id)
+			else if (isKey(e, 'findingDismiss') && cur?.canDismiss) setDismissMenu(menu === cur.f.id ? null : cur.f.id)
 			else if (plain && menu && cur && cur.f.id === menu && /^[1-4]$/.test(k)) {
 				setDismissMenu(null)
 				onDismiss(cur.f, DISMISS_REASONS[Number(k) - 1])
@@ -506,11 +512,12 @@ export function FindingsPanel({
 							)}
 						</div>
 					) : (
-						shown.map(({ f, state }) => (
+						shown.map(({ f, state, canDismiss }) => (
 							<FindingCard
 								key={f.id}
 								finding={f}
 								state={state}
+								canDismiss={canDismiss}
 								fixture={run.fixture}
 								team={run.team}
 								sameModel={checkedBySameModel(run, f)}
@@ -520,9 +527,9 @@ export function FindingsPanel({
 								selected={f.id === selectedFindingId}
 								onOpen={() => onOpen(f)}
 								onAccept={() => onAccept(f)}
-								onDismiss={(reason) => {
+								onDismiss={(reason, note) => {
 									setDismissMenu(null)
-									onDismiss(f, reason)
+									onDismiss(f, reason, note)
 								}}
 								dismissMenu={dismissMenu === f.id}
 								onToggleDismissMenu={() => setDismissMenu(dismissMenu === f.id ? null : f.id)}
@@ -1357,7 +1364,9 @@ interface CardProps {
 	selected: boolean
 	onOpen(): void
 	onAccept(): void
-	onDismiss(reason: DismissReason): void
+	/** A reason, or null when the note alone says why. */
+	onDismiss(reason: DismissReason | null, note?: string): void
+	canDismiss: boolean
 	dismissMenu: boolean
 	onToggleDismissMenu(): void
 	decision: FindingDecision | null
@@ -1697,6 +1706,7 @@ const REACH_VERDICT_WORD: Record<ReachVerdict, string> = { confirmed: 'confirmed
 function FindingCard(p: CardProps) {
 	const { finding: f, state, fixture, team, discussed, selected, onOpen, onAccept, onDismiss, onRestore } = p
 	const ref = useRef<HTMLDivElement>(null)
+	const [dismissText, setDismissText] = useState('')
 	const [asking, setAsking] = useState(false)
 	const [verifying, setVerifying] = useState(false)
 	const [verifyError, setVerifyError] = useState<string | null>(null) // from Verify or Write failing test
@@ -1988,24 +1998,24 @@ function FindingCard(p: CardProps) {
 					{writing ? 'Writing test…' : f.reproducer?.code ? 'Write test again' : 'Write failing test'}
 				</button>
 				<span className="finding-decide">
+					{p.canDismiss && (
+						<button
+							className="btn small ghost"
+							onClick={p.onToggleDismissMenu}
+							aria-expanded={p.dismissMenu}
+							title={keyLabel('findingDismiss') ? `Dismiss (${keyLabel('findingDismiss')})` : 'Dismiss'}
+						>
+							Dismiss ▾
+						</button>
+					)}
 					{state === 'open' && (
-						<>
-							<button
-								className="btn small ghost"
-								onClick={p.onToggleDismissMenu}
-								aria-expanded={p.dismissMenu}
-								title={keyLabel('findingDismiss') ? `Dismiss (${keyLabel('findingDismiss')})` : 'Dismiss'}
-							>
-								Dismiss ▾
-							</button>
-							<button
-								className="btn small primary"
-								onClick={onAccept}
-								title={keyLabel('findingAccept') ? `Add to review (${keyLabel('findingAccept')})` : 'Add to review'}
-							>
-								Add to review
-							</button>
-						</>
+						<button
+							className="btn small primary"
+							onClick={onAccept}
+							title={keyLabel('findingAccept') ? `Add to review (${keyLabel('findingAccept')})` : 'Add to review'}
+						>
+							Add to review
+						</button>
 					)}
 					{state === 'accepted' && (
 						<button className="btn small" onClick={onAccept}>
@@ -2021,14 +2031,27 @@ function FindingCard(p: CardProps) {
 			</div>
 			{verifyError && <p className="error-text small">{verifyError}</p>}
 			{f.reproducer && <Reproducer r={f.reproducer} />}
-			{state === 'open' && p.dismissMenu && (
+			{p.canDismiss && p.dismissMenu && (
 				<div className="dismiss-menu small" role="group" aria-label="Why dismiss it?">
-					<span className="muted">Why?</span>
+					<span className="muted">{state === 'accepted' ? 'Removes your unposted comment. Why?' : 'Why?'}</span>
 					{DISMISS_REASONS.map((r, i) => (
-						<button key={r} className="btn small ghost" onClick={() => onDismiss(r)} title={REASON_HINT[r]}>
+						<button key={r} className="btn small ghost" onClick={() => onDismiss(r, dismissText)} title={REASON_HINT[r]}>
 							<kbd>{i + 1}</kbd> {REASON_LABEL[r]}
 						</button>
 					))}
+					<input
+						className="dismiss-why"
+						aria-label="Why, in your own words"
+						placeholder="Or say why in your own words, then Enter"
+						title="Later runs of this pull request or branch are told your words. Picking a reason above sends them as its note."
+						value={dismissText}
+						maxLength={500}
+						onChange={(e) => setDismissText(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === 'Enter' && dismissText.trim()) onDismiss(null, dismissText)
+							else if (e.key === 'Escape') p.onToggleDismissMenu()
+						}}
+					/>
 				</div>
 			)}
 			{state === 'dismissed' && p.decision?.status === 'dismissed' && <DismissedNote finding={f} decision={p.decision} onNote={p.onNote} />}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cyclePane, pane } from './panes.ts'
-import { blockingSummary, findingRoots, lateUnread, preparedLine, reviewName } from '../../shared/findings.ts'
+import { blockingSummary, findingRoots, lateUnread, preparedLine, reviewName, takeBackFinding } from '../../shared/findings.ts'
 import { maskLeaks } from '../../shared/leaks.ts'
 import { agentShareDetail, type AgentShare } from '../../shared/agentCommits.ts'
 import { showsMedia, uiFiles } from '../../shared/uiChange.ts'
@@ -1068,6 +1068,7 @@ export function App() {
 	}
 
 	const roots = useMemo(() => findingRoots(aiRuns), [aiRuns])
+	const findingsById = useMemo(() => new Map(aiRuns.flatMap((r) => r.findings.map((f) => [f.id, f] as const))), [aiRuns])
 
 	const current = discussion && comparison && discussion.reviewId === comparison.id ? discussion : null
 	const threads: Array<DiscussionThread> = useMemo(() => current?.value?.threads ?? [], [current?.value])
@@ -3191,8 +3192,16 @@ export function App() {
 																		: undefined
 																}
 																askModelPicker={askModelPicker}
-																onDismiss={(f, reason) => {
-																	change((r) => ops.setFindingDecision(r, f.id, 'dismissed', { reason }))
+																onDismiss={(f, reason, note) => {
+																	// An added finding not yet on GitHub: its comment and drafts go, so the dismissal counts.
+																	const kept = takeBackFinding(review, roots, f, findingsById) ?? review
+																	if (activeDraftId && !kept.drafts.some((d) => d.id === activeDraftId)) setActiveDraftId(null)
+																	change((r) =>
+																		ops.setFindingDecision(takeBackFinding(r, roots, f, findingsById) ?? r, f.id, 'dismissed', {
+																			reason,
+																			note: note?.trim() || null,
+																		}),
+																	)
 																	if (selectedFinding?.id === f.id) setSelectedFinding(null)
 																}}
 																onNote={(f, note) => change((r) => ops.setDismissNote(r, f.id, note))}
