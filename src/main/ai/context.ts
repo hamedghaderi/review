@@ -105,6 +105,7 @@ export interface ContextFact {
 		| 'notes'
 		| 'dependencies'
 		| 'coverage'
+		| 'suppression'
 		| 'hidden'
 		| 'ci'
 		| 'structure'
@@ -389,7 +390,8 @@ const FACT_ORDER: Record<ContextFact['kind'], number> = {
 	ci: 8,
 	structure: 9,
 	coverage: 10, // short, and only for the files that have them
-	dependencies: 11,
+	suppression: 11, // only for the files that have them
+	dependencies: 12,
 }
 
 /** Facts in order (project context first: every finding may need it; then CI: it is short), cut to fit `budget` characters per request. */

@@ -1054,6 +1054,7 @@ const FACT_LABEL = {
 	ci: 'CI',
 	dependencies: 'Dependencies',
 	coverage: 'Coverage exclusions',
+	suppression: 'Lint suppressions',
 	hidden: 'Hidden characters',
 	structure: 'Imports',
 	decisions: 'Your earlier decisions',
