@@ -133,6 +133,16 @@ const DECISIONS: Array<PastDecision> = [
 	},
 ]
 
+test('a dismissal with only the reviewer’s own words reaches the next run as the reason', () => {
+	const [own] = decisionFacts([{ ...DECISIONS[0], reason: null, note: 'Callers check this first.' }], SOURCES)
+	assert.equal(
+		own.text,
+		'- "Name printed without escaping" near line 12 (in the version reviewed then), security: dismissed. Reviewer\'s note: "Callers check this first."',
+	)
+	const [bare] = decisionFacts([{ ...DECISIONS[0], reason: null, note: null }], SOURCES)
+	assert.match(bare.text, /dismissed as not useful \(no reason given\)$/)
+})
+
 test('earlier dismissals reach the next run with the file they are about, in the reviewer’s words', async () => {
 	const facts = decisionFacts(DECISIONS, SOURCES)
 	assert.deepEqual(facts, [

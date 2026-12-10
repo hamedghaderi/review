@@ -22,7 +22,7 @@ export function decisionFacts(decisions: Array<PastDecision>, sources: Array<Fil
 		if (!mine.length) continue
 		const lines = mine.map(
 			(d) =>
-				`- "${d.title}"${d.line === null ? '' : ` near line ${d.line} (in the version reviewed then)`}${d.category ? `, ${d.category}` : ''}: dismissed as ${d.reason ? REASON_TEXT[d.reason] : 'not useful (no reason given)'}${d.note ? `. Reviewer's note: "${d.note}"` : ''}`,
+				`- "${d.title}"${d.line === null ? '' : ` near line ${d.line} (in the version reviewed then)`}${d.category ? `, ${d.category}` : ''}: ${d.reason ? `dismissed as ${REASON_TEXT[d.reason]}` : d.note ? 'dismissed' : 'dismissed as not useful (no reason given)'}${d.note ? `. Reviewer's note: "${d.note}"` : ''}`,
 		)
 		out.push({
 			kind: 'decisions',

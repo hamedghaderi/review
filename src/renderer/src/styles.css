@@ -5920,6 +5920,10 @@ textarea.style-edit {
 	gap: 4px;
 	padding: 0 8px 8px;
 }
+.dismiss-menu .dismiss-why {
+	flex: 1 1 220px;
+	min-width: 0;
+}
 .dismiss-menu kbd {
 	font-family: var(--mono);
 	font-size: 10px;

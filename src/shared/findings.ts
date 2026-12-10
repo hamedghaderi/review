@@ -110,10 +110,31 @@ export function findingDecision(review: Review, finding: Finding, byId: Map<stri
 
 /** Accepted = a linked comment/draft exists. Otherwise the most specific decision wins (see findingDecision). */
 export function findingState(review: Review, roots: Map<string, string>, finding: Finding, byId: Map<string, Finding>): FindingState {
-	const earlier = repeats(finding, byId).find((f) => f.carried?.comment || f.previous?.comment)
-	const carried = earlier?.carried?.comment ?? earlier?.previous?.comment ?? null
-	if (findingLink(review, roots, finding, carried)) return 'accepted'
+	if (findingLink(review, roots, finding, carriedComment(finding, byId))) return 'accepted'
 	return findingDecision(review, finding, byId)?.status === 'dismissed' ? 'dismissed' : 'open'
+}
+
+function carriedComment(finding: Finding, byId: Map<string, Finding>): string | null {
+	const earlier = repeats(finding, byId).find((f) => f.carried?.comment || f.previous?.comment)
+	return earlier?.carried?.comment ?? earlier?.previous?.comment ?? null
+}
+
+/**
+ * The review without the comments and drafts a finding was added as, so an added finding can still be dismissed (and
+ * remembered by later runs) until it is on GitHub. Null when one of them is already there: dismissing would leave it up.
+ */
+export function takeBackFinding(review: Review, roots: Map<string, string>, finding: Finding, byId: Map<string, Finding>): Review | null {
+	const carried = carriedComment(finding, byId)
+	let out = review
+	// Each pass removes what the link found, so this ends.
+	for (let link = findingLink(out, roots, finding, carried); link; link = findingLink(out, roots, finding, carried)) {
+		const c = link.comment
+		if (c && (out.publication?.comments[c.id] || c.carried?.published)) return null
+		out = c
+			? { ...out, comments: out.comments.filter((x) => x.id !== c.id), drafts: out.drafts.filter((d) => d.commentId !== c.id) }
+			: { ...out, drafts: out.drafts.filter((d) => d !== link!.draft) }
+	}
+	return out
 }
 
 /** How each level is shown in the app and in posted comments. */
