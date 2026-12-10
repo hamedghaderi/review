@@ -52,20 +52,6 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 	)
 	tiles.forEach((el) => seen.observe(el))
 
-	// The hero capture starts tilted back and flattens as the page scrolls.
-	const shot = document.querySelector('.hero__shot')
-	let queued = false
-	const tilt = () => {
-		queued = false
-		const p = Math.min(window.scrollY / (window.innerHeight * 0.6), 1)
-		shot.style.setProperty('--tilt', `${(1 - p) * 16}deg`)
-		shot.style.setProperty('--lift', `${0.94 + p * 0.06}`)
-	}
-	if (shot) {
-		tilt()
-		addEventListener('scroll', () => queued || ((queued = true), requestAnimationFrame(tilt)), { passive: true })
-	}
-
 	// The story: scrolling through its tall section plays a review, step by step, while its content stays on screen.
 	const story = document.querySelector('.story')
 	if (story) {
@@ -122,17 +108,137 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 		addEventListener('resize', play)
 		play()
 	}
+}
 
-	// A few bugs crawl along the page's text until the visitor catches them.
-	import('./bugs.js').then((m) => m.release())
+// The hero's ceiling: a grid of lights seen from below, fading into the dark. Every few seconds a violet band sweeps
+// through it, row by row, like a reviewer reading a diff, and leaves a few lights marked green, red or violet.
+// Without motion it draws one still frame, mid-sweep.
+{
+	const canvas = document.querySelector('.ceiling')
+	const ctx = canvas?.getContext('2d')
+	const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+	const readLines = document.querySelector('[data-read="lines"]')
+	const readFound = document.querySelector('[data-read="found"]')
+	const COLS = 65
+	const ROWS = 36
+	const PERIOD = 8000 // ms: a sweep, then a rest in the dark
+	const SWEEP = 5000
+	const MARK = ['oklch(78% 0.15 155)', 'oklch(78% 0.15 155)', 'oklch(72% 0.17 288)', 'oklch(70% 0.18 25)'] // red = a finding
+	const marks = new Map() // dot index → { color, born }
+	let w = 0
+	let h = 0
+	let lines = 0
+	let found = 0
+	let lastRow = -1
+	let lastPhase = 0
+	let pointer = { x: 0, y: 0 }
+	let eye = { x: 0, y: 0 }
+	let visible = true
+	let running = false
 
-	// A spotlight follows the cursor across the tiles' borders.
-	const grid = document.querySelector('.grid')
-	grid?.addEventListener('pointermove', (e) => {
-		for (const tile of grid.children) {
-			const r = tile.getBoundingClientRect()
-			tile.style.setProperty('--mx', `${e.clientX - r.left}px`)
-			tile.style.setProperty('--my', `${e.clientY - r.top}px`)
+	const size = () => {
+		const dpr = Math.min(devicePixelRatio || 1, 2)
+		w = canvas.clientWidth
+		h = canvas.clientHeight
+		canvas.width = w * dpr
+		canvas.height = h * dpr
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+	}
+
+	const draw = (t) => {
+		ctx.clearRect(0, 0, w, h)
+		// The eye drifts a little toward the pointer, so the room seems to have depth.
+		eye.x += (pointer.x - eye.x) * 0.04
+		eye.y += (pointer.y - eye.y) * 0.04
+		const cx = w * (0.5 + eye.x * 0.04)
+		const horizon = h * (0.98 + eye.y * 0.03)
+		const spread = Math.max(w, 700) * 0.62
+		// The band moves down the screen at an even pace, so it doesn't rush through the near rows.
+		const phase = t % PERIOD
+		const band = phase < SWEEP ? (phase / SWEEP) * (horizon + 120) - 60 : -1e4
+		if (phase < lastPhase) lastRow = -1
+		lastPhase = phase
+		if (band > 0 && band < horizon) {
+			// A soft strip of light under the band, as wide as the ceiling is at that height.
+			const half = spread * (1 - band / horizon)
+			const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 50)
+			g.addColorStop(0, 'oklch(72% 0.17 288 / 0.26)')
+			g.addColorStop(1, 'oklch(72% 0.17 288 / 0)')
+			ctx.save()
+			ctx.translate(cx, band)
+			ctx.scale(half / 50, 1)
+			ctx.fillStyle = g
+			ctx.fillRect(-50, -50, 100, 100)
+			ctx.restore()
 		}
-	})
+		for (let r = 0; r < ROWS; r++) {
+			const z = 1 + r * 0.26 // depth: row 0 is overhead, later rows recede toward the horizon
+			const y = horizon - horizon / z
+			if (r > lastRow && y < band) {
+				// The band has just read this row.
+				lastRow = r
+				lines++
+				for (let c = 0; c < COLS; c++) {
+					if (Math.random() > 0.004) continue
+					const color = MARK[Math.floor(Math.random() * MARK.length)]
+					if (color === MARK[3]) found++
+					marks.set(r * COLS + c, { color, born: t })
+				}
+				if (readLines) readLines.textContent = String(lines).padStart(4, '0')
+				if (readFound) readFound.textContent = String(found).padStart(2, '0')
+			}
+			const fog = (1 - r / ROWS) ** 1.3
+			const glow = Math.max(0, 1 - Math.abs(y - band) / 44)
+			const s = Math.max(1.2, 3.6 / z)
+			for (let c = 0; c < COLS; c++) {
+				const x = cx + ((c - (COLS - 1) / 2) / ((COLS - 1) / 2)) * (spread / z)
+				if (x < -4 || x > w + 4) continue
+				const mark = marks.get(r * COLS + c)
+				const age = mark ? (t - mark.born) / 6000 : 1
+				if (mark && age >= 1) marks.delete(r * COLS + c)
+				let d = s
+				if (mark && age < 1) {
+					ctx.globalAlpha = Math.max(0.15, fog * (1 - age))
+					ctx.fillStyle = mark.color
+					d = s * 1.8
+				} else if (glow > 0) {
+					ctx.globalAlpha = Math.min(1, 0.35 + glow)
+					ctx.fillStyle = glow > 0.6 ? 'oklch(94% 0.05 288)' : 'oklch(74% 0.17 288)'
+					d = s * (1 + glow * 0.8)
+				} else {
+					ctx.globalAlpha = 0.08 + 0.42 * fog
+					ctx.fillStyle = 'oklch(90% 0.01 285)'
+				}
+				ctx.fillRect(x - d / 2, y - d / 2, d, d)
+			}
+		}
+		ctx.globalAlpha = 1
+	}
+
+	const loop = (t) => {
+		running = visible && !document.hidden
+		if (!running) return
+		draw(t)
+		requestAnimationFrame(loop)
+	}
+	const start = () => running || ((running = true), requestAnimationFrame(loop))
+
+	if (ctx) {
+		size()
+		addEventListener('resize', () => (size(), still && draw(SWEEP * 0.45)))
+		if (still) draw(SWEEP * 0.45)
+		else {
+			const hero = canvas.closest('.hero')
+			hero.addEventListener('pointermove', (e) => {
+				pointer = { x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 }
+			})
+			// Only animate while the hero is on screen and the tab is open.
+			new IntersectionObserver(([e]) => {
+				visible = e.isIntersecting
+				if (visible) start()
+			}).observe(hero)
+			document.addEventListener('visibilitychange', () => !document.hidden && visible && start())
+			start()
+		}
+	}
 }

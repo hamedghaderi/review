@@ -13,21 +13,23 @@
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
-			href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+			href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500&family=Geist+Mono:wght@400;500&display=swap"
 			rel="stylesheet"
 		/>
 		<link rel="stylesheet" href="/tokens.css" />
 		<link rel="stylesheet" href="/style.css" />
 	</head>
 	<body>
-		<nav class="pill" aria-label="Main">
-			<a class="pill__brand" href="/">
-				<img src="/img/icon.png" alt="" width="22" height="22" />
+		<header class="hud">
+			<a class="hud__brand" href="/">
+				<img src="/img/icon.png" alt="" width="18" height="18" />
 				<span>Review</span>
 			</a>
-			<a class="pill__link" href="https://github.com/hamedghaderi/review">GitHub</a>
-			<a class="btn btn--primary btn--sm" href="/#download">Download</a>
-		</nav>
+			<nav class="hud__nav" aria-label="Main">
+				<a href="https://github.com/hamedghaderi/review">GitHub</a>
+				<a class="hud__cta" href="/#download">Download</a>
+			</nav>
+		</header>
 
 		<main id="main" class="prose">
 			<p class="handoff__eyebrow">Last updated 18 October 2026</p>
