@@ -11,12 +11,12 @@
 		<meta property="og:title" content="Review — code review on your own machine" />
 		<meta property="og:description" content="Review Git branches and GitHub pull requests locally. Bring your own AI model, or none." />
 		<meta property="og:image" content="https://review-code.dev/img/review.webp" />
-		<meta name="theme-color" content="#0d0c14" />
+		<meta name="theme-color" content="#0b0b0f" />
 		<link rel="icon" type="image/png" href="img/favicon.png" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
-			href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,500,100,1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+			href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,500,100,1&family=Geist:wght@200;300;400;500&family=Geist+Mono:wght@400;500&display=swap"
 			rel="stylesheet"
 		/>
 		<link rel="stylesheet" href="tokens.css" />
@@ -25,95 +25,82 @@
 	<body>
 		<a class="skip" href="#main">Skip to content</a>
 
-		<nav class="pill" aria-label="Main">
-			<a class="pill__brand" href="./">
-				<img src="img/icon.png" alt="" width="22" height="22" />
+		<header class="hud">
+			<a class="hud__brand" href="./">
+				<img src="img/icon.png" alt="" width="18" height="18" />
 				<span>Review</span>
 			</a>
-			<a class="pill__link" href="https://github.com/hamedghaderi/review">GitHub</a>
-			<a class="btn btn--primary btn--sm" href="#download">Download</a>
-		</nav>
+			<nav class="hud__nav" aria-label="Main">
+				<a href="#how">How it works</a>
+				<a href="#features">Features</a>
+				<a href="https://github.com/hamedghaderi/review">GitHub</a>
+				<a class="hud__cta" href="#download">Download</a>
+			</nav>
+		</header>
 
 		<main id="main">
-			<header class="hero">
-				<div class="hero__text">
-					<h1 class="split">
+			<section class="hero" aria-labelledby="hero-title">
+				<canvas class="ceiling" aria-hidden="true"></canvas>
+				<p class="hero__read" aria-hidden="true">
+					<span>Lines read <b data-read="lines">0000</b></span>
+					<span>Findings <b data-read="found">00</b></span>
+				</p>
+				<div class="hero__copy">
+					<h1 id="hero-title" class="split">
 						<span class="w" style="--i: 0">Code</span> <span class="w" style="--i: 1">review</span> <span class="w" style="--i: 2">on</span>
 						<span class="w" style="--i: 3">your</span> <span class="w" style="--i: 4">own</span>
-						<span class="w grad" style="--i: 5">machine.</span>
+						<span class="w em" style="--i: 5">machine.</span>
 					</h1>
-					<p class="lede">
-						A desktop app for Git branches and GitHub pull requests. Comment on any line, publish when you're ready, and add an AI reviewer
-						with your own model, or none.
-					</p>
-					<div class="cta">
-						<a class="btn btn--primary" id="primary-download" href="#download">Download Review</a>
-						<a class="btn btn--ghost" href="https://github.com/hamedghaderi/review">View on GitHub</a>
+					<div class="hero__aside">
+						<p class="lede">
+							A desktop app for Git branches and GitHub pull requests. Comment on any line, publish when you're ready, and add an AI
+							reviewer with your own model, or none.
+						</p>
+						<div class="cta">
+							<a class="btn btn--primary" id="primary-download" href="#download">Download Review</a>
+							<a class="btn btn--ghost" href="https://github.com/hamedghaderi/review">View on GitHub</a>
+						</div>
+						<p class="meta">Free · Open source (MIT) · macOS, Windows, Linux</p>
 					</div>
-					<p class="meta">Free · Open source (MIT) · macOS, Windows, Linux</p>
-					<a
-						class="ph-badge"
-						href="https://www.producthunt.com/products/review-2/reviews/new?utm_source=badge-product_review&amp;utm_medium=badge&amp;utm_source=badge-review-2"
-						target="_blank"
-						rel="noopener"
-						><img
-							src="https://api.producthunt.com/widgets/embed-image/v1/product_review.svg?product_id=1336268&amp;theme=dark"
-							alt="Review on Product Hunt"
-							width="250"
-							height="54"
-					/></a>
 				</div>
-				<div class="stage">
-					<figure class="hero__shot">
-						<img
-							src="img/review.webp"
-							width="2400"
-							height="1447"
-							fetchpriority="high"
-							alt="Review's diff view: a file tree of 21 changed files on the left, the diff of lookup.ts in the middle with a comment on line 14, and the comments list on the right."
-						/>
-					</figure>
-				</div>
-			</header>
+			</section>
 
-			<section class="marquee" aria-label="Works with">
-				<p class="marquee__label">Works with</p>
-				<div class="marquee__viewport">
-					<div class="marquee__track">
-						<ul>
-							<li>OpenAI</li>
-							<li>Anthropic</li>
-							<li>Google Gemini</li>
-							<li>OpenRouter</li>
-							<li>Ollama</li>
-							<li>LM Studio</li>
-							<li>OmniRoute</li>
-							<li>OpenAI-compatible endpoints</li>
-							<li>MCP servers</li>
-							<li>GitHub</li>
-						</ul>
-						<ul aria-hidden="true">
-							<li>OpenAI</li>
-							<li>Anthropic</li>
-							<li>Google Gemini</li>
-							<li>OpenRouter</li>
-							<li>Ollama</li>
-							<li>LM Studio</li>
-							<li>OmniRoute</li>
-							<li>OpenAI-compatible endpoints</li>
-							<li>MCP servers</li>
-							<li>GitHub</li>
-						</ul>
-					</div>
+			<section class="app" aria-labelledby="app-title">
+				<div class="head">
+					<p class="label"><span>01</span> The app</p>
+					<h2 id="app-title">One window for the whole change.</h2>
+				</div>
+				<figure class="frame app__shot">
+					<img
+						src="img/review.webp"
+						width="2400"
+						height="1447"
+						loading="lazy"
+						alt="Review's diff view: a file tree of 21 changed files on the left, the diff of lookup.ts in the middle with a comment on line 14, and the comments list on the right."
+					/>
+				</figure>
+				<div class="works">
+					<p class="label">Works with</p>
+					<ul>
+						<li>OpenAI</li>
+						<li>Anthropic</li>
+						<li>Google Gemini</li>
+						<li>OpenRouter</li>
+						<li>Ollama</li>
+						<li>LM Studio</li>
+						<li>OmniRoute</li>
+						<li>OpenAI-compatible endpoints</li>
+						<li>MCP servers</li>
+						<li>GitHub</li>
+					</ul>
 				</div>
 			</section>
 
 			<section class="story" id="how" aria-labelledby="story-title" data-step="3">
 				<div class="story__pin">
-					<div class="story__glow" aria-hidden="true"><span></span><span></span><span></span></div>
 					<div class="story__text">
-						<p class="story__eyebrow">A review, start to finish</p>
-						<h2 id="story-title">From a sprawling change to a <span class="grad">published review</span>.</h2>
+						<p class="label story__eyebrow"><span>02</span> A review, start to finish</p>
+						<h2 id="story-title">From a sprawling change to a <em>published review</em>.</h2>
 						<ol class="story__steps">
 							<li data-n="0" data-num="1">
 								<h3>Open a branch or pull request</h3>
@@ -136,7 +123,7 @@
 					</div>
 
 					<figure
-						class="story__stage"
+						class="frame story__stage"
 						aria-label="A review in progress: a change of twelve files, failing checks and open threads narrows to a diff of cart.js with your comment, an AI finding, and the pending review on GitHub."
 					>
 						<div class="mock is-sent" aria-hidden="true">
@@ -201,143 +188,134 @@
 				</div>
 			</section>
 
-			<section class="features" aria-labelledby="features-title">
-				<h2 id="features-title">Everything a review needs. Nothing it doesn't.</h2>
-
-				<div class="grid">
-					<article class="tile reveal tile--comment">
-						<div class="tile__text">
+			<section class="index" id="features" aria-labelledby="features-title">
+				<div class="head">
+					<p class="label"><span>03</span> What's in it</p>
+					<h2 id="features-title">Everything a review needs. Nothing it doesn't.</h2>
+				</div>
+				<ol class="rows">
+					<li class="row reveal">
+						<div class="row__text">
 							<h3>Comment on any line</h3>
 							<p>Click a line number, write, done. Comments save as you type and stay on your computer.</p>
 						</div>
-						<img
-							class="tile__img"
-							src="img/crop-comment.webp"
-							width="1649"
-							height="475"
-							loading="lazy"
-							alt="A comment under line 14 of a diff."
-						/>
-					</article>
-
-					<article class="tile reveal tile--providers">
-						<div class="tile__text">
+						<figure class="frame row__img">
+							<img src="img/crop-comment.webp" width="1649" height="475" loading="lazy" alt="A comment under line 14 of a diff." />
+						</figure>
+					</li>
+					<li class="row reveal">
+						<div class="row__text">
 							<h3>Bring your own model</h3>
 							<p>
 								OpenAI, Anthropic, Gemini, OpenRouter, or a local model in Ollama or LM Studio. Reviewers can pull extra context from your
 								MCP servers. Or skip AI entirely.
 							</p>
 						</div>
-						<img
-							class="tile__img"
-							src="img/crop-providers.webp"
-							width="500"
-							height="1000"
-							loading="lazy"
-							alt="The list of AI providers you can connect, review teams, and MCP servers."
-						/>
-					</article>
-
-					<article class="tile reveal tile--palette">
-						<div class="tile__text">
+						<figure class="frame row__img">
+							<img
+								src="img/crop-providers.webp"
+								width="500"
+								height="1000"
+								loading="lazy"
+								alt="The list of AI providers you can connect, review teams, and MCP servers."
+							/>
+						</figure>
+					</li>
+					<li class="row reveal">
+						<div class="row__text">
 							<h3>Press <kbd>⌘P</kbd>, go anywhere</h3>
 							<p>Pull requests waiting on you, recent reviews and branches, all a few keystrokes away.</p>
 						</div>
-						<img
-							class="tile__img"
-							src="img/crop-quickopen.webp"
-							width="1518"
-							height="514"
-							loading="lazy"
-							alt="The quick open palette searching for “mcp”."
-						/>
-					</article>
-
-					<article class="tile reveal tile--compare">
-						<div class="tile__text">
+						<figure class="frame row__img">
+							<img
+								src="img/crop-quickopen.webp"
+								width="1518"
+								height="514"
+								loading="lazy"
+								alt="The quick open palette searching for “mcp”."
+							/>
+						</figure>
+					</li>
+					<li class="row reveal">
+						<div class="row__text">
 							<h3>Pinned to exact commits</h3>
 							<p>Reviews compare from the merge base, so the diff doesn't move when someone pushes.</p>
 						</div>
-						<img
-							class="tile__img"
-							src="img/crop-compare.webp"
-							width="1300"
-							height="216"
-							loading="lazy"
-							alt="A branch preview showing the merge base and head commit the review compares."
-						/>
-					</article>
-
-					<article class="tile reveal tile--filters">
-						<div class="tile__text">
+						<figure class="frame row__img">
+							<img
+								src="img/crop-compare.webp"
+								width="1300"
+								height="216"
+								loading="lazy"
+								alt="A branch preview showing the merge base and head commit the review compares."
+							/>
+						</figure>
+					</li>
+					<li class="row reveal">
+						<div class="row__text">
 							<h3>See what's left</h3>
 							<p>
 								Narrow comments to yours, the AI's, not posted yet or replied to on GitHub, and threads to open or resolved. Your filters
 								stay put next time.
 							</p>
 						</div>
-						<img
-							class="tile__img"
-							src="img/crop-filters.webp"
-							width="634"
-							height="1232"
-							loading="lazy"
-							alt="The comments panel with filters for All, Yours, AI, Not posted and Replied, above four comments."
-						/>
-					</article>
-
-					<article class="tile reveal tile--uses">
-						<div class="tile__text">
+						<figure class="frame row__img">
+							<img
+								src="img/crop-filters.webp"
+								width="634"
+								height="1232"
+								loading="lazy"
+								alt="The comments panel with filters for All, Yours, AI, Not posted and Replied, above four comments."
+							/>
+						</figure>
+					</li>
+					<li class="row reveal">
+						<div class="row__text">
 							<h3>⌘/Ctrl-click to the definition</h3>
 							<p>
 								Jump from any name in the diff to where it's defined, or Shift-click to list its uses. Files outside the change open at the
 								reviewed commit.
 							</p>
 						</div>
-						<img
-							class="tile__img"
-							src="img/crop-uses.webp"
-							width="1030"
-							height="492"
-							loading="lazy"
-							alt="The uses of hasReply, listed by file, with the lines this change touched marked as changed."
-						/>
-					</article>
-
-					<article class="tile reveal tile--plain tile--half">
-						<h3>Nothing posts by itself</h3>
-						<p>
-							New comments wait in your pending review on GitHub until you publish, with progress as they go. You choose when to submit.
-						</p>
-					</article>
-
-					<article class="tile reveal tile--plain tile--half">
-						<h3>Answer threads in place</h3>
-						<p>Reply to a GitHub thread or resolve it right from the diff. Replies go out when you send them, like on GitHub.</p>
-					</article>
-				</div>
-			</section>
-
-			<section class="sprint reveal" aria-labelledby="sprint-title">
-				<div class="sprint__text">
-					<h2 id="sprint-title">Reviews at full speed.</h2>
-					<p>Diffs come straight from your local Git, so switching files and commits never waits on a page to load.</p>
-					<a class="btn btn--primary" href="#download">Get Review</a>
-				</div>
-				<figure class="sprint__art">
-					<img
-						src="img/sprint.webp"
-						width="1200"
-						height="1200"
-						loading="lazy"
-						alt="A runner in a red hoodie with the Review logo sprints forward, trailing streaks of purple light."
-					/>
-				</figure>
+						<figure class="frame row__img">
+							<img
+								src="img/crop-uses.webp"
+								width="1030"
+								height="492"
+								loading="lazy"
+								alt="The uses of hasReply, listed by file, with the lines this change touched marked as changed."
+							/>
+						</figure>
+					</li>
+					<li class="row reveal">
+						<div class="row__text">
+							<h3>Nothing posts by itself</h3>
+							<p>
+								New comments wait in your pending review on GitHub until you publish, with progress as they go. You choose when to submit.
+							</p>
+						</div>
+					</li>
+					<li class="row reveal">
+						<div class="row__text">
+							<h3>Answer threads in place</h3>
+							<p>Reply to a GitHub thread or resolve it right from the diff. Replies go out when you send them, like on GitHub.</p>
+						</div>
+					</li>
+					<li class="row reveal">
+						<div class="row__text">
+							<h3>Reviews at full speed</h3>
+							<p>Diffs come straight from your local Git, so switching files and commits never waits on a page to load.</p>
+						</div>
+					</li>
+				</ol>
 			</section>
 
 			<section class="download" id="download" aria-labelledby="download-title">
-				<h2 id="download-title">Download</h2>
-				<p class="download__sub">Free. Needs Git installed. Review lets you know when a new version is out and installs it for you.</p>
+				<div class="head">
+					<p class="label"><span>04</span> Download</p>
+					<h2 id="download-title">Get Review.</h2>
+					<p class="download__sub">Free. Needs Git installed. Review lets you know when a new version is out and installs it for you.</p>
+				</div>
 				<ul class="files">
 					<li data-platform="mac-arm64">
 						<a href="https://github.com/hamedghaderi/review/releases/latest/download/Review-mac-arm64.dmg">
@@ -406,6 +384,18 @@ cd review &amp;&amp; npm install &amp;&amp; npm run dev</code></pre>
 				<a href="https://github.com/sponsors/hamedghaderi">Sponsor</a>
 				<a href="privacy.html">Privacy</a>
 				<span>Made by Hamed Ghaderi</span>
+				<a
+					class="ph-badge"
+					href="https://www.producthunt.com/products/review-2/reviews/new?utm_source=badge-product_review&amp;utm_medium=badge&amp;utm_source=badge-review-2"
+					target="_blank"
+					rel="noopener"
+					><img
+						src="https://api.producthunt.com/widgets/embed-image/v1/product_review.svg?product_id=1336268&amp;theme=dark"
+						alt="Review on Product Hunt"
+						width="200"
+						height="43"
+						loading="lazy"
+				/></a>
 			</div>
 		</footer>
 
