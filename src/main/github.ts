@@ -1388,9 +1388,10 @@ fragment LinkedIssue on Issue {
 	/**
 	 * Several new threads, replies in threads (issue #373) and comment edits in one request (issue #242): each is its own mutation in one document, which
 	 * GitHub runs one after another, so a batch costs one paced write instead of one per comment. Each write succeeds or
-	 * fails on its own; the results are in the order given. A failure of the whole request throws.
+	 * fails on its own; the results are in the order given, null where GitHub answered with nothing and no error (as it
+	 * does for a line outside its diff, issue #418). A failure of the whole request throws.
 	 */
-	async reviewWrites(writes: ReadonlyArray<ReviewWrite>): Promise<Array<{ id: string; url: string } | AppFail>> {
+	async reviewWrites(writes: ReadonlyArray<ReviewWrite>): Promise<Array<{ id: string; url: string } | AppFail | null>> {
 		if (!writes.length) return []
 		const vars = writes.map(
 			(w, i) =>
@@ -1425,7 +1426,7 @@ fragment LinkedIssue on Issue {
 			if (err) return gqlFail(err, true)
 			const r = d[`w${i}`]
 			const c = w.kind === 'thread' ? r?.thread?.comments.nodes[0] : w.kind === 'reply' ? r?.comment : r?.pullRequestReviewComment
-			return c ?? new AppFail('github-failed', 'GitHub did not create the comment.')
+			return c ?? null
 		})
 	}
 

@@ -237,9 +237,9 @@ export class Publisher {
 			}
 		}
 		const ready = sends.filter((s) => s.write === 'update' || reviewInfo)
-		for (let i = 0; i < ready.length; i += PUBLISH_BATCH) {
-			const batch = ready.slice(i, i + PUBLISH_BATCH)
-			let results: Array<{ id: string; url: string } | AppFail>
+		while (ready.length) {
+			const batch = ready.splice(0, PUBLISH_BATCH)
+			let results: Array<{ id: string; url: string } | AppFail | null>
 			try {
 				results = await this.github.reviewWrites(
 					batch.map((s): ReviewWrite =>
@@ -257,7 +257,7 @@ export class Publisher {
 			await this.record(repoId, reviewId, (p) => {
 				batch.forEach((s, j) => {
 					const res = results[j]
-					if (res instanceof AppFail) return
+					if (!res || res instanceof AppFail) return
 					if (s.write === 'update') p.comments[s.c.id] = { ...s.prev!, body: s.c.body, url: res.url, at: now() }
 					else {
 						ensureReview(p, reviewInfo!)
@@ -268,11 +268,18 @@ export class Publisher {
 			// A finding that raises a resolved thread again reopens it, so the reply is seen (issue #403). The reply is out
 			// either way: a thread that can't be reopened only stays collapsed.
 			for (const [j, s] of batch.entries())
-				if (s.write === 'reply' && s.c.replyTo && s.c.findingId && !(results[j] instanceof AppFail))
+				if (s.write === 'reply' && s.c.replyTo && s.c.findingId && results[j] && !(results[j] instanceof AppFail))
 					await this.github.reopenThread(s.c.replyTo).catch((e) => console.warn('A thread could not be reopened:', e))
 			batch.forEach((s, j) => {
 				const res = results[j]
 				if (res instanceof AppFail) done(s.c.id, 'failed', res.message, null)
+				else if (!res && s.write === 'thread' && s.thread.subjectType === 'LINE') {
+					// GitHub answers a line it doesn't show with nothing (issue #418): our diff placed it, GitHub's didn't, so
+					// it follows the choice for such lines. A file comment goes in a later batch of this loop.
+					const why = `GitHub doesn’t show ${where(s.c.anchor)} in its diff of this pull request.`
+					if (outsideDiff === 'skip') done(s.c.id, 'skipped', `${why} It was skipped.`, null)
+					else ready.push({ ...s, thread: fileThread(s.c, s.thread.path), file: true })
+				} else if (!res) done(s.c.id, 'failed', 'GitHub did not create the comment.', null)
 				else if (s.write === 'update') done(s.c.id, 'updated', null, res.url)
 				else done(s.c.id, 'published', s.file ? 'Posted as a file comment.' : null, res.url)
 			})
@@ -418,12 +425,19 @@ function threadFor(item: PublishItem, c: ReviewComment, outsideDiff: 'file' | 's
 		}
 	if (p.kind === 'file') return { body: c.body, path: p.path, subjectType: 'FILE' }
 	if (outsideDiff === 'skip') return null
-	// Keep the reference to the lines the comment was about, since GitHub can only attach it to the file.
+	return fileThread(c, p.path)
+}
+
+/** A comment on lines as a file comment: it keeps the reference to its lines, since GitHub can only attach it to the file. */
+function fileThread(c: ReviewComment, path: string): ThreadInput {
 	const a = c.carried?.outdated ? c.carried.anchor : c.anchor
-	if (a.startLine === null) return { body: c.body, path: p.path, subjectType: 'FILE' }
-	const where = a.startLine === a.endLine ? `line ${a.startLine}` : `lines ${a.startLine}–${a.endLine}`
+	if (a.startLine === null) return { body: c.body, path, subjectType: 'FILE' }
 	const when = c.carried?.outdated ? ` at ${a.headSha.slice(0, 7)}` : ''
-	return { body: `**${where}${a.side === 'old' ? ' (before the change)' : ''}${when}:** ${c.body}`, path: p.path, subjectType: 'FILE' }
+	return { body: `**${where(a)}${a.side === 'old' ? ' (before the change)' : ''}${when}:** ${c.body}`, path, subjectType: 'FILE' }
+}
+
+function where(a: ReviewComment['anchor']): string {
+	return a.startLine === a.endLine ? `line ${a.startLine}` : `lines ${a.startLine}–${a.endLine}`
 }
 
 function eventOf(state: string): ReviewEvent | null {

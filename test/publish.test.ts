@@ -141,7 +141,8 @@ function schemaError(type: string, input: Record<string, unknown>, path = ''): s
 async function mockGitHub(
 	opts: {
 		headSha?: string
-		failThreadAfter?: number // later threads are refused one by one, the way GitHub refuses a line outside the diff
+		failThreadAfter?: number // later threads are refused one by one with an error
+		refuseLines?: Array<number> // line threads on these lines get no thread and no error, as GitHub answers a line outside its diff
 		forbidThreadAfter?: number // later threads are refused for lack of access
 		failRequests?: number // this many batch requests fail as a whole (a 502) before any write is made
 		loseResponses?: number // this many batch requests are made, but their answer never arrives (a 502 after the writes)
@@ -240,6 +241,10 @@ async function mockGitHub(
 					if (opts.failThreadAfter !== undefined && threadsAdded >= opts.failThreadAfter) {
 						data[alias] = null
 						errors.push({ message: 'Something went wrong', path: [alias] })
+						continue
+					}
+					if (input.subjectType !== 'FILE' && opts.refuseLines?.includes(input.line)) {
+						data[alias] = { thread: null }
 						continue
 					}
 					threadsAdded++
@@ -677,6 +682,33 @@ test('access refused partway stops publishing, and what got through stays record
 			(await t.pub.plan('/r', t.id)).items.map((i) => i.status),
 			['published', 'new', 'new'],
 		)
+	} finally {
+		await t.mock.close()
+	}
+})
+
+test('a line GitHub refuses without an error follows the outside-diff choice: a file comment naming it, or skipped (issue #418)', async () => {
+	const t = await setup({ refuseLines: [13] }, [comment('c1', 'why?'), comment('c2', 'fine', { startLine: 11, endLine: 15 })])
+	try {
+		assert.equal((await t.pub.plan('/r', t.id)).items[0].placement.kind, 'line', 'our diff says GitHub shows it')
+		const skipped = await t.pub.publish('/r', t.id, ['c1', 'c2'], 'skip')
+		assert.deepEqual(
+			skipped.map((o) => [o.status, o.message]),
+			[
+				['skipped', 'GitHub doesn’t show line 13 in its diff of this pull request. It was skipped.'],
+				['published', null],
+			],
+		)
+		const [filed] = await t.pub.publish('/r', t.id, ['c1'], 'file')
+		assert.deepEqual([filed.status, filed.message], ['published', 'Posted as a file comment.'])
+		assert.deepEqual(
+			t.mock.reviews[0].comments.map((c) => [c.subjectType, c.body]),
+			[
+				['LINE', 'fine'],
+				['FILE', '**line 13:** why?'],
+			],
+		)
+		assert.equal((await t.pub.plan('/r', t.id)).items[0].status, 'published', 'recorded, so it is not sent again')
 	} finally {
 		await t.mock.close()
 	}
