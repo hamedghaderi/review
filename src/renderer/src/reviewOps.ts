@@ -9,7 +9,6 @@ import type {
 	ReviewComment,
 	ReviewContext,
 	ContextImage,
-	TakenBackComment,
 } from '../../shared/types.ts'
 
 export { autoAddFindings, findingCommentBody } from '../../shared/findings.ts'
@@ -131,34 +130,17 @@ export function setFindingDecision(
 	r: Review,
 	findingId: string,
 	status: 'dismissed' | 'open',
-	why: { reason?: DismissReason | null; note?: string | null; comment?: TakenBackComment | null } = {},
+	why: { reason?: DismissReason | null; note?: string | null } = {},
 ): Review {
-	const { history = [], comment: _taken, ...prev } = r.findingDecisions[findingId] ?? {} // history keeps no comment text
+	const { history = [], ...prev } = r.findingDecisions[findingId] ?? {}
 	const d: FindingDecision = {
 		status,
 		decidedAt: now(),
-		...(status === 'dismissed'
-			? { reason: why.reason ?? null, note: why.note ?? null, ...(why.comment ? { comment: why.comment } : {}) }
-			: {}),
+		...(status === 'dismissed' ? { reason: why.reason ?? null, note: why.note ?? null } : {}),
 	}
 	// ponytail: keeps the last 20 earlier decisions per finding; enough to see a dismiss/restore pattern
 	if (prev.status) d.history = [...history, prev as FindingDecision].slice(-20)
 	return { ...r, findingDecisions: { ...r.findingDecisions, [findingId]: d } }
-}
-
-/**
- * Opens a dismissed finding again. One dismissed after it was added gets its comment back with the text it had, saved
- * or as a draft as it was; `draftId` is that draft, to open for editing.
- */
-export function restoreFinding(r: Review, f: Finding, roots: Map<string, string>): { review: Review; draftId: string | null } {
-	const d = r.findingDecisions[f.id]
-	const taken = d?.status === 'dismissed' ? d.comment : undefined
-	const open = setFindingDecision(r, f.id, 'open')
-	if (!taken) return { review: open, draftId: null }
-	const res = acceptFinding(open, f, roots)
-	if (!res.created || !res.draftId) return { review: res.review, draftId: null }
-	const back = updateDraft(res.review, res.draftId, { body: taken.body })
-	return taken.saved ? { review: submitDraft(back, res.draftId), draftId: null } : { review: back, draftId: res.draftId }
 }
 
 /** Adds or changes the note on a dismissal, keeping its reason and date. */
