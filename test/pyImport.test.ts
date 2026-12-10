@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pythonImportAt } from '../src/shared/pyImport.ts'
+import { pythonImportAt, pythonImports } from '../src/shared/pyImport.ts'
 import { pythonModuleFiles } from '../src/main/symbols.ts'
 
 /** The import under the nth whole-word `name` in `line`. */
@@ -57,4 +57,14 @@ test("a module's files: by path tail anywhere in a monorepo, relative from the c
 	assert.deepEqual(pythonModuleFiles(paths, from, ref(['types'], 1)), [], 'relative means here, not anywhere')
 	assert.deepEqual(pythonModuleFiles(paths, from, ref(['x'], 9)), [], 'above the root')
 	assert.deepEqual(pythonModuleFiles(paths, null, ref(['types'], 1)), [])
+})
+
+test('every module an import line can bring in, for linking uses to a definition (issue #415)', () => {
+	const refs = (line: string) => pythonImports(line).map((r) => '.'.repeat(r.level) + r.parts.join('.') + (r.name ? '?' : ''))
+	assert.deepEqual(refs('from pkg.table import Table, build as b  # tools'), ['pkg.table', 'pkg.table.Table?', 'pkg.table.build?'])
+	assert.deepEqual(refs('from .. import core'), ['..', '..core?'])
+	assert.deepEqual(refs('from .core import ('), ['.core'], 'a parenthesised import still names its module')
+	assert.deepEqual(refs('import a.b as c, d'), ['a.b', 'd'])
+	assert.deepEqual(refs('from x import *'), ['x'])
+	assert.deepEqual(refs('    x = important(1)'), [])
 })

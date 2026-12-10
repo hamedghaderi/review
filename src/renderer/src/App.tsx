@@ -1750,7 +1750,7 @@ export function App() {
 		const res =
 			r.kind === 'definition' && r.module
 				? await window.review.lookupImport(comparison.id, r.side, r.from.path, r.module)
-				: await window.review.lookupSymbol(comparison.id, r.name, r.side, r.kind)
+				: await window.review.lookupSymbol(comparison.id, r.name, r.side, r.kind, r.from.path, r.from.line)
 		if (gen !== lookupGen.current) return
 		if (!res.ok) return setSymbolPop({ ...r, state: 'error', message: res.error.message })
 		if (r.kind === 'uses') return setSymbolPop({ ...r, state: 'done', value: res.value })

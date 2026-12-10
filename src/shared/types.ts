@@ -601,6 +601,7 @@ export interface SymbolLookup {
 	kind: SymbolKind
 	by: 'name' | 'module' // matched by name, or the files of a module an import names (their hits are at line 1)
 	hits: Array<SymbolHit>
+	others?: Array<SymbolHit> // Python uses no import or class name links to the definition (issue #415), listed apart
 	truncated: boolean // more matches than are listed
 }
 
@@ -2980,7 +2981,14 @@ export interface ReviewApi {
 	/** Which of these paths are files at the head commit; for links in a finding's text. */
 	filesAtHead(comparisonId: string, paths: Array<string>): Promise<Result<Array<string>>>
 	/** Where a name is defined or used, by text, at the head commit (base for `side: 'old'`). */
-	lookupSymbol(comparisonId: string, name: string, side: Side, kind: SymbolKind): Promise<Result<SymbolLookup>>
+	lookupSymbol(
+		comparisonId: string,
+		name: string,
+		side: Side,
+		kind: SymbolKind,
+		from: string | null,
+		line: number | null,
+	): Promise<Result<SymbolLookup>>
 	lookupImport(comparisonId: string, side: Side, from: string | null, ref: PyImportRef): Promise<Result<SymbolLookup>>
 	saveReview(review: Review): Promise<Result<{ savedAt: string }>>
 	getAiSettings(): Promise<Result<AiSettingsView>>

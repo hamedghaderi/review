@@ -1,4 +1,5 @@
-import { grepCommit } from './git.ts'
+import { grepCommit, readAt } from './git.ts'
+import { pythonImports } from '../shared/pyImport.ts'
 import { IDENT, type PyImportRef, type Side, type SymbolHit, type SymbolKind, type SymbolLookup } from '../shared/types.ts'
 
 /**
@@ -74,22 +75,198 @@ export function skipPath(p: string): boolean {
 	return !CODE.test(p) || SKIP_DIRS.test(p) || SKIP_FILES.test(p)
 }
 
+// Languages whose code calls each other's (issue #415): a name in a Python file isn't used by a shell script.
+const FAMILIES = [
+	'ts tsx mts cts js jsx mjs cjs vue svelte',
+	'py pyi',
+	'java kt kts scala groovy',
+	'cs fs vb',
+	'c h cc cpp cxx hpp hh m mm',
+	'swift m mm h',
+	'ex exs erl hrl',
+	'clj cljs',
+	'pl pm',
+	'sh bash zsh',
+].map((f) => new Set(f.split(' ')))
+const extOf = (p: string): string => /\.([^./]+)$/.exec(p)?.[1].toLowerCase() ?? ''
+
+/** Whether `path` is in the language family of `from`: the same extension, or one listed with it. */
+export function sameLanguage(from: string | null, path: string): boolean {
+	if (!from || !CODE.test(from)) return true
+	const ext = extOf(from)
+	const fams = FAMILIES.filter((f) => f.has(ext))
+	return fams.length ? fams.some((f) => f.has(extOf(path))) : extOf(path) === ext
+}
+
+/** Where a Python definition sits, by indentation: in a class (a method), in a function (a local), or at module level. */
+export type PyScope = { kind: 'module' } | { kind: 'method'; cls: string } | { kind: 'local' }
+
+export function pythonScope(lines: Array<string>, line: number): PyScope {
+	const indentOf = (s: string): number => /^\s*/.exec(s)![0].length
+	let indent = indentOf(lines[line - 1] ?? '')
+	for (let i = line - 2; i >= 0 && indent > 0; i--) {
+		const s = lines[i]
+		if (!s.trim() || /^\s*#/.test(s) || indentOf(s) >= indent) continue
+		const cls = /^\s*class\s+([A-Za-z_]\w*)/.exec(s)
+		if (cls) return { kind: 'method', cls: cls[1] }
+		if (/^\s*(?:async\s+)?def\s/.test(s)) return { kind: 'local' }
+		indent = indentOf(s) // an `if` or `try` block: keep climbing
+	}
+	return { kind: 'module' }
+}
+
+// A module's path without its extension and `/__init__`: `src/pkg/__init__.py` is `src/pkg`.
+const modulePath = (p: string): string => p.replace(/\.pyi?$/, '').replace(/(^|\/)__init__$/, '')
+
+/** Whether an import in file `from` names module `mod` (a `modulePath`): absolute by path tail, like `pythonModuleFiles`. */
+function importsModule(ref: PyImportRef, from: string, mod: string): boolean {
+	const rel = ref.parts.join('/')
+	if (!ref.level) return !!rel && (mod === rel || mod.endsWith(`/${rel}`))
+	const dir = from.split('/').slice(0, -1)
+	if (ref.level - 1 > dir.length) return false
+	return mod === [...dir.slice(0, dir.length - (ref.level - 1)), ...ref.parts].join('/')
+}
+
+export interface PyDefinition {
+	path: string
+	scope: PyScope
+}
+
+/** The files a definition can be used in: its own, and those the import trail (or, for a method, its class name) links. */
+function linkedFiles(name: string, d: PyDefinition, lines: Map<string, Array<string>>): Set<string> {
+	const linked = new Set([d.path])
+	if (d.scope.kind === 'local') return linked
+	const exported = d.scope.kind === 'method' ? d.scope.cls : name
+	const mentions = d.scope.kind === 'method' ? new RegExp(`\\b${d.scope.cls}\\b`) : null
+	const providers = new Map([[d.path, modulePath(d.path)]])
+	const fromProvider = (r: PyImportRef, path: string): boolean => [...providers.values()].some((m) => importsModule(r, path, m))
+	for (let grew = true; grew;) {
+		grew = false
+		for (const [path, list] of lines) {
+			if (providers.has(path)) continue
+			for (const text of list) {
+				const refs = pythonImports(text)
+				if (mentions?.test(text) || refs.some((r) => fromProvider(r, path))) linked.add(path)
+				// `from .core import name` in a package's `__init__.py` re-exports it: importing that package links too.
+				if (refs.some((r) => r.name && r.parts.at(-1) === exported && fromProvider({ ...r, parts: r.parts.slice(0, -1) }, path))) {
+					providers.set(path, modulePath(path))
+					grew = true
+					break
+				}
+			}
+		}
+	}
+	return linked
+}
+
+/**
+ * Splits Python uses of `name` into those linked to its definitions and the rest (issue #415). `lines` holds, for the
+ * other files with a match, their import lines and the lines naming a definition's class. A module-level function is
+ * used in its own file and in files that import its module, or a module re-exporting it. A method is used as `.name`
+ * in its class's file and in files that import its module or name its class. A nested function only in its own file.
+ * A call through an object handed over from elsewhere has no such trail, so it lands in `others`, never dropped.
+ */
+export function linkPythonUses(
+	name: string,
+	defs: Array<PyDefinition>,
+	hits: Array<SymbolHit>,
+	lines: Map<string, Array<string>>,
+): { linked: Array<SymbolHit>; others: Array<SymbolHit> } {
+	const files = defs.map((d) => linkedFiles(name, d, lines))
+	const attribute = new RegExp(`\\.\\s*${name.replace(/\$/g, '\\$')}\\b`)
+	const linked: Array<SymbolHit> = []
+	const others: Array<SymbolHit> = []
+	for (const h of hits) {
+		const ok = defs.some((d, i) => files[i].has(h.path) && (d.scope.kind !== 'method' || attribute.test(h.text)))
+		;(ok ? linked : others).push(h)
+	}
+	return { linked, others }
+}
+
 const LOOKUP_GREP_LIMIT = 8 * 1024 * 1024
 export const MAX_SYMBOL_HITS: Record<SymbolKind, number> = { definition: 50, uses: 300 }
+const MAX_PY_DEFINITIONS = 20
+
+/** Where a lookup was asked from: the clicked file and line, when known. */
+export interface SymbolFrom {
+	path: string | null
+	line: number | null
+}
 
 /**
  * Where `name` is defined, or used, at one commit. `fileKey` and `inDiff` are left empty; the caller knows what changed.
- * Lines over 400 characters (minified or generated) and files `skipPath` rejects are left out.
+ * Lines over 400 characters (minified or generated), files `skipPath` rejects and files in another language than the
+ * clicked one are left out. Uses of a Python name are split into those linked to its definition and `others`.
  */
-export async function findSymbol(root: string, sha: string, name: string, side: Side, kind: SymbolKind): Promise<SymbolLookup> {
+export async function findSymbol(
+	root: string,
+	sha: string,
+	name: string,
+	side: Side,
+	kind: SymbolKind,
+	from: SymbolFrom | null = null,
+): Promise<SymbolLookup> {
 	const r = await grepCommit(root, sha, [name], { word: true, maxBytes: LOOKUP_GREP_LIMIT, timeoutMs: 30_000 })
 	if (r.failed) throw new Error(`git grep failed: ${r.failed}`)
-	const all: Array<SymbolHit> = r.hits
-		.filter((h) => !skipPath(h.path) && h.text.length <= 400)
+	const raw = r.hits.filter((h) => !skipPath(h.path) && h.text.length <= 400 && sameLanguage(from?.path ?? null, h.path))
+	const all: Array<SymbolHit> = raw
 		.filter((h) => (kind === 'definition' ? definedName(h.text) === name : definedName(h.text) !== name && !IMPORT.test(h.text)))
 		.map((h) => ({ ...h, text: h.text.trim(), fileKey: null, inDiff: false }))
 	const max = MAX_SYMBOL_HITS[kind]
-	return { name, side, kind, by: 'name', hits: all.slice(0, max), truncated: r.truncated || all.length > max }
+	const split = kind === 'uses' && from?.path && /\.pyi?$/.test(from.path) ? await pythonSplit(root, sha, name, raw, all, from) : null
+	if (!split) return { name, side, kind, by: 'name', hits: all.slice(0, max), truncated: r.truncated || all.length > max }
+	return {
+		name,
+		side,
+		kind,
+		by: 'name',
+		hits: split.linked.slice(0, max),
+		others: split.others.slice(0, max),
+		truncated: r.truncated || split.linked.length > max || split.others.length > max,
+	}
+}
+
+/**
+ * `linkPythonUses` for a lookup: the definition clicked, else those in the clicked file, else all of them. Null (no
+ * split) when the name has no definition here, like a library's method.
+ */
+async function pythonSplit(
+	root: string,
+	sha: string,
+	name: string,
+	raw: Array<{ path: string; line: number; text: string }>,
+	uses: Array<SymbolHit>,
+	from: SymbolFrom,
+): Promise<{ linked: Array<SymbolHit>; others: Array<SymbolHit> } | null> {
+	const defs = raw.filter((h) => definedName(h.text) === name)
+	const clicked = defs.filter((h) => h.path === from.path && h.line === from.line)
+	const local = defs.filter((h) => h.path === from.path)
+	const chosen = clicked.length ? clicked : local.length ? local : defs
+	// shortcut: a name defined in over 20 places isn't split; trace the import trail per definition if that turns up.
+	if (!chosen.length || chosen.length > MAX_PY_DEFINITIONS) return null
+	const texts = new Map<string, Array<string>>()
+	const scoped: Array<PyDefinition> = []
+	for (const d of chosen) {
+		if (!texts.has(d.path)) {
+			const b = await readAt(root, sha, d.path, LOOKUP_GREP_LIMIT)
+			texts.set(d.path, b ? b.buf.toString('utf8').split('\n') : [])
+		}
+		scoped.push({ path: d.path, scope: pythonScope(texts.get(d.path)!, d.line) })
+	}
+	const classes = [...new Set(scoped.flatMap((d) => (d.scope.kind === 'method' ? [d.scope.cls] : [])))]
+	const files = [...new Set(raw.map((h) => h.path))].filter((p) => !texts.has(p))
+	const lines = new Map<string, Array<string>>()
+	if (files.length) {
+		const g = await grepCommit(root, sha, ['import', ...classes], {
+			word: true,
+			paths: files,
+			maxBytes: LOOKUP_GREP_LIMIT,
+			timeoutMs: 30_000,
+		})
+		if (g.failed) return null
+		for (const h of g.hits) lines.set(h.path, [...(lines.get(h.path) ?? []), h.text])
+	}
+	return linkPythonUses(name, scoped, uses, lines)
 }
 
 // Where a module's code is, in the order Python's own lookup would take a source file over a stub.

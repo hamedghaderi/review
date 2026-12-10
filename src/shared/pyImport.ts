@@ -56,3 +56,31 @@ export function pythonImportAt(text: string, offset: number): PyImportRef | null
 	}
 	return null
 }
+
+/**
+ * Every module an import line can bring in (issue #415): `from a import b, c as d` gives `a`, `a.b` and `a.c` (b and c
+ * may be modules of a or names in it, marked `name: true`); `import a.b, c` gives `a.b` and `c`. Only the first line of
+ * a multi-line import is read, which still names its module.
+ */
+export function pythonImports(text: string): Array<PyImportRef> {
+	const code = text.replace(/\s+#.*$/, '')
+	const from = FROM.exec(code)
+	if (from) {
+		const level = from[2].length
+		const mod = from[3] ? from[3].split('.').filter(Boolean) : []
+		const names = from[5]
+			.replace(/[()\\]/g, ' ')
+			.split(',')
+			.flatMap((n) => /^\s*([A-Za-z_]\w*)/.exec(n)?.slice(1) ?? [])
+		return [
+			...(mod.length || level ? [{ level, parts: mod, name: false }] : []),
+			...names.map((n) => ({ level, parts: [...mod, n], name: true })),
+		]
+	}
+	const imp = IMPORT.exec(code)
+	if (!imp) return []
+	return imp[2].split(',').flatMap((item) => {
+		const dotted = /^\s*([\w.]+)/.exec(item)?.[1]
+		return dotted ? [{ level: 0, parts: dotted.split('.').filter(Boolean), name: false }] : []
+	})
+}

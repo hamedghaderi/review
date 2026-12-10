@@ -155,7 +155,7 @@ import { discussionOf, placeThreads } from './discussion.ts'
 import { findRelated } from './ai/related.ts'
 import { findImporters } from './ai/imports.ts'
 import { MAX_EXAMPLE_CHARS } from './ai/reproduce.ts'
-import { findSymbol, MAX_SYMBOL_HITS, pythonModuleFiles } from './symbols.ts'
+import { findSymbol, MAX_SYMBOL_HITS, pythonModuleFiles, type SymbolFrom } from './symbols.ts'
 import { aiTextOf, citationResult, flagText, markReplySent, storeCitations } from './ai/aiText.ts'
 import { findCitations, resolveCitations } from './ai/rewrite.ts'
 import { issueRefs } from './ai/background.ts'
@@ -2212,16 +2212,25 @@ export class ReviewService {
 		return [...(await filesAt(data.root, data.comparison.headSha, paths))]
 	}
 
-	/** Go to definition and find uses: text matches at one commit, with the lines this change touched marked. */
-	async lookupSymbol(comparisonId: string, name: string, side: Side, kind: SymbolKind): Promise<SymbolLookup> {
+	/**
+	 * Go to definition and find uses: text matches at one commit in the clicked file's language, with the lines this
+	 * change touched marked. `from` is the clicked file and line.
+	 */
+	async lookupSymbol(
+		comparisonId: string,
+		name: string,
+		side: Side,
+		kind: SymbolKind,
+		from: SymbolFrom | null = null,
+	): Promise<SymbolLookup> {
 		const data = this.loaded(comparisonId)
 		const c = data.comparison
-		const found = await findSymbol(data.root, side === 'old' ? c.baseSha : c.headSha, name, side, kind)
+		const found = await findSymbol(data.root, side === 'old' ? c.baseSha : c.headSha, name, side, kind, from)
 		const byPath = new Map(
 			c.files.flatMap((f) => ((side === 'old' ? f.oldPath : f.newPath) ? [[(side === 'old' ? f.oldPath : f.newPath)!, f]] : [])),
 		)
 		const changed = new Map<string, Set<number>>() // file key → the lines it added (head) or removed (base)
-		for (const h of found.hits) {
+		for (const h of [...found.hits, ...(found.others ?? [])]) {
 			const f = byPath.get(h.path)
 			if (!f) continue
 			h.fileKey = f.key
@@ -2259,7 +2268,7 @@ export class ReviewService {
 			return { name: dotted, side, kind: 'definition', by: 'module', hits, truncated: files.length > hits.length }
 		}
 		const name = ref.parts[ref.parts.length - 1]
-		const found = await this.lookupSymbol(comparisonId, name, side, 'definition')
+		const found = await this.lookupSymbol(comparisonId, name, side, 'definition', { path: from, line: null })
 		const home = new Set(pythonModuleFiles(paths, from, { ...ref, parts: ref.parts.slice(0, -1), name: false }))
 		const inHome = found.hits.filter((h) => home.has(h.path))
 		return inHome.length ? { ...found, hits: inHome, truncated: false } : found
