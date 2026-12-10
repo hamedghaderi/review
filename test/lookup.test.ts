@@ -9,7 +9,7 @@ import { createAnthropicProvider } from '../src/main/ai/anthropic.ts'
 import type { FileSource } from '../src/main/ai/context.ts'
 import { createFakeProvider, emptyEvaluation, type FakeScript } from '../src/main/ai/fake.ts'
 import { createGeminiProvider } from '../src/main/ai/gemini.ts'
-import { createReviewTools, type ReviewTools } from '../src/main/ai/lookup.ts'
+import { createReviewTools, MAX_LOOKUP_CALLS, type ReviewTools } from '../src/main/ai/lookup.ts'
 import { createOpenAIChatProvider, createOpenAIResponsesProvider } from '../src/main/ai/openai.ts'
 import { FINAL_ANSWER, type ProviderRequest, type ReviewProvider } from '../src/main/ai/provider.ts'
 import { startRun, type RunnerOptions } from '../src/main/ai/runner.ts'
@@ -556,7 +556,7 @@ test('runner: the reviewer reads a caller and reports on the changed line; the r
 	assert.ok(run.coverage.lookups!.chars > 0)
 })
 
-test('runner: a request gets the lookups its riskiest file earns: 12 for high risk, 8 for medium', async () => {
+test('runner: lookups are not rationed by risk; only the runaway guard stops a request that keeps looking', async () => {
 	// Asks for one more lookup each time, until the request's limit is reached.
 	const greedy: FakeScript = (req) =>
 		req.tools!.exhausted()
@@ -564,10 +564,10 @@ test('runner: a request gets the lookups its riskiest file earns: 12 for high ri
 			: { tool_calls: [{ name: 'list_files', args: { directory: 'src' } }] }
 	const high = (await runReview(greedy, true)).run
 	assert.equal(high.coverage.files[0].risk?.level, 'high', 'a changed definition')
-	assert.equal(high.coverage.lookups?.calls, 12)
+	assert.equal(high.coverage.lookups?.calls, MAX_LOOKUP_CALLS)
 	const medium = (await runReview(greedy, true, true)).run
 	assert.equal(medium.coverage.files[0].risk?.level, 'medium', 'an edit inside the function')
-	assert.equal(medium.coverage.lookups?.calls, 8)
+	assert.equal(medium.coverage.lookups?.calls, MAX_LOOKUP_CALLS)
 })
 
 test('runner: with lookups turned off, no tools are offered and the prompt says so', async () => {

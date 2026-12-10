@@ -2,7 +2,7 @@ import type { ChangedFile, ChangeExplanation, PatchResult } from '../../shared/t
 import type { Background } from './background.ts'
 import type { ContextBatch } from './context.ts'
 import { hunkText } from './explain.ts'
-import type { LookupBudget, ReviewTools } from './lookup.ts'
+import type { ReviewTools } from './lookup.ts'
 import type { ProviderRequest } from './provider.ts'
 import { OVERVIEW_JSON_SCHEMA, OVERVIEW_SCHEMA_NAME, overviewSchema } from './schema.ts'
 
@@ -11,8 +11,6 @@ export const MAX_OVERVIEW_CHARS = 200_000
 const MAX_COMMITS_CHARS = 8000
 const MAX_COMMIT_BODY = 600
 const MAX_TEXT = 1200 // per string the model returns
-/** Lookups for one explanation: enough to open the files whose diff was left out, or a definition. */
-export const OVERVIEW_LOOKUPS: LookupBudget = { maxCalls: 8, maxChars: 40_000 }
 
 export const OVERVIEW_INSTRUCTIONS = `A developer is about to review a code change and cannot tell what it is for, even after reading its description. Explain it to them before they read the code.
 

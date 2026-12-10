@@ -1,6 +1,6 @@
 import type { Anchor, CodeMessage, Hunk, PatchResult, PrSnapshot } from '../../shared/types.ts'
 import type { ContextBatch } from './context.ts'
-import type { LookupBudget, ReviewTools } from './lookup.ts'
+import type { ReviewTools } from './lookup.ts'
 import type { ProviderRequest } from './provider.ts'
 import { EXPLAIN_JSON_SCHEMA, EXPLAIN_SCHEMA_NAME, explainSchema } from './schema.ts'
 
@@ -9,8 +9,6 @@ export const MAX_CODE_MESSAGES = 20
 const MAX_SELECTED_LINES = 400
 const MAX_ANSWER_CHARS = 6000
 const AROUND = 60 // lines of the file shown on each side of the selection
-/** Lookups for one question: enough to open a caller or a definition, not a review's worth. */
-export const EXPLAIN_LOOKUPS: LookupBudget = { maxCalls: 6, maxChars: 30_000 }
 
 export const EXPLAIN_INSTRUCTIONS = `A developer is reviewing a code change and selected some lines they want to understand. Answer their question about those lines.
 

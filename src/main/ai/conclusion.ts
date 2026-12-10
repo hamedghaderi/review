@@ -1,6 +1,5 @@
 import type { AiRun, ChangeExplanation, CodeMessage, Finding, FindingDecision } from '../../shared/types.ts'
 import type { ContextBatch, ContextFact } from './context.ts'
-import type { LookupBudget } from './lookup.ts'
 import { overviewInput, type OverviewContext } from './overview.ts'
 import type { ProviderRequest } from './provider.ts'
 import type { MergeScorePart } from '../../shared/types.ts'
@@ -14,11 +13,6 @@ const MAX_TEXT = 12_000 // per answer
 const MAX_WHY = 1000 // the merge score's reasons
 const MAX_FINDINGS = 40
 const MAX_HISTORY_CHARS = 40_000
-/**
- * Lookups for one conclusion or follow-up: more than other questions, because it talks about the whole change and the
- * developer can point it at any file.
- */
-export const CONCLUSION_LOOKUPS: LookupBudget = { maxCalls: 16, maxChars: 60_000 }
 
 // Only when the base branch moved under the pull request (issue #165). Never posted: the conclusion stays in the app.
 const STILL_WORTH = `## Still worth merging?

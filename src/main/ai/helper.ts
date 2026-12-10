@@ -1,6 +1,6 @@
 import type { Finding } from '../../shared/types.ts'
 import type { ContextBatch } from './context.ts'
-import type { LookupBudget, ReviewTools, ToolDefinition } from './lookup.ts'
+import type { ReviewTools, ToolDefinition } from './lookup.ts'
 import type { ProviderRequest } from './provider.ts'
 import { HELPER_JSON_SCHEMA, HELPER_SCHEMA_NAME, helperAnswerSchema } from './schema.ts'
 
@@ -11,8 +11,6 @@ import { HELPER_JSON_SCHEMA, HELPER_SCHEMA_NAME, helperAnswerSchema } from './sc
  * runner.ts); anything that judges a point or writes what is posted stays with the reviewers.
  */
 
-// One session reads at most about 30,000 tokens of code: far under the 100,000-token prompts where cheap models cost more.
-export const HELPER_BUDGET: LookupBudget = { maxCalls: 20, maxChars: 120_000 }
 export const MAX_HELPER_QUESTIONS = 12 // per review request: the helper is the cheap part, so it is not rationed hard
 // One question's answer, retries included: past this it counts as unanswered and the reviewer goes on. Kept well under
 // a CLI reviewer's whole-request limit, which also covers the time it waits on the helper.

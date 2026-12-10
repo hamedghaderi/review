@@ -35,7 +35,7 @@ import { createJourney, findingBeat, lookupBeat, verdictTone } from './journey.t
 import { createNotebook, settleSuspicions, SUSPICION_INSTRUCTIONS, SUSPICION_TOOL, type Notebook } from './suspicions.ts'
 import {
 	buildHelperRequest,
-	HELPER_BUDGET,
+	HELPER_INSTRUCTIONS,
 	HELPER_TIMEOUT_MS,
 	HELPER_TOOL,
 	MAX_HELPER_QUESTIONS,
@@ -89,7 +89,7 @@ import type { FactsResult } from './facts.ts'
 import {
 	addLookups,
 	emptyLookups,
-	LOOKUPS_BY_RISK,
+	lookupRoom,
 	LOOKUP_RESERVE,
 	mcpServers,
 	TOOL_DEFINITIONS,
@@ -499,7 +499,11 @@ export function startRun(
 		}
 		const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(options.helper?.timeoutMs ?? HELPER_TIMEOUT_MS)])
 		for (let attempt = 0; ; attempt++) {
-			const tools = input.tools!(HELPER_BUDGET, false) // no MCP tools: the helper only reads the repository
+			const l = h.provider.limits
+			const room =
+				capacityChars(l.contextWindow, outputBudget(l), HELPER_INSTRUCTIONS.length + JSON.stringify(TOOL_DEFINITIONS).length) -
+				question.length
+			const tools = input.tools!(lookupRoom(room), false) // no MCP tools: the helper only reads the repository
 			try {
 				const response = await h.provider.review(buildHelperRequest(question, tools), signal)
 				addUsage(response.usage, h)
@@ -1096,19 +1100,14 @@ export function startRun(
 	}
 
 	/**
-	 * What one request may look up: calls and characters by the riskiest file it carries, never more characters than
-	 * are left of the member's context window after the request itself (every lookup result stays in the conversation).
-	 * Null when too little is left.
+	 * What one request may look up: what is left of the member's context window after the request itself (every lookup
+	 * result stays in the conversation). Null when too little is left.
 	 */
 	function lookupBudget(batch: ContextBatch, w: Worker): LookupBudget | null {
 		const l = w.provider.limits
 		const room =
 			capacityChars(l.contextWindow, outputBudget(l), w.instructions.length + toolChars + background.chars + imageChars) - batch.chars
-		const levels = batch.fileKeys.map((k) => run.coverage.files.find((f) => f.fileKey === k)?.risk?.level)
-		// Files without a rating (older runs) count as high, the full budget they had before.
-		const level = levels.some((x) => x === 'high' || x === undefined) ? 'high' : levels.includes('medium') ? 'medium' : 'low'
-		const budget = LOOKUPS_BY_RISK[level]
-		return room < 2000 ? null : { maxCalls: budget.maxCalls, maxChars: Math.min(budget.maxChars, room) }
+		return room < 2000 ? null : lookupRoom(room)
 	}
 
 	/** The evidence the app found for a finding, checked when it arrives; the model never writes it. */
@@ -1680,7 +1679,7 @@ export function startRun(
 				lookups && input.tools && room >= 2000
 					? lookupTools(
 							w.id,
-							{ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) },
+							lookupRoom(room),
 							false, // no MCP tools: what it says may be posted in a thread
 						)
 					: undefined
@@ -1747,14 +1746,7 @@ export function startRun(
 			const l = w.provider.limits
 			// The bot's claim is checked like a blocking finding: the full lookup budget, never more than the window has left.
 			const room = capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + toolChars) - draft.input.length
-			const tools =
-				lookups && input.tools && room >= 2000
-					? lookupTools(
-							w.id,
-							{ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) },
-							external !== null,
-						)
-					: undefined
+			const tools = lookups && input.tools && room >= 2000 ? lookupTools(w.id, lookupRoom(room), external !== null) : undefined
 			try {
 				const response = await w.provider.review(
 					buildBotClaimRequest(t, under?.excerpt.text ?? null, under?.facts ?? [], tools),
@@ -1819,14 +1811,7 @@ export function startRun(
 			const l = w.provider.limits
 			// A risky file's decision is worth reading for: the full lookup budget, never more than the window has left.
 			const room = capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + toolChars) - draft.input.length
-			const tools =
-				lookups && input.tools && room >= 2000
-					? lookupTools(
-							w.id,
-							{ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) },
-							external !== null,
-						)
-					: undefined
+			const tools = lookups && input.tools && room >= 2000 ? lookupTools(w.id, lookupRoom(room), external !== null) : undefined
 			try {
 				const response = await w.provider.review(buildNearMissRequest(c, excerpt, facts, tools, levels, said), controller.signal)
 				addUsage(response.usage, w)
@@ -1907,14 +1892,7 @@ export function startRun(
 			const l = w.provider.limits
 			// Lookups get the full budget: a blocking finding is worth reading for. Never more than the window has left.
 			const room = capacityChars(l.contextWindow, outputBudget(l), draft.instructions.length + toolChars) - draft.input.length
-			const tools =
-				lookups && input.tools && room >= 2000
-					? lookupTools(
-							w.id,
-							{ maxCalls: LOOKUPS_BY_RISK.high.maxCalls, maxChars: Math.min(LOOKUPS_BY_RISK.high.maxChars, room) },
-							external !== null,
-						)
-					: undefined
+			const tools = lookups && input.tools && room >= 2000 ? lookupTools(w.id, lookupRoom(room), external !== null) : undefined
 			try {
 				const response = await w.provider.review(buildVerifyRequest(f, excerpt?.text ?? null, facts, tools), controller.signal)
 				addUsage(response.usage, w)

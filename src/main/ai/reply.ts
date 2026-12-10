@@ -1,7 +1,7 @@
 import type { BotThreadCheck, DiscussionThread, Finding, PatchResult, PrSnapshot } from '../../shared/types.ts'
 import type { ContextBatch } from './context.ts'
 import { hunkText, near } from './explain.ts'
-import type { LookupBudget, ReviewTools } from './lookup.ts'
+import type { ReviewTools } from './lookup.ts'
 import { fencedStyle, VOICE_HABITS } from './prompt.ts'
 import type { ProviderRequest } from './provider.ts'
 import { REPLY_JSON_SCHEMA, REPLY_SCHEMA_NAME, replySchema } from './schema.ts'
@@ -9,8 +9,6 @@ import { REPLY_JSON_SCHEMA, REPLY_SCHEMA_NAME, replySchema } from './schema.ts'
 const MAX_REPLY_CHARS = 4000
 const MAX_COMMENT_CHARS = 4000 // per comment in the thread
 const AROUND = 40 // lines of the file shown on each side of the thread's lines
-/** Lookups for one reply: enough to open a caller or a definition, as for a question about code. */
-export const REPLY_LOOKUPS: LookupBudget = { maxCalls: 6, maxChars: 30_000 }
 
 export const REPLY_INSTRUCTIONS = `A developer reviewed a code change and left a comment on GitHub. Someone answered in the thread, often with a question back ("do you agree?", "what would you suggest?"). Draft the developer's next reply. The developer will read and edit it before posting.
 
