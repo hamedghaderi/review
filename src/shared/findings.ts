@@ -12,6 +12,7 @@ import type {
 	Review,
 	ReviewComment,
 	Severity,
+	TakenBackComment,
 	TestPattern,
 } from './types.ts'
 
@@ -121,20 +122,34 @@ function carriedComment(finding: Finding, byId: Map<string, Finding>): string | 
 
 /**
  * The review without the comments and drafts a finding was added as, so an added finding can still be dismissed (and
- * remembered by later runs) until it is on GitHub. Null when one of them is already there: dismissing would leave it up.
+ * remembered by later runs) until it is on GitHub, with the comment it had for Restore to put back. Null when one of
+ * them is already there: dismissing would leave it up.
+ * shortcut: keeps the first comment's latest text only, not where it was moved to; enough unless one finding gets
+ * several comments.
  */
-export function takeBackFinding(review: Review, roots: Map<string, string>, finding: Finding, byId: Map<string, Finding>): Review | null {
+export function takeBackFinding(
+	review: Review,
+	roots: Map<string, string>,
+	finding: Finding,
+	byId: Map<string, Finding>,
+): { review: Review; comment: TakenBackComment | null } | null {
 	const carried = carriedComment(finding, byId)
 	let out = review
+	let comment: TakenBackComment | null = null
 	// Each pass removes what the link found, so this ends.
 	for (let link = findingLink(out, roots, finding, carried); link; link = findingLink(out, roots, finding, carried)) {
 		const c = link.comment
 		if (c && (out.publication?.comments[c.id] || c.carried?.published)) return null
-		out = c
-			? { ...out, comments: out.comments.filter((x) => x.id !== c.id), drafts: out.drafts.filter((d) => d.commentId !== c.id) }
-			: { ...out, drafts: out.drafts.filter((d) => d !== link!.draft) }
+		if (c) {
+			const edit = out.drafts.find((d) => d.commentId === c.id)
+			comment ??= edit ? { body: edit.body, saved: false } : { body: c.body, saved: true }
+			out = { ...out, comments: out.comments.filter((x) => x.id !== c.id), drafts: out.drafts.filter((d) => d.commentId !== c.id) }
+		} else {
+			comment ??= { body: link.draft!.body, saved: false }
+			out = { ...out, drafts: out.drafts.filter((d) => d !== link!.draft) }
+		}
 	}
-	return out
+	return { review: out, comment: comment?.body.trim() ? comment : null }
 }
 
 /** How each level is shown in the app and in posted comments. */
