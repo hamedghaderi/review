@@ -1782,7 +1782,14 @@ export interface FindingDecision {
 	decidedAt: string
 	reason?: DismissReason | null // dismissed: why; told to later runs of the same pull request or branch
 	note?: string | null // dismissed: the reviewer's own words, e.g. where it is handled
+	comment?: TakenBackComment // dismissed after it was added: the comment it had, put back on Restore
 	history?: Array<Omit<FindingDecision, 'history'>> // earlier decisions on this finding, oldest first
+}
+
+/** An added finding's comment as it was when the finding was dismissed: its latest text, and whether it was saved. */
+export interface TakenBackComment {
+	body: string
+	saved: boolean // a saved comment, else a draft not saved yet
 }
 
 export const DISMISS_REASONS = ['wrong', 'not-worth-it', 'handled-elsewhere', 'intended'] as const

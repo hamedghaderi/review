@@ -3193,19 +3193,26 @@ export function App() {
 																}
 																askModelPicker={askModelPicker}
 																onDismiss={(f, reason, note) => {
-																	// An added finding not yet on GitHub: its comment and drafts go, so the dismissal counts.
-																	const kept = takeBackFinding(review, roots, f, findingsById) ?? review
+																	// An added finding not yet on GitHub: its comment and drafts go, so the dismissal counts, and
+																	// the comment is kept on the decision for Restore.
+																	const kept = takeBackFinding(review, roots, f, findingsById)?.review ?? review
 																	if (activeDraftId && !kept.drafts.some((d) => d.id === activeDraftId)) setActiveDraftId(null)
-																	change((r) =>
-																		ops.setFindingDecision(takeBackFinding(r, roots, f, findingsById) ?? r, f.id, 'dismissed', {
+																	change((r) => {
+																		const taken = takeBackFinding(r, roots, f, findingsById)
+																		return ops.setFindingDecision(taken?.review ?? r, f.id, 'dismissed', {
 																			reason,
 																			note: note?.trim() || null,
-																		}),
-																	)
+																			comment: taken?.comment ?? null,
+																		})
+																	})
 																	if (selectedFinding?.id === f.id) setSelectedFinding(null)
 																}}
 																onNote={(f, note) => change((r) => ops.setDismissNote(r, f.id, note))}
-																onRestore={(f) => change((r) => ops.setFindingDecision(r, f.id, 'open'))}
+																onRestore={(f) => {
+																	const res = ops.restoreFinding(review, f, roots)
+																	change(() => res.review)
+																	if (res.draftId) setActiveDraftId(res.draftId)
+																}}
 																onOpenNotes={() => openSettings('notes')}
 															/>
 														</>
