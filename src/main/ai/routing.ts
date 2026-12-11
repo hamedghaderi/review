@@ -20,6 +20,8 @@ const APPLIES: Record<string, (kind: FileKind, risk: FileRisk | undefined) => bo
 	'breaking-change': (k) => k === 'code' || k === 'other' || k === 'lock',
 	'file-split': (k) => k === 'code',
 	'over-engineered': (k) => k === 'code',
+	// Product text also lives in templates and translation files.
+	'explained-not-fixed': (k) => k === 'code' || k === 'other',
 	convention: (k) => k === 'code',
 	'misleading-name': (k) => k === 'code',
 	'test-value': (k) => k === 'test',

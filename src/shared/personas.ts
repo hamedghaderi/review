@@ -23,6 +23,7 @@ export const REVIEW_PERSONAS = [
 		rules: [
 			'file-split',
 			'over-engineered',
+			'explained-not-fixed',
 			'misleading-name',
 			'residue-1',
 			'residue-2',
@@ -35,6 +36,7 @@ export const REVIEW_PERSONAS = [
 - "file-split": for each touched file, state its one responsibility in a sentence before the change and after. If the second sentence needs "and" for something the first did not have, check the rule.
 - "misleading-name": read every name the change adds, and every doc comment on code it changes, as a promise, and check the code keeps it (side effects, units, booleans, return values, errors).
 - "over-engineered": for every new abstraction, option or layer, find what uses more than one case of it.
+- "explained-not-fixed": for every warning, hint, tooltip or confirmation the change adds, ask what behaviour it is there for, and whether changing that behaviour would make it unnecessary.
 - "residue": a comment should say why; one that restates the line is residue (signature 1). Look for code nothing reads (signature 4).
 A long function, many parameters, a short or vague name, or a missing abstraction is not a finding on its own. Only the rules above decide.`,
 	},

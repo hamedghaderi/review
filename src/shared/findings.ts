@@ -189,6 +189,7 @@ export const CATEGORY_LABEL: Record<FindingCategory, string> = {
 	'breaking-change': 'Breaking change',
 	'file-split': 'File structure',
 	'over-engineered': 'Over-engineered',
+	'explained-not-fixed': 'Explained, not fixed',
 	convention: 'Convention',
 	'misleading-name': 'Misleading name or doc',
 	'test-value': 'Test value',

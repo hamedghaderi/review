@@ -429,6 +429,10 @@ function checkPolicy(
 		// A dependency that is slow or down rarely breaks the change's own case (issue #277).
 		severity = 'should_fix'
 		adjusted = 'Lowered to should fix: a call that fails badly when its dependency is slow or down does not block on its own.'
+	} else if (severity === 'blocking' && f.category === 'explained-not-fixed') {
+		// A design judgment, not a defect (issue #424).
+		severity = 'should_fix'
+		adjusted = 'Lowered to should fix: text that explains a behaviour instead of changing it is a design choice, so it does not block.'
 	} else if (severity === 'blocking' && !f.disproof?.trim()) {
 		severity = 'should_fix'
 		adjusted = 'Lowered to should fix: a blocking finding needs a check that would prove it false, and none was given.'
@@ -490,7 +494,7 @@ const SEVERITY_RANK: Record<string, number> = {
 	low: 6,
 }
 
-type Budget = 'defect' | 'performance' | 'resilience' | 'structure' | 'convention' | 'naming' | 'tests' | 'residue' | 'drift'
+type Budget = 'defect' | 'performance' | 'resilience' | 'explained' | 'structure' | 'convention' | 'naming' | 'tests' | 'residue' | 'drift'
 export function budgetOf(c: FindingCategory | undefined): Budget {
 	if (c === 'drift') return 'drift'
 	if (c === 'file-split' || c === 'over-engineered') return 'structure'
@@ -498,6 +502,7 @@ export function budgetOf(c: FindingCategory | undefined): Budget {
 	if (c === 'misleading-name') return 'naming'
 	if (c === 'performance') return 'performance'
 	if (c === 'resilience') return 'resilience'
+	if (c === 'explained-not-fixed') return 'explained'
 	return c === 'convention' ? 'convention' : c === 'residue' ? 'residue' : 'defect'
 }
 
@@ -506,6 +511,7 @@ export const BUDGETS = {
 	defect: { perFile: 3, total: 10 },
 	performance: { perFile: 2, total: 3 },
 	resilience: { perFile: 2, total: 3 },
+	explained: { perFile: 1, total: 2 },
 	structure: { perFile: 2, total: 2 },
 	convention: { perFile: 3, total: 3 },
 	naming: { perFile: 2, total: 3 },
@@ -547,6 +553,7 @@ const BUDGET_LABEL: Record<Budget, string> = {
 	defect: 'line findings',
 	performance: 'performance findings',
 	resilience: 'resilience findings',
+	explained: 'explained-not-fixed findings',
 	structure: 'structural findings',
 	convention: 'convention findings',
 	naming: 'misleading-name findings',
