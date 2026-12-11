@@ -125,6 +125,7 @@ export const RULE_LABEL: Record<StoredRule, string> = {
 	'breaking-change': 'Breaking changes for callers',
 	'file-split': 'File takes on a second job',
 	'over-engineered': 'Machinery for requirements that do not exist',
+	'explained-not-fixed': 'Words added to cover a behaviour a change could fix',
 	convention: 'Differs from how the codebase does it (e.g. untranslated text)',
 	'misleading-name': 'Names and doc comments that say something the code does not do',
 	'test-value': 'Tests that cannot catch the bug they are for',
@@ -1146,6 +1147,7 @@ function NearMissVerdict({ check, run }: { check: NearMissCheck; run: AiRun }) {
 const RULE_GROUPS: Array<{ title: string; rules: Array<ReviewRule> }> = [
 	{ title: 'Defects', rules: ['bug', 'invariant', 'security', 'error-handling', 'performance', 'resilience', 'breaking-change', 'drift'] },
 	{ title: 'Structure', rules: ['file-split', 'over-engineered'] },
+	{ title: 'Design', rules: ['explained-not-fixed'] },
 	{ title: 'Conventions', rules: ['convention', 'misleading-name'] },
 	{ title: 'Tests', rules: ['test-value'] },
 	{ title: 'Leftover code', rules: ['residue-1', 'residue-2', 'residue-3', 'residue-4', 'residue-5', 'residue-6'] },

@@ -22,6 +22,7 @@ export const modelFindingSchema = z.object({
 			'breaking-change',
 			'file-split',
 			'over-engineered',
+			'explained-not-fixed',
 			'convention',
 			'misleading-name',
 			'test-value',

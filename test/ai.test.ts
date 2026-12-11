@@ -1034,7 +1034,7 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-10.1')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-11.1')
 	// An answer is judged by its reason: a loosely worded sentence does not reopen a point whose reason still holds.
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the reason they gave, not its exact wording'))
 	// An answer is weighed by whether its claims hold in the code, likelihood and impact included; yours decides a choice (issue #403).
@@ -2257,6 +2257,7 @@ test('convention findings have their own budget, and saved teams take on the con
 		'test-value',
 		'misleading-name',
 		'drift',
+		'explained-not-fixed',
 	])
 	assert.deepEqual(
 		settings.teams[0].members.find((m) => m.id === 'defects')!.rules,
@@ -2265,7 +2266,7 @@ test('convention findings have their own budget, and saved teams take on the con
 	)
 	assert.deepEqual(
 		settings.teams[1].members[0].rules,
-		['bug', 'convention', 'test-value', 'misleading-name', 'performance', 'drift', 'resilience', 'invariant'],
+		['bug', 'convention', 'test-value', 'misleading-name', 'performance', 'drift', 'resilience', 'invariant', 'explained-not-fixed'],
 		'no callers member: the first member',
 	)
 })
@@ -4467,6 +4468,41 @@ test('resilience: its own rule and budget, never blocking, and the prompt keeps 
 		'at most 2 resilience findings per file and 3 per review; never a bug',
 	)
 	assert.match(b.held[0].heldBack!, /2 resilience findings per file/)
+})
+
+test('explained-not-fixed: its own rule and budget, never blocking, docs files left out', async () => {
+	const { applyBudget } = await import('../src/main/ai/findings.ts')
+	const { reviewerInstructions } = await import('../src/main/ai/prompt.ts')
+	const prompt = reviewerInstructions(undefined, true)
+	assert.match(prompt, /- "explained-not-fixed": the change adds text people read in the product/)
+	assert.match(prompt, /an undo instead of a confirmation/)
+	assert.match(prompt, /Docs files \(README, guides\) are never findings/)
+	assert.match(prompt, /over-engineered, explained-not-fixed, convention,/)
+
+	const { comp, srcs } = sources()
+	const batch = buildContext(comp, srcs, LIMITS).batches[0]
+	const r = validateBatchOutput(
+		out([finding({ category: 'explained-not-fixed', title: 'Warning covers a bad default' })]),
+		batch,
+		comp,
+		'r',
+	)
+	assert.deepEqual(
+		r.findings.map((f) => [f.title, f.severity]),
+		[['Warning covers a bad default', 'should_fix']],
+	)
+	assert.match(r.findings[0].adjusted!, /^Lowered to should fix: text that explains a behaviour instead of changing it/)
+
+	const text = (i: number, file = `e${i}.ts`) =>
+		({ id: `e${i}`, category: 'explained-not-fixed', severity: 'should_fix', anchor: { fileKey: file } }) as unknown as Finding
+	const bug = { id: 'b', category: 'bug', severity: 'should_fix', anchor: { fileKey: 'a.ts' } } as unknown as Finding
+	const b = applyBudget([], [text(1, 'a.ts'), text(2, 'a.ts'), text(3), text(4), bug])
+	assert.deepEqual(
+		b.kept.map((x) => x.id),
+		['e1', 'e3', 'b'],
+		'at most 1 per file and 2 per review; never a bug',
+	)
+	assert.match(b.held[0].heldBack!, /1 explained-not-fixed findings per file/)
 })
 
 test('misleading-name covers doc comments a changed line made false, never incomplete ones', async () => {

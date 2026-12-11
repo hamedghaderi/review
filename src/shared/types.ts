@@ -1135,6 +1135,7 @@ export type FindingCategory =
 	| 'breaking-change'
 	| 'file-split'
 	| 'over-engineered'
+	| 'explained-not-fixed' // since reviewer-2026-12-11.1: words added to cover a behaviour a change could fix (issue #424)
 	| 'convention'
 	| 'misleading-name'
 	| 'test-value'
@@ -1166,6 +1167,7 @@ export const REVIEW_RULES = [
 	'breaking-change',
 	'file-split',
 	'over-engineered',
+	'explained-not-fixed',
 	'convention',
 	'misleading-name',
 	'test-value',
@@ -1232,7 +1234,7 @@ export const DEFAULT_TEAM_ROLES: ReadonlyArray<{ id: string; role: string; rules
 	{
 		id: 'callers',
 		role: 'Callers & structure',
-		rules: ['breaking-change', 'file-split', 'over-engineered', 'convention', 'misleading-name', 'drift'],
+		rules: ['breaking-change', 'file-split', 'over-engineered', 'explained-not-fixed', 'convention', 'misleading-name', 'drift'],
 	},
 	{
 		id: 'tests',
