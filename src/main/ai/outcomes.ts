@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { findingRoots, findingState } from '../../shared/findings.ts'
+import { findingLink, findingRoots, findingState } from '../../shared/findings.ts'
 import type {
 	AiTextFeature,
 	AiTextRow,
@@ -181,6 +181,26 @@ function decided(p: Problem, roots: Map<string, Map<string, string>>, byId: Map<
 	return newest?.status === 'dismissed' ? { dismissed: newest.reason ?? 'unspecified' } : 'undecided'
 }
 
+/**
+ * Whether you asked the AI about the problem before you first decided on it (issue #425). The first decision is the
+ * earliest dismissal or other decision on any of its findings, or the comment made from one.
+ * shortcut: a draft not yet saved as a comment has only its last-edit time, so a question asked after accepting but
+ * before that edit counts; drafts are short-lived, revisit if the counts look high.
+ */
+function askedFirst(p: Problem, roots: Map<string, Map<string, string>>): boolean {
+	const times: Array<string> = []
+	for (const o of p.occurrences) {
+		for (const d of [o.review.findingDecisions[o.finding.id], o.finding.carried?.decision, o.finding.previous?.decision])
+			for (const x of [...((d as FindingDecision | undefined)?.history ?? []), ...(d ? [d] : [])])
+				if (x.status !== 'open') times.push(x.decidedAt)
+		const link = findingLink(o.review, roots.get(o.review.id)!, o.finding)
+		const made = link?.comment?.createdAt ?? link?.draft?.updatedAt
+		if (made) times.push(made)
+	}
+	const first = times.sort()[0]
+	return p.occurrences.some((o) => o.finding.thread?.some((m) => m.role === 'you' && (!first || m.at < first)))
+}
+
 // Most severe first, like the findings list; levels from before FINDING_LEVELS (high, medium, low) go last.
 const levelOrder = (l: Severity): number => {
 	const i = (FINDING_LEVELS as ReadonlyArray<string>).indexOf(l)
@@ -197,6 +217,7 @@ function emptyCounts(): OutcomeCounts {
 		fixed: 0,
 		checked: 0,
 		likelyWrong: 0,
+		askedFirst: 0,
 		reproduced: 0,
 		followed: 0,
 		reverted: 0,
@@ -299,8 +320,10 @@ export function summarizeOutcomes(
 			const verified = [...p.occurrences]
 				.sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
 				.find((o) => o.finding.verification && !o.finding.verification.error)?.finding.verification
+			const asked = (state === 'accepted' || typeof state === 'object') && askedFirst(p, roots)
 			const add = (c: OutcomeCounts): void => {
 				c.raised++
+				if (asked) c.askedFirst++
 				if (state === 'accepted') c.accepted++
 				else if (state === 'auto') c.auto++
 				else if (state === 'undecided') c.undecided++

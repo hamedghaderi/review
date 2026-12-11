@@ -187,6 +187,9 @@ function Table({
 								Not worth fixing
 							</th>
 						)}
+						<th className="num" title="Accepted or dismissed after you asked the AI about it: the finding didn't explain itself">
+							Asked first
+						</th>
 						<th className="num" title="Neither accepted nor dismissed. Not counted in the rates.">
 							Undecided
 						</th>
@@ -250,6 +253,9 @@ function Table({
 										<Rate n={c.dismissed['not-worth-it']} c={c} min={min} />
 									</td>
 								)}
+								<td className="num">
+									<Rate n={c.askedFirst} c={c} min={min} />
+								</td>
 								<td className="num">{c.undecided + c.auto}</td>
 								<td className="num">{c.fixed}</td>
 								<td className="num">

@@ -2107,7 +2107,7 @@ export interface OutcomeFilter {
 
 /**
  * What became of the problems raised, each counted once however many runs, snapshots or team members raised it.
- * accepted + dismissed + undecided + auto = raised; fixed, checked, likelyWrong and reproduced overlap with those.
+ * accepted + dismissed + undecided + auto = raised; fixed, checked, likelyWrong, reproduced and askedFirst overlap with those.
  */
 export interface OutcomeCounts {
 	raised: number
@@ -2118,6 +2118,7 @@ export interface OutcomeCounts {
 	fixed: number // probably fixed: gone in a later snapshot after its lines changed
 	checked: number // double-checked (after the run, or with Verify)
 	likelyWrong: number // the newest double-check said likely wrong
+	askedFirst: number // accepted or dismissed after you asked the AI about it (issue #425): it didn't explain itself
 	reproduced: number // a failing test was written for it
 	followed: number // its pull request merged and its lines were followed past the merge (not "unknown")
 	reverted: number // the pull request was reverted on those lines

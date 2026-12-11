@@ -349,3 +349,35 @@ test('outcomes: after merge, a problem takes its strongest result across re-runs
 	)
 	assert.equal(s.followedAt, '2026-10-22T00:00:00Z')
 })
+
+test('outcomes: asked first counts findings you asked the AI about before your first decision (issue #425)', () => {
+	const ask = (at: string) => ({ thread: [{ id: `q${at}`, role: 'you' as const, text: 'what do you mean?', at }] })
+	const runs = [
+		run('run1', [
+			finding('before-dismiss', ask('2026-10-20T12:00:00Z')),
+			finding('after-dismiss', ask('2026-10-22T00:00:00Z')),
+			finding('before-accept', { ...ask('2026-10-20T12:00:00Z'), category: 'convention' }),
+			finding('undecided', ask('2026-10-20T12:00:00Z')),
+			finding('reopened', ask('2026-10-20T12:00:00Z')),
+		]),
+		run('auto', [finding('auto', ask('2026-10-20T12:00:00Z'))], { auto: true }),
+	]
+	const rev = review('rev1', {
+		comments: [{ ...comment('before-accept'), createdAt: '2026-10-21T00:00:00Z' }, comment('auto')],
+		findingDecisions: {
+			'before-dismiss': dismissed('wrong'),
+			'after-dismiss': dismissed('wrong'),
+			// First dismissed before the question, restored, then dismissed again after it: the first decision counts.
+			reopened: { ...dismissed('intended'), history: [dismissed('intended', '2026-10-20T11:00:00Z')] },
+		},
+	})
+	const s = summarizeOutcomes([repo([rev], { rev1: runs })], ALL, NOW)
+	assert.equal(s.total.askedFirst, 2, 'only before-dismiss and before-accept')
+	assert.deepEqual(
+		s.rules.map((r) => [r.key, r.counts.askedFirst]),
+		[
+			['bug', 1],
+			['convention', 1],
+		],
+	)
+})
