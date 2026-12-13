@@ -193,7 +193,7 @@ import {
 	type WatchedPr,
 } from '../shared/inbox.ts'
 import type { MyReview } from '../shared/prStack.ts'
-import { notesKeyOf, type ReviewStore, type StoreData } from './store.ts'
+import { notesKeyOf, type RepoState, type ReviewStore, type StoreData } from './store.ts'
 import { applyGroups, bucketsToCheck, collectDismissals, draftInputFor, freeDismissals } from './notePatterns.ts'
 
 import { aiStartScope, anchor, reviewUpdate } from './validate.ts'
@@ -2465,31 +2465,36 @@ export class ReviewService {
 	/**
 	 * Clears the AI findings of the review's pull request or branch, on every snapshot of it, so the next run starts
 	 * fresh: nothing to repeat, carry over or compare with, and no dismissals or open questions handed to the reviewer.
-	 * The runs go, with the decisions, conclusions and not yet posted comments made from them (see withoutFindings), so
-	 * Outcomes no longer counts them. Comments already on GitHub, reviewer notes and the runs on single commits stay.
+	 * The runs go, those on its single commits too (a commit-by-commit review would reuse them), with the decisions,
+	 * conclusions and not yet posted comments made from them (see withoutFindings), so Outcomes no longer counts them.
+	 * Comments already on GitHub and reviewer notes stay.
 	 */
 	async clearFindings(reviewId: string): Promise<Review> {
 		const c = this.loaded(reviewId).comparison
 		const key = targetKey(targetOf(c))
 		const same = (r: Review): boolean => r.id === c.id || targetKey(targetOf(r)) === key
-		const snapshots = Object.values(this.store.read().repos[c.repoId]?.reviews ?? {}).filter(same)
-		this.ai?.forget(
-			c.repoId,
-			snapshots.map((r) => r.id),
-		)
+		// Where its runs are stored: under each snapshot, and under each of its commits (see commitRunKey).
+		const runKeys = (repo: RepoState): Array<string> => [
+			...Object.values(repo.reviews)
+				.filter(same)
+				.map((r) => r.id),
+			...Object.keys(repo.aiRuns).filter((k) => k.startsWith('commit:') && repo.aiRuns[k].some((r) => r.commitOf?.target === key)),
+		]
+		const before = this.store.read().repos[c.repoId]
+		if (before) this.ai?.forget(c.repoId, runKeys(before))
 		await this.store.update((d) => {
 			const repo = d.repos[c.repoId]
 			if (!repo) return
-			const reviews = Object.values(repo.reviews).filter(same)
-			const findings = new Set(reviews.flatMap((r) => (repo.aiRuns[r.id] ?? []).flatMap((run) => run.findings.map((f) => f.id))))
-			for (const next of withoutFindings(reviews, findings)) {
+			const keys = runKeys(repo)
+			const findings = new Set(keys.flatMap((k) => (repo.aiRuns[k] ?? []).flatMap((run) => run.findings.map((f) => f.id))))
+			for (const next of withoutFindings(Object.values(repo.reviews).filter(same), findings)) {
 				const r = repo.reviews[next.id]
 				Object.assign(r, { comments: next.comments, drafts: next.drafts, findingDecisions: next.findingDecisions })
 				delete r.conclusion
 				if (r.prepared) r.prepared = null
-				delete repo.aiRuns[r.id]
 				this.unseenComments.delete(r.id)
 			}
+			for (const k of keys) delete repo.aiRuns[k]
 		})
 		const stored = this.store.read().repos[c.repoId]?.reviews[c.id]
 		if (!stored) throw new AppFail('not-found', 'This review is not open.')

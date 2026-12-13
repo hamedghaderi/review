@@ -137,6 +137,11 @@ test('commit review: kept for the pull request or branch, so a later snapshot re
 		findingDecisions: { [f.id]: { status: 'dismissed', decidedAt: '2026-11-09T10:00:00.000Z' } },
 	})
 	assert.equal(w.store.read().repos[w.repoId].reviews[next.id].findingDecisions[f.id].status, 'dismissed')
+
+	// Clear findings forgets the commits' reviews too, or reviewing commit by commit again would reuse them.
+	const cleared = await w.svc.clearFindings(next.id)
+	assert.deepEqual(w.svc.commitRuns(next.id), {})
+	assert.deepEqual(cleared.findingDecisions, {})
 })
 
 test('commit review: a head you reviewed earlier, even a merge, says how far along the commits you got', async () => {

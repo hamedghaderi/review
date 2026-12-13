@@ -1244,7 +1244,7 @@ export function App() {
 	const clearFindings = async (): Promise<void> => {
 		if (!comparison) return
 		const ok = window.confirm(
-			`Clear the AI findings of this ${comparison.pr ? 'pull request' : 'branch'}?\n\nEvery AI review of it goes, on all its snapshots, with your decisions on the findings, the conclusion, and the comments added from findings that are not on GitHub yet. Outcomes stops counting them. The next AI review starts fresh. This can’t be undone.`,
+			`Clear the AI findings of this ${comparison.pr ? 'pull request' : 'branch'}?\n\nEvery AI review of it goes, on all its snapshots and commits, with your decisions on the findings, the conclusion, and the comments added from findings that are not on GitHub yet. Outcomes stops counting them. The next AI review starts fresh. This can’t be undone.`,
 		)
 		if (!ok) return
 		await persist()
@@ -1906,6 +1906,7 @@ export function App() {
 	const commitRuns = useCommitRuns(
 		steppable && comparison ? comparison.id : null,
 		steppable && comparison ? targetKey(targetOf(comparison)) : null,
+		clearedAt, // findings cleared: the commits' reviews went too
 	)
 	const commitChecks = useCommitChecks(steppable && comparison ? comparison.id : null, loaded?.review.commitChecks, commitsHere)
 	/** Shows one commit on its own, or all the review's changes for null. */

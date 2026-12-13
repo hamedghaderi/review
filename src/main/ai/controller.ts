@@ -388,12 +388,13 @@ export class AiController {
 	}
 
 	/**
-	 * Makes way for clearing these reviews' findings: refuses while one of them has a run going, stops the members a
-	 * finished run did not wait for, and from now on drops what a late answer about one of their runs would store.
+	 * Makes way for clearing the findings stored under these keys (review ids and commit run keys): refuses while one of
+	 * them has a run going, and stops the members a finished run did not wait for. Only the ids of their runs are kept,
+	 * until the app quits, so a late answer about one cannot store it again; nothing of them reaches a later run.
 	 */
-	forget(repoId: string, reviewIds: Array<string>): void {
-		for (const id of reviewIds) this.assertIdle(id)
-		for (const id of reviewIds) {
+	forget(repoId: string, runKeys: Array<string>): void {
+		for (const id of runKeys) this.assertIdle(id)
+		for (const id of runKeys) {
 			this.lingering.get(id)?.handle.cancel('its findings were cleared')
 			for (const r of this.runsFor(repoId, id)) this.cleared.add(r.id)
 		}

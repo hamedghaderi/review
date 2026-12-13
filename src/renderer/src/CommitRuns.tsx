@@ -7,7 +7,7 @@ import { BlockMark } from './BlockMark.tsx'
  * The AI runs on a review's commits (one commit at a time, from the walkthrough), by commit SHA. They are kept apart
  * from the review's own runs, and arrive through the same run updates with `commitOf` set.
  */
-export function useCommitRuns(reviewId: string | null, target: string | null) {
+export function useCommitRuns(reviewId: string | null, target: string | null, refresh?: unknown) {
 	const [runs, setRuns] = useState<Record<string, Array<AiRun>>>({})
 	const [errors, setErrors] = useState<Record<string, { message: string; overBudget: boolean }>>({})
 	const [skipped, setSkipped] = useState<Record<string, string>>({}) // commits not reviewed: why
@@ -26,7 +26,7 @@ export function useCommitRuns(reviewId: string | null, target: string | null) {
 			if (r.ok) setRuns(r.value)
 			setLoaded(reviewId)
 		})
-	}, [reviewId])
+	}, [reviewId, refresh])
 	useEffect(
 		() =>
 			window.review.onAiRunUpdate((run) => {
