@@ -52,7 +52,7 @@ import type { ContextBatch, ContextExcerpt, ContextFact, ContextLimits, ContextP
 import { capacityChars, CHARS_PER_TOKEN, fitToModel, packContext, prepareChange, settleFiles } from './context.ts'
 import { originalLineUrl } from '../takeover.ts'
 import {
-	applyBudget,
+	holdRepeats,
 	findingKey,
 	InvalidOutputError,
 	isDuplicate,
@@ -926,7 +926,7 @@ export function startRun(
 
 	/**
 	 * Adds one response to the run. Each member owns its rules, so the same problem from two members is merged, not
-	 * repeated. Returns the new findings it lists (not duplicates, not held back over a limit).
+	 * repeated. Returns the new findings it lists (not duplicates, not held back).
 	 */
 	function merge(value: ReturnType<typeof validateBatchOutput>, w: Worker, batchIndex: number): Array<Finding> {
 		const fresh: Array<Finding> = []
@@ -945,9 +945,10 @@ export function startRun(
 				run.rejected.push({ title: f.title, excerptId: f.excerptId, reason: `Same problem as "${dup.title}", also reported by ${w.role}` })
 			} else run.rejected.push({ title: f.title, excerptId: f.excerptId, reason: `Duplicate of "${dup.title}"` })
 		}
-		// Findings over a limit are kept (so decisions and comment links stay valid) but marked, not listed as open.
-		const budget = applyBudget(run.findings, fresh)
-		run.findings.push(...budget.kept, ...budget.held)
+		// A residue finding another one already covers is kept (so decisions and comment links stay valid) but marked,
+		// not listed as open.
+		const split = holdRepeats(run.findings, fresh)
+		run.findings.push(...split.kept, ...split.held)
 		run.rejected.push(...value.rejected.map((r) => (w.role ? { ...r, reason: `${w.role}: ${r.reason}` } : r)))
 		for (const e of value.evaluation) {
 			const agg = evaluationOf(e.rule, w)
@@ -982,7 +983,7 @@ export function startRun(
 					connectionId: w.member?.connectionId ?? run.connectionId ?? null,
 					memberId: w.id,
 				})
-		return budget.kept
+		return split.kept
 	}
 
 	/** The finding the run lists for one a request raised: itself, or the one it was folded into as a duplicate. */
@@ -1840,8 +1841,8 @@ export function startRun(
 						})
 						findingId = dup.id
 					} else {
-						const budget = applyBudget(run.findings, [f])
-						run.findings.push(...budget.kept, ...budget.held)
+						const split = holdRepeats(run.findings, [f])
+						run.findings.push(...split.kept, ...split.held)
 						findingId = f.id
 					}
 				}
