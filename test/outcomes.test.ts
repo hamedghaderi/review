@@ -381,3 +381,30 @@ test('outcomes: asked first counts findings you asked the AI about before your f
 		],
 	)
 })
+
+test('outcomes: author asked counts posted findings whose PR author asked what they mean, of posted (issue #428)', () => {
+	const pub = (id: string) => ({ githubId: `g-${id}`, url: `u-${id}`, reviewId: 'g', body: '', at: '' })
+	const ask = (findingId: string, asked: boolean) => ({
+		threadId: `T-${findingId}`,
+		findingId,
+		reply: 'r',
+		asked,
+		reason: '',
+		model: 'm',
+		at: '',
+	})
+	const runs = [run('run1', [finding('asked'), finding('scope'), finding('quiet'), finding('draft')])]
+	const rev = review('rev1', {
+		comments: ['asked', 'scope', 'quiet', 'draft'].map(comment),
+		publication: {
+			repo: 'o/n',
+			number: 1,
+			reviews: [],
+			comments: { 'c-asked': pub('asked'), 'c-scope': pub('scope'), 'c-quiet': pub('quiet') },
+		},
+		authorAsks: { 'T-asked': ask('asked', true), 'T-scope': ask('scope', false) },
+	})
+	const s = summarizeOutcomes([repo([rev], { rev1: runs })], ALL, NOW)
+	assert.equal(s.total.posted, 3, 'the draft was never posted')
+	assert.equal(s.total.authorAsked, 1, 'a question about scope does not count')
+})

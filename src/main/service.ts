@@ -11,6 +11,7 @@ import type {
 	AppClone,
 	AiRun,
 	ConsistencyReport,
+	AuthorAskCheck,
 	AuthorReplyCheck,
 	DiscussionThread,
 	FixedPatch,
@@ -147,6 +148,7 @@ import { findOriginals, MAX_OWN_COMMITS } from './backports.ts'
 import { foldFixups } from './fixupFold.ts'
 import { shiftRange, type CommitFileMap } from '../shared/commitStep.ts'
 import { codeAround } from './ai/ask.ts'
+import { authorAskCandidates } from './ai/authorAsk.ts'
 import { errorOf, type GitHubService, type LinkedIssue } from './github.ts'
 import { parsePatch, pickSection } from './patch.ts'
 import { Publisher } from './publish.ts'
@@ -305,6 +307,9 @@ export class ReviewService {
 	private notePatterns: { model: () => ModelSelection | null; changed: (key: string) => void } | null = null
 	private noteTimers = new Map<string, ReturnType<typeof setTimeout>>()
 	private noteChecking = new Map<string, Promise<void>>()
+	// Posted findings the PR author asked about (issue #428): the model for questions, and the threads being judged now.
+	private askModel: (() => ModelSelection | null) | null = null
+	private askJudging = new Set<string>()
 	private github: GitHubService | null
 	private loadGen = 0
 	private opening: AbortController | null = null
@@ -546,6 +551,38 @@ export class ReviewService {
 	}
 
 	/**
+	 * Judges, in the background, the PR author's first-reply questions on posted findings (issue #428) and keeps each
+	 * answer on the snapshot the finding's comment was made in. One that couldn't be judged is asked again next read.
+	 */
+	private async judgeAuthorAsks(repoId: string, author: string | null, threads: Array<DiscussionThread>): Promise<void> {
+		const selection = this.askModel?.() ?? null
+		const reviews = Object.values(this.store.read().repos[repoId]?.reviews ?? {})
+		if (!author || !selection || !this.ai) return
+		for (const c of authorAskCandidates(reviews, threads, author)) {
+			if (this.askJudging.has(c.thread.id)) continue
+			this.askJudging.add(c.thread.id)
+			try {
+				const judged = await this.ai.judgeAuthorAsk(repoId, c.thread, c.reply, selection)
+				if (!judged) continue
+				const check: AuthorAskCheck = {
+					threadId: c.thread.id,
+					findingId: c.findingId,
+					reply: c.reply.id,
+					...judged,
+					model: selection.modelId,
+					at: new Date().toISOString(),
+				}
+				await this.store.update((d) => {
+					const r = d.repos[repoId]?.reviews[c.reviewId]
+					if (r) r.authorAsks = { ...(r.authorAsks ?? {}), [check.threadId]: check }
+				})
+			} finally {
+				this.askJudging.delete(c.thread.id)
+			}
+		}
+	}
+
+	/**
 	 * The merge score as it stands now (issue #328): the data score from the newest finished run's findings, CI, other
 	 * reviewers' threads, hidden characters, base-branch drift and file risk, and the conclusion's AI score when it judged
 	 * this head. Reads GitHub but asks no model: replies in others' threads count as judged only when a judgement was kept.
@@ -652,7 +689,11 @@ export class ReviewService {
 		const empty = { threads: 0, comments: 0, reviews: 0, conversation: 0 }
 		try {
 			const activity = await this.requireGitHub().activity(stored.pr.repo, stored.pr.number)
-			return discussionOf(data.comparison, activity, await placeThreads(data.root, data.comparison, activity))
+			const d = discussionOf(data.comparison, activity, await placeThreads(data.root, data.comparison, activity))
+			this.judgeAuthorAsks(repoId, stored.pr.author ?? null, d.threads).catch((e) =>
+				console.warn('Author questions could not be checked:', e),
+			)
+			return d
 		} catch (e) {
 			const reason = `The existing discussion couldn't be read from GitHub, so earlier comments may exist that aren't shown. ${errorOf(e).message}`
 			return {
@@ -1076,6 +1117,11 @@ export class ReviewService {
 	/** Turns on note suggestions: `model` is the model for questions, `changed` hears a repository's suggestions change. */
 	attachNotePatterns(model: () => ModelSelection | null, changed: (key: string) => void): void {
 		this.notePatterns = { model, changed }
+	}
+
+	/** Turns on judging the PR author's questions on posted findings (issue #428) with the model for questions. */
+	attachAuthorAsks(model: () => ModelSelection | null): void {
+		this.askModel = model
 	}
 
 	attachMcp(mcp: McpService): void {

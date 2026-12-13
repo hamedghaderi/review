@@ -46,12 +46,12 @@ const pct = (n: number, of: number): string => `${Math.round((n / of) * 100)}%`
 const dismissedOf = (c: OutcomeCounts): number => Object.values(c.dismissed).reduce((a, b) => a + b, 0)
 
 /** "12 · 40%" once enough problems are decided, else just the count. */
-function Rate({ n, c, min }: { n: number; c: OutcomeCounts; min: number }) {
-	const decided = decidedCount(c)
-	if (decided < min) return <>{n}</>
+/** `n` and its share of `of` (the decided problems by default), once `of` reaches `min`. */
+function Rate({ n, c, min, of = decidedCount(c) }: { n: number; c: OutcomeCounts; min: number; of?: number }) {
+	if (of < min) return <>{n}</>
 	return (
 		<>
-			{n} <span className="muted">· {pct(n, decided)}</span>
+			{n} <span className="muted">· {pct(n, of)}</span>
 		</>
 	)
 }
@@ -190,6 +190,9 @@ function Table({
 						<th className="num" title="Accepted or dismissed after you asked the AI about it: the finding didn't explain itself">
 							Asked first
 						</th>
+						<th className="num" title="Posted, and the pull request author's first reply asked what it means. Rate of posted findings.">
+							Author asked
+						</th>
 						<th className="num" title="Neither accepted nor dismissed. Not counted in the rates.">
 							Undecided
 						</th>
@@ -255,6 +258,9 @@ function Table({
 								)}
 								<td className="num">
 									<Rate n={c.askedFirst} c={c} min={min} />
+								</td>
+								<td className="num">
+									<Rate n={c.authorAsked} c={c} min={min} of={c.posted} />
 								</td>
 								<td className="num">{c.undecided + c.auto}</td>
 								<td className="num">{c.fixed}</td>

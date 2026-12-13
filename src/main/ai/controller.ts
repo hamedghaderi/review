@@ -17,6 +17,7 @@ import {
 	type CodeQuestion,
 	type Comparison,
 	type FileLinesResult,
+	type DiscussionComment,
 	type DiscussionThread,
 	type FindingMessage,
 	type FindingVerification,
@@ -94,6 +95,7 @@ import { type Background, buildBackground } from './background.ts'
 import { buildReplyRequest, parseReply, withoutBotMentions } from './reply.ts'
 import { buildStyleRequest, parseStyle, type StyleExamples } from './style.ts'
 import { buildSummaryRequest, parseSummary } from './summary.ts'
+import { buildAuthorAskRequest, parseAuthorAsk } from './authorAsk.ts'
 import { buildAuthorReplyRequest, parseAuthorReply } from './authorReply.ts'
 import { buildRewriteRequest, findCitations, parseRewrite, resolveCitations, rewriteInput, type HeadFiles } from './rewrite.ts'
 import type { ProviderRequest, RequestImage } from './provider.ts'
@@ -1547,6 +1549,27 @@ export class AiController {
 			return { ...parseAuthorReply(response.output), model }
 		} catch (e) {
 			return { kind: null, reason: `Not checked: ${e instanceof Error ? e.message : String(e)}`, model }
+		}
+	}
+
+	/**
+	 * Whether the PR author's question on a posted finding asks what it means (issue #428), with the model for questions.
+	 * Null when it can't be asked now (a budget, a failure): it's asked again the next time the thread is read.
+	 */
+	async judgeAuthorAsk(
+		repoId: string,
+		thread: DiscussionThread,
+		reply: DiscussionComment,
+		selection: ModelSelection,
+	): Promise<{ asked: boolean; reason: string } | null> {
+		const label = this.models?.label(selection.connectionId) ?? selection.connectionId
+		if (this.budget?.check([{ id: selection.connectionId, label }]).over.length) return null
+		try {
+			const config = await this.configFor(selection, 'question', repoId)
+			const response = await config.provider.review(buildAuthorAskRequest(thread, reply), AbortSignal.timeout(120_000))
+			return parseAuthorAsk(response.output)
+		} catch {
+			return null
 		}
 	}
 

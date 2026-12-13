@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { postedFindings } from './authorAsk.ts'
 import { findingLink, findingRoots, findingState } from '../../shared/findings.ts'
 import type {
 	AiTextFeature,
@@ -218,6 +219,8 @@ function emptyCounts(): OutcomeCounts {
 		checked: 0,
 		likelyWrong: 0,
 		askedFirst: 0,
+		posted: 0,
+		authorAsked: 0,
 		reproduced: 0,
 		followed: 0,
 		reverted: 0,
@@ -306,6 +309,10 @@ export function summarizeOutcomes(
 			byId.set(reviewId, new Map(rs.flatMap((r) => r.findings.map((f) => [f.id, f] as const))))
 		}
 
+		const reviews = Object.values(s.reviews)
+		const posted = new Set(postedFindings(reviews).map((p) => p.findingId))
+		const authorAsked = new Set(reviews.flatMap((r) => Object.values(r.authorAsks ?? {}).flatMap((a) => (a.asked ? [a.findingId] : []))))
+
 		for (const p of problemsOf(s)) {
 			const raised = p.occurrences.flatMap((o) =>
 				runMatches(s, o.run) ? o.raisers.filter((r) => filter.model === null || r.model.key === filter.model) : [],
@@ -321,9 +328,13 @@ export function summarizeOutcomes(
 				.sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
 				.find((o) => o.finding.verification && !o.finding.verification.error)?.finding.verification
 			const asked = (state === 'accepted' || typeof state === 'object') && askedFirst(p, roots)
+			const isPosted = p.occurrences.some((o) => posted.has(o.finding.id))
+			const authorAsks = isPosted && p.occurrences.some((o) => authorAsked.has(o.finding.id))
 			const add = (c: OutcomeCounts): void => {
 				c.raised++
 				if (asked) c.askedFirst++
+				if (isPosted) c.posted++
+				if (authorAsks) c.authorAsked++
 				if (state === 'accepted') c.accepted++
 				else if (state === 'auto') c.auto++
 				else if (state === 'undecided') c.undecided++

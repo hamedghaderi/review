@@ -970,6 +970,7 @@ app.whenReady().then(async () => {
 	})
 	ai.attachBudget({ check: budgetCheck, active: () => hasBudgets(connections.budgets()) })
 	service.attachAi(ai)
+	service.attachAuthorAsks(() => connections.view().questionModel)
 	service.attachNotePatterns(
 		() => connections.view().questionModel,
 		(key) => {

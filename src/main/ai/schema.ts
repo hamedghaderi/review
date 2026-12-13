@@ -378,6 +378,14 @@ export const authorReplySchema = z.object({
 export const AUTHOR_REPLY_SCHEMA_NAME = 'author_reply'
 export const AUTHOR_REPLY_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(authorReplySchema, { target: 'draft-7' }))
 
+/** Whether the pull request author's question on a posted finding asks what the comment means (issue #428). */
+export const authorAskSchema = z.object({
+	asked: z.boolean().describe('true when the question asks what the comment means, which case breaks, or what to change.'),
+	reason: z.string().describe('One sentence quoting or naming what in the reply decides it.'),
+})
+export const AUTHOR_ASK_SCHEMA_NAME = 'author_ask'
+export const AUTHOR_ASK_JSON_SCHEMA: Record<string, unknown> = portable(z.toJSONSchema(authorAskSchema, { target: 'draft-7' }))
+
 /** Whether a later commit fixed a problem a merged pull request brought in, and how serious it was (issue #328). */
 export const mergeFixSchema = z.object({
 	level: z
