@@ -774,7 +774,7 @@ function RunSummary({
 			</div>
 			<div className="small">
 				<b>Findings:</b> {run.findings.filter((f) => !f.heldBack && !f.mergedInto).length}
-				{run.findings.some((f) => f.heldBack) ? ` · ${run.findings.filter((f) => f.heldBack).length} over the review limits` : ''}
+				{run.findings.some((f) => f.heldBack) ? ` · ${run.findings.filter((f) => f.heldBack).length} held back` : ''}
 				{run.merged ? ` · ${run.merged.findings} grouped with another as the same problem` : ''}
 				{run.rejected.length ? ` · ${run.rejected.length} rejected by validation` : ''}
 			</div>
@@ -1012,7 +1012,7 @@ function RunSummary({
 						</Details>
 					)}
 					{run.findings.some((f) => f.heldBack) && (
-						<Details title={`Over the review limits (${run.findings.filter((f) => f.heldBack).length})`}>
+						<Details title={`Held back (${run.findings.filter((f) => f.heldBack).length})`}>
 							{run.findings
 								.filter((f) => f.heldBack)
 								.map((f) => (

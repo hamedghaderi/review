@@ -1387,7 +1387,7 @@ export interface Finding {
 	mergedInto?: string | null // the same problem as this finding of the run, which stays open; this one is folded under it
 	mergedReason?: string | null // the shared cause, in one sentence
 	alsoAt?: Array<{ findingId: string; path: string; line: number | null; title: string }> // findings folded under this one
-	heldBack?: string | null // over a review limit: kept so decisions and comment links stay valid, but not listed as open
+	heldBack?: string | null // why it is not listed as open (older runs: over a review limit); kept so decisions and comment links stay valid
 	memberId?: string | null // the team member that raised it (team runs)
 	late?: boolean // raised by a member the run did not wait for, after the run had finished
 	external?: Array<string> // MCP servers the request that raised it called: it may quote what they returned

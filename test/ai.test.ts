@@ -903,8 +903,8 @@ test('policy: every rule must be reported; blocking needs a disproof; residue is
 	)
 })
 
-test('policy: separate budgets per file and review; over-limit findings are kept but held back', async () => {
-	const { applyBudget } = await import('../src/main/ai/findings.ts')
+test('policy: no limit on findings under any rule; only a residue signature already covered in a file is held back', async () => {
+	const { holdRepeats } = await import('../src/main/ai/findings.ts')
 	const mk = (i: number, over: Partial<Finding>): Finding => ({
 		id: `f${i}`,
 		runId: 'r',
@@ -928,59 +928,49 @@ test('policy: separate budgets per file and review; over-limit findings are kept
 		category: 'bug',
 		...over,
 	})
-	// Four bugs in one file: the three most severe stay, blocking first.
+	// Four bugs in one file: all stay, blocking first.
 	const four = [mk(1, {}), mk(2, { severity: 'blocking' }), mk(3, {}), mk(4, {})]
-	const a = applyBudget([], four)
+	const a = holdRepeats([], four)
 	assert.deepEqual(
 		a.kept.map((f) => f.id),
-		['f2', 'f1', 'f3'],
+		['f2', 'f1', 'f3', 'f4'],
 	)
-	assert.equal(a.held[0].id, 'f4')
-	assert.match(a.held[0].heldBack!, /3 line findings per file/)
-	// Residue and structure never consume the defect budget; one residue per file and signature.
-	const b = applyBudget(a.kept, [
+	assert.deepEqual(a.held, [])
+	// One residue finding per file and signature; nothing else is held back, however many a rule raises.
+	const b = holdRepeats(a.kept, [
 		mk(5, { category: 'residue', signature: 1 }),
 		mk(6, { category: 'residue', signature: 1 }),
 		mk(7, { category: 'residue', signature: 4 }),
 		mk(8, { category: 'residue', signature: 5 }),
-		mk(9, { category: 'file-split' }),
-		mk(10, { category: 'over-engineered' }),
-		mk(11, { category: 'over-engineered', anchor: { ...mk(0, {}).anchor, fileKey: 'b.ts' } }),
+		mk(9, { category: 'residue', signature: 1, anchor: { ...mk(0, {}).anchor, fileKey: 'b.ts' } }),
 	])
 	assert.deepEqual(
 		b.kept.map((f) => f.id),
-		['f5', 'f7', 'f9', 'f10'],
+		['f5', 'f7', 'f8', 'f9'],
 	)
 	assert.deepEqual(
 		b.held.map((f) => [f.id, f.heldBack]),
-		[
-			['f6', 'Another finding already covers this signature in this file.'],
-			['f8', 'Over the limit of 2 residue findings per file; more severe ones were kept.'],
-			['f11', 'Over the limit of 2 structural findings per review; more severe ones were kept.'],
-		],
+		[['f6', 'Another finding already covers this signature in this file.']],
 	)
-	// Misleading names have their own budget: 2 per file, 3 per review, never displacing a defect.
-	const n = applyBudget(a.kept, [
-		mk(20, { category: 'misleading-name' }),
-		mk(21, { category: 'misleading-name' }),
-		mk(22, { category: 'misleading-name' }),
-		mk(23, { category: 'misleading-name', anchor: { ...mk(0, {}).anchor, fileKey: 'b.ts' } }),
-		mk(24, { category: 'misleading-name', anchor: { ...mk(0, {}).anchor, fileKey: 'c.ts' } }),
-	])
-	assert.deepEqual(
-		n.kept.map((f) => f.id),
-		['f20', 'f21', 'f23'],
-	)
-	assert.deepEqual(
-		n.held.map((f) => [f.id, f.heldBack]),
-		[
-			['f22', 'Over the limit of 2 misleading-name findings per file; more severe ones were kept.'],
-			['f24', 'Over the limit of 3 misleading-name findings per review; more severe ones were kept.'],
-		],
-	)
-	// Ten defects per review across files.
-	const many = Array.from({ length: 12 }, (_, i) => mk(100 + i, { anchor: { ...mk(0, {}).anchor, fileKey: `f${Math.floor(i / 3)}.ts` } }))
-	assert.equal(applyBudget([], many).kept.length, 10)
+	const rules = [
+		'bug',
+		'performance',
+		'resilience',
+		'explained-not-fixed',
+		'over-engineered',
+		'convention',
+		'misleading-name',
+		'test-value',
+		'drift',
+	]
+	const many = rules.flatMap((category, r) => Array.from({ length: 12 }, (_, i) => mk(100 + r * 12 + i, { category } as Partial<Finding>)))
+	const all = holdRepeats(b.kept, many)
+	assert.equal(all.kept.length, many.length, 'twelve in one file under each rule: all listed')
+	assert.deepEqual(all.held, [])
+	const { reviewerInstructions } = await import('../src/main/ai/prompt.ts')
+	const prompt = reviewerInstructions(undefined, true)
+	assert.match(prompt, /# No limits\nThere is no limit on how many findings you report, under any rule/)
+	assert.doesNotMatch(prompt, /at most \d+ [a-z-]+ findings? per/i)
 })
 
 test('policy: the run records what every rule found, near misses, unexplained files, and passes PR text as data', async () => {
@@ -1034,7 +1024,7 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-11.1')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-13.1')
 	// An answer is judged by its reason: a loosely worded sentence does not reopen a point whose reason still holds.
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the reason they gave, not its exact wording'))
 	// An answer is weighed by whether its claims hold in the code, likelihood and impact included; yours decides a choice (issue #403).
@@ -2214,29 +2204,8 @@ test('team merge: the same lines and quoted source make a pair to ask about, wha
 	assert.equal(sameQuote(a, { ...b, evidence: 'const text = ""' }), false, 'different source')
 })
 
-test('convention findings have their own budget, and saved teams take on the convention rule', async () => {
-	const { applyBudget } = await import('../src/main/ai/findings.ts')
+test('saved teams take on the convention rule', async () => {
 	const { migrateSettings } = await import('../src/main/ai/connections.ts')
-	const f = (i: number) =>
-		({ id: `c${i}`, category: 'convention', severity: 'should_fix', anchor: { fileKey: `f${i}.ts` } }) as unknown as Finding
-	const bug = { id: 'b', category: 'bug', severity: 'should_fix', anchor: { fileKey: 'f1.ts' } } as unknown as Finding
-	const r = applyBudget([], [f(1), f(2), f(3), f(4), bug])
-	assert.deepEqual(
-		r.kept.map((x) => x.id),
-		['c1', 'c2', 'c3', 'b'],
-		'at most 3 convention findings; they never displace a bug',
-	)
-	assert.match(r.held[0].heldBack!, /3 convention findings per review/)
-	const slow = (i: number, file = `p${i}.ts`) =>
-		({ id: `p${i}`, category: 'performance', severity: 'should_fix', anchor: { fileKey: file } }) as unknown as Finding
-	const p = applyBudget([], [slow(1, 'a.ts'), slow(2, 'a.ts'), slow(3, 'a.ts'), slow(4), slow(5), bug])
-	assert.deepEqual(
-		p.kept.map((x) => x.id),
-		['p1', 'p2', 'p4', 'b'],
-		'at most 2 performance findings per file and 3 per review; never a bug',
-	)
-	assert.match(p.held[0].heldBack!, /2 performance findings per file/)
-
 	const member = (id: string, rules: Array<string>) => ({ id, role: id, connectionId: 'c', modelId: 'm', rules })
 	const settings = migrateSettings({
 		version: 1,
@@ -2272,7 +2241,6 @@ test('convention findings have their own budget, and saved teams take on the con
 })
 
 test('test value: needs a pattern, takes over residue signature 7, has its own budget, and saved teams keep its owner', async () => {
-	const { applyBudget } = await import('../src/main/ai/findings.ts')
 	const { migrateSettings } = await import('../src/main/ai/connections.ts')
 	const { findingCommentBody } = await import('../src/renderer/src/reviewOps.ts')
 	assert.match(REVIEWER_INSTRUCTIONS, /"test-value": a test that cannot catch the regression it exists for/)
@@ -2308,12 +2276,6 @@ test('test value: needs a pattern, takes over residue signature 7, has its own b
 		['Test finding without a test_pattern'],
 	)
 	assert.match(findingCommentBody(r.findings[0]), /^🟠 <kbd>SHOULD FIX<\/kbd> <kbd>mock does the work<\/kbd>/)
-
-	const t = (i: number) =>
-		({ id: `t${i}`, category: 'test-value', severity: 'should_fix', anchor: { fileKey: `t${i}.test.ts` } }) as unknown as Finding
-	const bug = { id: 'b', category: 'bug', severity: 'should_fix', anchor: { fileKey: 'a.ts' } } as unknown as Finding
-	const kept = applyBudget([], [t(1), t(2), t(3), t(4), t(5), bug]).kept.map((x) => x.id)
-	assert.deepEqual(kept, ['t1', 't2', 't3', 't4', 'b'], 'at most 4 test findings; they never displace a bug')
 
 	const settings = migrateSettings({
 		version: 1,
@@ -4434,7 +4396,6 @@ test('drift: a reviewer checking the rule gets what landed on the base branch, w
 })
 
 test('resilience: its own rule and budget, never blocking, and the prompt keeps timeouts to clients with no default', async () => {
-	const { applyBudget } = await import('../src/main/ai/findings.ts')
 	const { reviewerInstructions } = await import('../src/main/ai/prompt.ts')
 	const prompt = reviewerInstructions(undefined, true)
 	assert.match(prompt, /- "resilience": an outbound call the change adds or changes/)
@@ -4457,21 +4418,9 @@ test('resilience: its own rule and budget, never blocking, and the prompt keeps 
 		],
 	)
 	assert.match(r.findings[0].adjusted!, /^Lowered to should fix: a call that fails badly when its dependency is slow or down/)
-
-	const call = (i: number, file = `r${i}.ts`) =>
-		({ id: `r${i}`, category: 'resilience', severity: 'should_fix', anchor: { fileKey: file } }) as unknown as Finding
-	const bug = { id: 'b', category: 'bug', severity: 'should_fix', anchor: { fileKey: 'a.ts' } } as unknown as Finding
-	const b = applyBudget([], [call(1, 'a.ts'), call(2, 'a.ts'), call(3, 'a.ts'), call(4), call(5), bug])
-	assert.deepEqual(
-		b.kept.map((x) => x.id),
-		['r1', 'r2', 'r4', 'b'],
-		'at most 2 resilience findings per file and 3 per review; never a bug',
-	)
-	assert.match(b.held[0].heldBack!, /2 resilience findings per file/)
 })
 
 test('explained-not-fixed: its own rule and budget, never blocking, docs files left out', async () => {
-	const { applyBudget } = await import('../src/main/ai/findings.ts')
 	const { reviewerInstructions } = await import('../src/main/ai/prompt.ts')
 	const prompt = reviewerInstructions(undefined, true)
 	assert.match(prompt, /- "explained-not-fixed": the change adds text people read in the product/)
@@ -4492,17 +4441,6 @@ test('explained-not-fixed: its own rule and budget, never blocking, docs files l
 		[['Warning covers a bad default', 'should_fix']],
 	)
 	assert.match(r.findings[0].adjusted!, /^Lowered to should fix: text that explains a behaviour instead of changing it/)
-
-	const text = (i: number, file = `e${i}.ts`) =>
-		({ id: `e${i}`, category: 'explained-not-fixed', severity: 'should_fix', anchor: { fileKey: file } }) as unknown as Finding
-	const bug = { id: 'b', category: 'bug', severity: 'should_fix', anchor: { fileKey: 'a.ts' } } as unknown as Finding
-	const b = applyBudget([], [text(1, 'a.ts'), text(2, 'a.ts'), text(3), text(4), bug])
-	assert.deepEqual(
-		b.kept.map((x) => x.id),
-		['e1', 'e3', 'b'],
-		'at most 1 per file and 2 per review; never a bug',
-	)
-	assert.match(b.held[0].heldBack!, /1 explained-not-fixed findings per file/)
 })
 
 test('misleading-name covers doc comments a changed line made false, never incomplete ones', async () => {
@@ -4548,8 +4486,7 @@ test('reaches outside: only added lines in the request are kept, and the Conclus
 	)
 })
 
-test('invariant: its own rule in the defect budget, can block, and needs the rule the code shows', async () => {
-	const { applyBudget, budgetOf } = await import('../src/main/ai/findings.ts')
+test('invariant: its own rule, can block, and needs the rule the code shows', async () => {
 	const { reviewerInstructions } = await import('../src/main/ai/prompt.ts')
 	const prompt = reviewerInstructions(undefined, true)
 	assert.match(prompt, /- "invariant": the change adds a way to leave data in a state the code elsewhere rules out/)
@@ -4562,16 +4499,6 @@ test('invariant: its own rule in the defect budget, can block, and needs the rul
 	assert.deepEqual(
 		r.findings.map((f) => [f.title, f.category, f.severity]),
 		[['Total set past the factory', 'invariant', 'blocking']],
-	)
-
-	assert.equal(budgetOf('invariant'), 'defect')
-	const line = (id: string, category: string) =>
-		({ id, category, severity: 'should_fix', anchor: { fileKey: 'a.ts' } }) as unknown as Finding
-	const b = applyBudget([], [line('i1', 'invariant'), line('i2', 'invariant'), line('b1', 'bug'), line('b2', 'bug')])
-	assert.deepEqual(
-		b.kept.map((x) => x.id),
-		['i1', 'i2', 'b1'],
-		'shares the 3 line defects per file with bugs',
 	)
 })
 

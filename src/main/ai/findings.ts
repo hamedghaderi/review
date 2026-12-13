@@ -494,72 +494,27 @@ const SEVERITY_RANK: Record<string, number> = {
 	low: 6,
 }
 
-type Budget = 'defect' | 'performance' | 'resilience' | 'explained' | 'structure' | 'convention' | 'naming' | 'tests' | 'residue' | 'drift'
-export function budgetOf(c: FindingCategory | undefined): Budget {
-	if (c === 'drift') return 'drift'
-	if (c === 'file-split' || c === 'over-engineered') return 'structure'
-	if (c === 'test-value') return 'tests'
-	if (c === 'misleading-name') return 'naming'
-	if (c === 'performance') return 'performance'
-	if (c === 'resilience') return 'resilience'
-	if (c === 'explained-not-fixed') return 'explained'
-	return c === 'convention' ? 'convention' : c === 'residue' ? 'residue' : 'defect'
-}
-
-/** Review-wide limits (pr-narrative §2, §2d, §2e). Separate budgets, so residue and structure never displace a defect. */
-export const BUDGETS = {
-	defect: { perFile: 3, total: 10 },
-	performance: { perFile: 2, total: 3 },
-	resilience: { perFile: 2, total: 3 },
-	explained: { perFile: 1, total: 2 },
-	structure: { perFile: 2, total: 2 },
-	convention: { perFile: 3, total: 3 },
-	naming: { perFile: 2, total: 3 },
-	tests: { perFile: 2, total: 4 },
-	residue: { perFile: 2, total: 4 },
-	drift: { perFile: 2, total: 3 },
-} as const
-
 /**
- * Splits new findings into those that fit the run's remaining budget and those held back. Most severe first; within a
- * severity, the order the model gave. Residue also allows one finding per file and signature.
+ * Splits new findings into those to list and those held back, most severe first. A run has no limit on how many
+ * findings it lists. The one thing held back is a residue finding in a file that already has one with the same
+ * signature: one finding covers a signature in a file and lists its other lines.
  */
-export function applyBudget(existing: Array<Finding>, incoming: Array<Finding>): { kept: Array<Finding>; held: Array<Finding> } {
-	const counted = existing.filter((f) => !f.heldBack)
+export function holdRepeats(existing: Array<Finding>, incoming: Array<Finding>): { kept: Array<Finding>; held: Array<Finding> } {
 	const kept: Array<Finding> = []
 	const held: Array<Finding> = []
 	const order = incoming
 		.map((f, i) => [f, i] as const)
 		.sort((a, b) => (SEVERITY_RANK[a[0].severity] ?? 3) - (SEVERITY_RANK[b[0].severity] ?? 3) || a[1] - b[1])
 	for (const [f] of order) {
-		const kind = budgetOf(f.category)
-		const same = [...counted, ...kept].filter((x) => budgetOf(x.category) === kind)
-		const inFile = same.filter((x) => x.anchor.fileKey === f.anchor.fileKey)
-		const limit = BUDGETS[kind]
-		let reason: string | null = null
-		if (kind === 'residue' && inFile.some((x) => x.signature === f.signature))
-			reason = 'Another finding already covers this signature in this file.'
-		else if (inFile.length >= limit.perFile)
-			reason = `Over the limit of ${limit.perFile} ${BUDGET_LABEL[kind]} per file; more severe ones were kept.`
-		else if (same.length >= limit.total)
-			reason = `Over the limit of ${limit.total} ${BUDGET_LABEL[kind]} per review; more severe ones were kept.`
-		if (reason) held.push({ ...f, heldBack: reason })
+		const covered =
+			f.category === 'residue' &&
+			[...existing, ...kept].some(
+				(x) => !x.heldBack && x.category === 'residue' && x.anchor.fileKey === f.anchor.fileKey && x.signature === f.signature,
+			)
+		if (covered) held.push({ ...f, heldBack: 'Another finding already covers this signature in this file.' })
 		else kept.push(f)
 	}
 	return { kept, held }
-}
-
-const BUDGET_LABEL: Record<Budget, string> = {
-	defect: 'line findings',
-	performance: 'performance findings',
-	resilience: 'resilience findings',
-	explained: 'explained-not-fixed findings',
-	structure: 'structural findings',
-	convention: 'convention findings',
-	naming: 'misleading-name findings',
-	tests: 'test findings',
-	residue: 'residue findings',
-	drift: 'base-branch findings',
 }
 
 function squash(s: string): string {

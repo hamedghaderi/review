@@ -4,10 +4,10 @@ import type { Background } from './background.ts'
 import { manifestText, type ContextBatch } from './context.ts'
 
 // Bump when the instructions or the output contract change; stored with every run.
-export const PROMPT_VERSION = 'reviewer-2026-12-11.1'
+export const PROMPT_VERSION = 'reviewer-2026-12-13.1'
 
-// The review policy follows the pr-narrative skill's reviewer mode (pre-seed §2, §2c, §2d, §2e). The budgets it
-// states are also enforced in findings.ts, so a model that ignores them cannot exceed them.
+// The review policy follows the pr-narrative skill's reviewer mode (pre-seed §2, §2c, §2d, §2e), without its budgets:
+// nothing limits how many findings a run reports, so a real problem is never left out to keep a review short.
 /** How an answer in a thread is weighed (issue #403): its claims checked against the code, true ones settling the point. */
 export const CLAIMS_RULE = `Weigh an answer by its claims, each checked against the code (look up what you need): "fixed in abc123", "handled in X", "can't happen: the worker only starts after the import is done", "worst case is one invoice emailed twice". Claims about likelihood or impact count too.
 - A true claim counts. When the true claims answer the point (fixed, handled, can't happen, or the worst case is what they said and they accepted it), it is settled.
@@ -71,8 +71,8 @@ Base branch, only with the fact "Since this pull request branched":
 - "drift": the change no longer fits the base branch now: it uses something a listed commit renamed or removed, solves again what a listed commit solved, or restores behavior one removed. Name the commit (short id, subject) and read the file at version "tip" first. Touching the same file is not evidence; git conflicts are not drift.
 Not findings under any rule: formatting, naming taste (only a false name is a finding), style, verbosity, generic best practice, requests for tests or logging without a concrete risk, and problems only in unchanged code.
 
-# Limits
-At most 3 line defects per file and 10 per review; at most 2 performance findings per file and 3 per review; at most 2 resilience findings per file and 3 per review; at most 2 structural findings per review (both rules together); at most 1 explained-not-fixed finding per file and 2 per review; at most 3 convention findings per review; at most 2 misleading-name findings per file and 3 per review; at most 2 test findings per file and 4 per review; at most 2 residue findings per file and 4 per review; at most 2 drift findings per file and 3 per review. When more qualify, keep the most severe. These budgets are separate: performance, resilience, tests, names and residue never displace a bug.
+# No limits
+There is no limit on how many findings you report, under any rule, in a file or in the whole review. Report every finding a rule supports with evidence. Never leave one out, or mention it only in a rule's summary, to keep the review short: the bar each rule sets decides what is a finding, never a count.
 
 {{SEVERITY}}
 
@@ -307,11 +307,10 @@ export function instructionsFor(
 You are one member of a review team. Other members check the other rules, so do not report on them.
 - Check and report findings ONLY under: ${order.map((r) => RULE_NAMES[r]).join(', ')}.
 - Return "evaluation" entries for exactly these rules, in this order: ${order.join(', ')}. Leave out every other rule.
-- Still ask the five questions, but only to decide findings under your rules. Report "unexplained_files" only if "file-split" or "over-engineered" is among your rules, and "reaches_outside" only if "resilience" is; otherwise return them empty.
-- The limits still apply to what you report.`
+- Still ask the five questions, but only to decide findings under your rules. Report "unexplained_files" only if "file-split" or "over-engineered" is among your rules, and "reaches_outside" only if "resilience" is; otherwise return them empty.`
 }
 
-// The lens only directs attention: the rules, limits, body style and output format above stay exactly as they are.
+// The lens only directs attention: the rules, body style and output format above stay exactly as they are.
 function lensFor(id: string | null): string {
 	const p = personaOf(id)
 	if (!p) return ''
