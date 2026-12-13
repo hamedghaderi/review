@@ -171,7 +171,7 @@ import type { McpService } from './ai/mcp.ts'
 import type { AiController, ComparisonAccess } from './ai/controller.ts'
 import { CI_FAILED, CI_PASSED, tallyChecks, type HeadChecks } from '../shared/ci.ts'
 import { readBaseChecks, type BaseChecks } from './baseCi.ts'
-import { autoAddFindings, autoMark, findingRoots, findingState } from '../shared/findings.ts'
+import { autoAddFindings, autoMark, findingRoots, findingState, withoutFindings } from '../shared/findings.ts'
 import {
 	dataScore,
 	finalScore,
@@ -195,7 +195,7 @@ import {
 	type WatchedPr,
 } from '../shared/inbox.ts'
 import type { MyReview } from '../shared/prStack.ts'
-import { notesKeyOf, type ReviewStore, type StoreData } from './store.ts'
+import { notesKeyOf, type RepoState, type ReviewStore, type StoreData } from './store.ts'
 import { applyGroups, bucketsToCheck, collectDismissals, draftInputFor, freeDismissals } from './notePatterns.ts'
 
 import { aiStartScope, anchor, reviewUpdate } from './validate.ts'
@@ -2506,6 +2506,45 @@ export class ReviewService {
 				out.push({ file, patch: { kind: 'text', hunks: section.hunks, bytes: r!.text.length }, fullText: null })
 		}
 		return out
+	}
+
+	/**
+	 * Clears the AI findings of the review's pull request or branch, on every snapshot of it, so the next run starts
+	 * fresh: nothing to repeat, carry over or compare with, and no dismissals or open questions handed to the reviewer.
+	 * The runs go, those on its single commits too (a commit-by-commit review would reuse them), with the decisions,
+	 * conclusions and not yet posted comments made from them (see withoutFindings), so Outcomes no longer counts them.
+	 * Comments already on GitHub and reviewer notes stay.
+	 */
+	async clearFindings(reviewId: string): Promise<Review> {
+		const c = this.loaded(reviewId).comparison
+		const key = targetKey(targetOf(c))
+		const same = (r: Review): boolean => r.id === c.id || targetKey(targetOf(r)) === key
+		// Where its runs are stored: under each snapshot, and under each of its commits (see commitRunKey).
+		const runKeys = (repo: RepoState): Array<string> => [
+			...Object.values(repo.reviews)
+				.filter(same)
+				.map((r) => r.id),
+			...Object.keys(repo.aiRuns).filter((k) => k.startsWith('commit:') && repo.aiRuns[k].some((r) => r.commitOf?.target === key)),
+		]
+		const before = this.store.read().repos[c.repoId]
+		if (before) this.ai?.forget(c.repoId, runKeys(before))
+		await this.store.update((d) => {
+			const repo = d.repos[c.repoId]
+			if (!repo) return
+			const keys = runKeys(repo)
+			const findings = new Set(keys.flatMap((k) => (repo.aiRuns[k] ?? []).flatMap((run) => run.findings.map((f) => f.id))))
+			for (const next of withoutFindings(Object.values(repo.reviews).filter(same), findings)) {
+				const r = repo.reviews[next.id]
+				Object.assign(r, { comments: next.comments, drafts: next.drafts, findingDecisions: next.findingDecisions })
+				delete r.conclusion
+				if (r.prepared) r.prepared = null
+				this.unseenComments.delete(r.id)
+			}
+			for (const k of keys) delete repo.aiRuns[k]
+		})
+		const stored = this.store.read().repos[c.repoId]?.reviews[c.id]
+		if (!stored) throw new AppFail('not-found', 'This review is not open.')
+		return structuredClone(stored)
 	}
 
 	async retryAiRules(reviewId: string, runId: string, rules: Array<ReviewRule>): Promise<AiRun> {

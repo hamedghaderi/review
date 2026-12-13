@@ -2819,6 +2819,7 @@ export const IPC = {
 	aiEstimate: 'ai:estimate',
 	aiCancel: 'ai:cancel',
 	aiRetryRules: 'ai:retry-rules',
+	aiClearFindings: 'ai:clear-findings',
 	aiRunUpdate: 'ai:run-update',
 	aiRunBeat: 'ai:run-beat',
 	mcpSettings: 'mcp:settings',
@@ -3073,6 +3074,8 @@ export interface ReviewApi {
 	cancelAiReview(runId: string): Promise<Result<boolean>>
 	/** Asks each rule's reviewer again, for those rules only, on the requests of a finished run that did not cover them. */
 	retryAiRules(reviewId: string, runId: string, rules: Array<ReviewRule>): Promise<Result<AiRun>>
+	/** Clears the AI findings of the review's pull request or branch, on all its snapshots; returns the review as stored. */
+	clearFindings(reviewId: string): Promise<Result<Review>>
 	/** Every run's updates, whichever review it belongs to; `name` is its review's short name ("app#12"). */
 	onAiRunUpdate(handler: (run: AiRun, name: string) => void): () => void
 	/** Each step of a running review's journey as it happens (issue #299); the run's updates carry them all too. */

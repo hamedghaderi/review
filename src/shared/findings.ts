@@ -152,6 +152,28 @@ export function takeBackFinding(
 	return { review: out, comment: comment?.body.trim() ? comment : null }
 }
 
+/**
+ * The snapshots of one pull request or branch once the findings `ids` are cleared for a fresh start: decisions on them
+ * go, and so does a comment or draft made from one (and its copy carried into a later snapshot) unless it is already on
+ * GitHub, which stays as a plain comment.
+ */
+export function withoutFindings(reviews: Array<Review>, ids: ReadonlySet<string>): Array<Review> {
+	const from = (x: { findingId: string | null }): boolean => x.findingId !== null && ids.has(x.findingId)
+	const origin = (c: ReviewComment): string => c.carried?.originId ?? c.id
+	const origins = new Set(reviews.flatMap((r) => r.comments.filter(from).map(origin)))
+	const unlink = <T extends { findingId: string | null }>(x: T): T => (from(x) ? { ...x, findingId: null } : x)
+	return reviews.map((r) => {
+		const sent = (c: ReviewComment): boolean => !!(r.publication?.comments[c.id] || c.carried?.published)
+		const gone = new Set(r.comments.filter((c) => (from(c) || origins.has(origin(c))) && !sent(c)).map((c) => c.id))
+		return {
+			...r,
+			comments: r.comments.filter((c) => !gone.has(c.id)).map(unlink),
+			drafts: r.drafts.filter((d) => (d.commentId === null ? !from(d) : !gone.has(d.commentId))).map(unlink),
+			findingDecisions: Object.fromEntries(Object.entries(r.findingDecisions).filter(([id]) => !ids.has(id))),
+		}
+	})
+}
+
 /** How each level is shown in the app and in posted comments. */
 export const LEVEL_META: Record<Severity, { label: string; emoji: string; hint: string }> = {
 	blocking: { label: 'Blocking', emoji: '🔴', hint: 'A real problem with a check that would prove it wrong. Should not merge as is.' },

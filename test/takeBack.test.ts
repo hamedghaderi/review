@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { restoreFinding, setFindingDecision } from '../src/renderer/src/reviewOps.ts'
-import { findingState, takeBackFinding } from '../src/shared/findings.ts'
+import { findingState, takeBackFinding, withoutFindings } from '../src/shared/findings.ts'
 import type { Anchor, Finding, Review } from '../src/shared/types.ts'
 
 const anchor = { fileKey: 'a.ts', oldPath: 'a.ts', newPath: 'a.ts', side: 'new', startLine: 3, endLine: 3 } as Anchor
@@ -60,4 +60,51 @@ test('restoring a finding dismissed after it was added brings its comment back a
 
 	const reopened = setFindingDecision(dismiss(base), f.id, 'open')
 	assert.equal(reopened.findingDecisions.f1.history?.[0].comment, undefined, 'history keeps no comment text')
+})
+
+test('clearing findings drops what was made from them unless it is on GitHub, in every snapshot', () => {
+	const plain = { ...comment, id: 'c2', findingId: null }
+	const sent = { ...comment, id: 'c3' }
+	const other = { ...comment, id: 'c4', findingId: 'kept' }
+	const first = {
+		id: 'r1',
+		comments: [comment, plain, sent, other],
+		drafts: [editDraft, { ...editDraft, id: 'd2', commentId: 'c3' }, { ...editDraft, id: 'd3', commentId: null }],
+		findingDecisions: { f1: { status: 'dismissed' }, kept: { status: 'dismissed' } },
+		publication: { comments: { c3: {} } },
+	} as unknown as Review
+	// The next snapshot got copies of the comments as plain ones; the posted one is marked as published.
+	const copy = (id: string, of: string, published: boolean) => ({
+		...comment,
+		id,
+		findingId: null,
+		carried: { originId: of, published: published ? { url: 'u' } : null },
+	})
+	const second = {
+		id: 'r2',
+		comments: [copy('k1', 'c1', false), copy('k2', 'c2', false), copy('k3', 'c3', true)],
+		drafts: [],
+		findingDecisions: {},
+	} as unknown as Review
+	const [a, b] = withoutFindings([first, second], new Set(['f1']))
+	assert.deepEqual(
+		a.comments.map((c) => [c.id, c.findingId]),
+		[
+			['c2', null],
+			['c3', null],
+			['c4', 'kept'],
+		],
+		'the posted comment stays as a plain comment; another finding is untouched',
+	)
+	assert.deepEqual(
+		a.drafts.map((d) => [d.id, d.findingId]),
+		[['d2', null]],
+		'only the edit of the comment that stays is kept',
+	)
+	assert.deepEqual(Object.keys(a.findingDecisions), ['kept'])
+	assert.deepEqual(
+		b.comments.map((c) => c.id),
+		['k2', 'k3'],
+		'the carried copy of an unposted finding comment goes too',
+	)
 })

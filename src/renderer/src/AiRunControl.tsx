@@ -28,6 +28,7 @@ interface Props {
 	unviewed: Array<string> // keys of the changed files not marked viewed, in tree order
 	/** Whether this reviewer can review only the files changed since the last finished run; null when there is none. */
 	loadOffer(reviewer: ReviewerChoice): Promise<IncrementalOffer | null>
+	onClear(): void // clear the findings of every snapshot, so the run builds on nothing
 	/** What a run with these options would send and cost; null when it can't be worked out. */
 	loadEstimate(reviewer: ReviewerChoice, scope: AiStartScope): Promise<RunEstimate | null>
 	openNow?: boolean // open the dialog once (a pull request link opened this review); onOpened clears it
@@ -53,6 +54,7 @@ export function AiRunControl({
 	fileCount,
 	unviewed,
 	loadOffer,
+	onClear,
 	loadEstimate,
 	openNow,
 	onOpened,
@@ -313,6 +315,15 @@ export function AiRunControl({
 						</p>
 					) : (
 						offer?.refused && effectiveScope === 'all' && <p className="muted small">Reviews every file again: {offer.refused}</p>
+					)}
+					{offer && !commitByCommit && (
+						<p className="muted small">
+							Earlier findings and dismissals still count.{' '}
+							<button className="link" onClick={onClear}>
+								Clear findings
+							</button>{' '}
+							to start fresh.
+						</p>
 					)}
 					{team ? (
 						<>
