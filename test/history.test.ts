@@ -277,3 +277,39 @@ test('history: quoting the same code links two findings only when the model said
 	const retitled = { ...fresh, title: earlier.title }
 	assert.deepEqual(historyPairs({ ...(run as object), findings: [retitled] } as never, baseline), [], 'the same title needs no question')
 })
+
+test('clearing findings gives the next run a fresh start, on every snapshot', async () => {
+	const { w, svc, ai, repoId } = await setup()
+	const v1 = await svc.loadComparison(repoId, { kind: 'target', target })
+	const first = await finished(ai, await svc.startAi(v1.comparison.id, { kind: 'all' }, MODEL))
+	const t = new Date().toISOString()
+	const onA = on(first, 'a.ts')!
+	await svc.saveReview({
+		...v1.review,
+		findingDecisions: { [on(first, 'b.ts')!.id]: { status: 'dismissed', decidedAt: t, reason: 'intended' } },
+		comments: [{ id: 'k1', anchor: onA.anchor, body: 'from the finding', createdAt: t, updatedAt: t, findingId: onA.id }],
+	})
+	w.push({ 'a.ts': file('a', 2) }, 'v2')
+	const v2 = await svc.loadComparison(repoId, { kind: 'target', target, from: v1.comparison.id })
+	assert.equal(v2.review.comments.length, 1, 'the comment came along')
+	assert.ok(await svc.incrementalOffer(v2.comparison.id, MODEL), 'a run would build on the first one')
+
+	const cleared = await svc.clearFindings(v2.comparison.id)
+	assert.deepEqual(cleared.comments, [], 'the copy of a finding’s comment that was never posted goes too')
+	assert.deepEqual(ai.runsFor(repoId, v1.comparison.id), [])
+	assert.equal(await svc.incrementalOffer(v2.comparison.id, MODEL), null)
+	await svc.saveReview(cleared) // nothing left points at a finding that is gone
+
+	// An answer about a cleared run that arrives late is not stored again.
+	await ai.addRun(repoId, first)
+	assert.deepEqual(ai.runsFor(repoId, v1.comparison.id), [])
+
+	const next = await finished(ai, await svc.startAi(v2.comparison.id, { kind: 'all' }, MODEL))
+	assert.equal(next.status, 'completed', next.errors.join('; '))
+	assert.equal(next.history ?? null, null, 'nothing earlier to compare with')
+	assert.ok(on(next, 'b.ts'), 'the dismissed finding is raised again')
+	assert.ok(next.findings.every((f) => !f.previous && !f.repeatOf && !f.carried))
+
+	const old = (await svc.loadComparison(repoId, { kind: 'snapshot', reviewId: v1.comparison.id })).review
+	assert.deepEqual([old.comments, old.findingDecisions], [[], {}])
+})

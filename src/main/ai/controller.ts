@@ -188,6 +188,7 @@ export class AiController {
 	private budget: BudgetSource | null = null
 	private onDemandBusy = new Set<string>() // "verify:", "test:" and "check:<finding id>" requests under way
 	private starting = new Set<string>() // review ids
+	private cleared = new Set<string>() // runs whose findings you cleared: a late answer must not store them again
 	private store: ReviewStore
 	private resolveRun: RunConfigSource
 	private concurrency: number
@@ -384,6 +385,18 @@ export class AiController {
 				`An automatic review of ${background} is running. Try again when it finishes, or cancel it from that review.`,
 			)
 		if (this.busy(reviewId)) throw new AppFail('ai-busy', 'An AI review of this change is already running.')
+	}
+
+	/**
+	 * Makes way for clearing these reviews' findings: refuses while one of them has a run going, stops the members a
+	 * finished run did not wait for, and from now on drops what a late answer about one of their runs would store.
+	 */
+	forget(repoId: string, reviewIds: Array<string>): void {
+		for (const id of reviewIds) this.assertIdle(id)
+		for (const id of reviewIds) {
+			this.lingering.get(id)?.handle.cancel('its findings were cleared')
+			for (const r of this.runsFor(repoId, id)) this.cleared.add(r.id)
+		}
 	}
 
 	private byRun(runId: string): RunHandle | null {
@@ -1801,6 +1814,7 @@ export class AiController {
 
 	/** Stores first, then notifies, so a finding is always saved before the renderer can link a comment to it. */
 	private persist(repoId: string, run: AiRun): Promise<void> {
+		if (this.cleared.has(run.id)) return Promise.resolve()
 		return this.store
 			.update((d) => {
 				const repo = d.repos[repoId]

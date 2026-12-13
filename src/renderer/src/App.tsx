@@ -1209,6 +1209,7 @@ export function App() {
 	// Asked when the run dialog opens; a newly finished run can change the answer, so it is part of the key.
 	const comparisonKey = comparison?.id ?? null
 	const finishedRuns = aiRuns.filter((r) => r.status !== 'running').length
+	const [clearedAt, setClearedAt] = useState(0) // findings cleared: what a run can build on is asked again
 	const loadOffer = useCallback(
 		async (choice: ReviewerChoice): Promise<IncrementalOffer | null> => {
 			if (!comparisonKey) return null
@@ -1216,7 +1217,7 @@ export function App() {
 			return r.ok ? r.value : null
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[comparisonKey, finishedRuns],
+		[comparisonKey, finishedRuns, clearedAt],
 	)
 
 	// Prices and limits change the estimate too.
@@ -1227,7 +1228,7 @@ export function App() {
 			return r.ok ? r.value : null
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[comparisonKey, finishedRuns, aiSettings],
+		[comparisonKey, finishedRuns, clearedAt, aiSettings],
 	)
 
 	const retryRules = async (run: AiRun, rules: Array<ReviewRule>): Promise<void> => {
@@ -1237,6 +1238,33 @@ export function App() {
 		const r = await window.review.retryAiRules(comparison.id, run.id, rules)
 		if (!r.ok) setAiError(r.error.message)
 		else if (comparisonIdRef.current === r.value.reviewId) setAiRuns((runs) => runs.map((x) => (x.id === r.value.id ? r.value : x)))
+	}
+
+	// Clear findings: a fresh start for the pull request or branch, on all its snapshots (see ReviewService.clearFindings).
+	const clearFindings = async (): Promise<void> => {
+		if (!comparison) return
+		const ok = window.confirm(
+			`Clear the AI findings of this ${comparison.pr ? 'pull request' : 'branch'}?\n\nEvery AI review of it goes, on all its snapshots, with your decisions on the findings, the conclusion, and the comments added from findings that are not on GitHub yet. Outcomes stops counting them. The next AI review starts fresh. This can’t be undone.`,
+		)
+		if (!ok) return
+		await persist()
+		// An unsaved edit would be lost under the stored review that comes back.
+		if (dirtyRef.current) return setAiError('The review could not be saved, so nothing was cleared.')
+		setAiError(null)
+		const r = await window.review.clearFindings(comparison.id)
+		if (!r.ok) return setAiError(r.error.message)
+		setClearedAt(Date.now())
+		if (comparisonIdRef.current !== r.value.id) return
+		reviewRef.current = r.value
+		setReview(r.value)
+		runsRef.current = []
+		setAiRuns([])
+		setConclusion(null)
+		setSelectedFinding(null)
+		if (activeDraftId && !r.value.drafts.some((d) => d.id === activeDraftId)) setActiveDraftId(null)
+		const said = 'Findings cleared. The next AI review starts fresh.'
+		setNotice(said)
+		announce(said, 'result')
 	}
 
 	// Where the open pull request sits in its stack, from the mapped repository's open PRs.
@@ -2337,6 +2365,7 @@ export function App() {
 													fileCount={comparison.files.length}
 													unviewed={unviewedKeys}
 													loadOffer={loadOffer}
+													onClear={() => void clearFindings()}
 													loadEstimate={loadEstimate}
 													openNow={runPromptFor === comparison.id}
 													onOpened={() => setRunPromptFor(null)}
@@ -3168,6 +3197,7 @@ export function App() {
 																selectedFindingId={selectedFinding?.id ?? null}
 																onRetryRules={activeRun ? null : (run, rules) => void retryRules(run, rules)}
 																onStop={(run) => void window.review.cancelAiReview(run.id)}
+																onClear={activeRun ? null : () => void clearFindings()}
 																onOpen={openFinding}
 																onOpenRef={openRef}
 																onAccept={acceptFinding}

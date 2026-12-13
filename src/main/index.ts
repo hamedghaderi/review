@@ -724,6 +724,7 @@ function registerIpc(): void {
 	handle(IPC.aiRetryRules, (reviewId: unknown, runId: unknown, rules: unknown) =>
 		service.retryAiRules(comparisonId(reviewId), str(runId, 'run id', 64), reviewRules(rules)),
 	)
+	handle(IPC.aiClearFindings, (reviewId: unknown) => service.clearFindings(comparisonId(reviewId)))
 
 	// Provider settings. Every handler returns the refreshed, secret-free settings view.
 	const view = async <A extends Array<unknown>>(fn: (...a: A) => Promise<unknown>, ...a: A) => {

@@ -169,7 +169,7 @@ import type { McpService } from './ai/mcp.ts'
 import type { AiController, ComparisonAccess } from './ai/controller.ts'
 import { CI_FAILED, CI_PASSED, tallyChecks, type HeadChecks } from '../shared/ci.ts'
 import { readBaseChecks, type BaseChecks } from './baseCi.ts'
-import { autoAddFindings, autoMark, findingRoots, findingState } from '../shared/findings.ts'
+import { autoAddFindings, autoMark, findingRoots, findingState, withoutFindings } from '../shared/findings.ts'
 import {
 	dataScore,
 	finalScore,
@@ -2460,6 +2460,40 @@ export class ReviewService {
 				out.push({ file, patch: { kind: 'text', hunks: section.hunks, bytes: r!.text.length }, fullText: null })
 		}
 		return out
+	}
+
+	/**
+	 * Clears the AI findings of the review's pull request or branch, on every snapshot of it, so the next run starts
+	 * fresh: nothing to repeat, carry over or compare with, and no dismissals or open questions handed to the reviewer.
+	 * The runs go, with the decisions, conclusions and not yet posted comments made from them (see withoutFindings), so
+	 * Outcomes no longer counts them. Comments already on GitHub, reviewer notes and the runs on single commits stay.
+	 */
+	async clearFindings(reviewId: string): Promise<Review> {
+		const c = this.loaded(reviewId).comparison
+		const key = targetKey(targetOf(c))
+		const same = (r: Review): boolean => r.id === c.id || targetKey(targetOf(r)) === key
+		const snapshots = Object.values(this.store.read().repos[c.repoId]?.reviews ?? {}).filter(same)
+		this.ai?.forget(
+			c.repoId,
+			snapshots.map((r) => r.id),
+		)
+		await this.store.update((d) => {
+			const repo = d.repos[c.repoId]
+			if (!repo) return
+			const reviews = Object.values(repo.reviews).filter(same)
+			const findings = new Set(reviews.flatMap((r) => (repo.aiRuns[r.id] ?? []).flatMap((run) => run.findings.map((f) => f.id))))
+			for (const next of withoutFindings(reviews, findings)) {
+				const r = repo.reviews[next.id]
+				Object.assign(r, { comments: next.comments, drafts: next.drafts, findingDecisions: next.findingDecisions })
+				delete r.conclusion
+				if (r.prepared) r.prepared = null
+				delete repo.aiRuns[r.id]
+				this.unseenComments.delete(r.id)
+			}
+		})
+		const stored = this.store.read().repos[c.repoId]?.reviews[c.id]
+		if (!stored) throw new AppFail('not-found', 'This review is not open.')
+		return structuredClone(stored)
 	}
 
 	async retryAiRules(reviewId: string, runId: string, rules: Array<ReviewRule>): Promise<AiRun> {

@@ -75,6 +75,7 @@ interface Props {
 	onRetryRules: ((run: AiRun, rules: Array<ReviewRule>) => void) | null
 	/** Stops a running run; the answers it already got are kept, and Resume asks the rest. */
 	onStop(run: AiRun): void
+	onClear: (() => void) | null // null while a run is going
 	onOpen(finding: Finding): void
 	/** Opens a file a finding's text refers to, at the line it names. */
 	onOpenRef(t: RefTarget, line: number | null): void
@@ -149,6 +150,7 @@ export function FindingsPanel({
 	selectedFindingId,
 	onRetryRules,
 	onStop,
+	onClear,
 	onOpen,
 	onOpenRef,
 	onAccept,
@@ -353,6 +355,7 @@ export function FindingsPanel({
 				onToggleDetails={() => setShowDetails((x) => !x)}
 				onRetryRules={onRetryRules && ((rules) => onRetryRules(run, rules))}
 				onStop={() => onStop(run)}
+				onClear={onClear}
 				onOpenNotes={onOpenNotes}
 			/>
 			{dropped && (
@@ -697,6 +700,7 @@ function RunSummary({
 	onToggleDetails,
 	onRetryRules,
 	onStop,
+	onClear,
 	onOpenNotes,
 }: {
 	run: AiRun
@@ -705,6 +709,7 @@ function RunSummary({
 	onToggleDetails(): void
 	onRetryRules: ((rules: Array<ReviewRule>) => void) | null
 	onStop(): void
+	onClear: (() => void) | null
 	onOpenNotes(): void
 }) {
 	const files = run.coverage.files
@@ -742,6 +747,15 @@ function RunSummary({
 						onClick={onStop}
 					>
 						Stop
+					</button>
+				)}
+				{onClear && run.status !== 'running' && (
+					<button
+						className="link"
+						title="Start fresh: clears every AI review of this pull request or branch, so the next run builds on nothing"
+						onClick={onClear}
+					>
+						Clear findings
 					</button>
 				)}
 				<button className="link" onClick={onToggleDetails}>

@@ -208,6 +208,7 @@ const api: ReviewApi = {
 	estimateRun: (reviewId, reviewer, scope) => ipcRenderer.invoke(IPC.aiEstimate, reviewId, reviewer, scope),
 	cancelAiReview: (runId) => ipcRenderer.invoke(IPC.aiCancel, runId),
 	retryAiRules: (reviewId, runId, rules) => ipcRenderer.invoke(IPC.aiRetryRules, reviewId, runId, rules),
+	clearFindings: (reviewId) => ipcRenderer.invoke(IPC.aiClearFindings, reviewId),
 	onAiRunUpdate: (handler) => {
 		const listener = (_e: Electron.IpcRendererEvent, run: AiRun, name: string): void => handler(run, name)
 		ipcRenderer.on(IPC.aiRunUpdate, listener)
