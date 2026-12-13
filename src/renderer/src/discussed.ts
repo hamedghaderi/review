@@ -1,5 +1,5 @@
 import type { Anchor, Discussion, DiscussionThread, MyLastReview } from '../../shared/types.ts'
-import { sinceYourLastWord } from '../../shared/conversation.ts'
+import { isQuestion, prose, sinceYourLastWord } from '../../shared/conversation.ts'
 
 /**
  * Threads on GitHub that already cover `a`: line threads placed on overlapping lines of the same side, or file
@@ -83,20 +83,6 @@ function asks(body: string, viewer: string, tookPart: boolean): boolean {
 	const text = prose(body)
 	const named = new RegExp(`(^|[^\\w/-])@${viewer}(?![\\w-])`, 'i').test(text) // logins are letters, digits and "-"
 	return named || (tookPart && isQuestion(text))
-}
-
-/** A question mark ending a sentence, or "wdyt". `text` is prose, without code or quotes (see `prose`). */
-function isQuestion(text: string): boolean {
-	return /\?(?=\s|$|[)"'\]*_])/.test(text) || /\bwdyt\b/i.test(text)
-}
-
-/** A comment without its code, quoted lines and links, where a "?" or "@name" isn't asking anyone anything. */
-function prose(body: string): string {
-	return body
-		.replace(/^(```|~~~)[^\n]*\n[\s\S]*?(^\1[^\n]*$|(?![\s\S]))/gm, '')
-		.replace(/`[^`\n]*`/g, '')
-		.replace(/^\s*>.*$/gm, '')
-		.replace(/\bhttps?:\/\/\S+/g, '')
 }
 
 /** Written after your last review (your own unsubmitted comments aren't). */

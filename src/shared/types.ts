@@ -675,6 +675,9 @@ export interface Review {
 	findingDecisions: Record<string, FindingDecision> // keyed by finding id
 	// The PR author's replies in other reviewers' threads, as judged for an automatic approval, by thread id (issue #195).
 	authorReplies?: Record<string, AuthorReplyCheck> // written by the main process only
+	// Threads of findings posted from this snapshot whose PR author asked a question in their first reply (issue #428), by
+	// thread id: whether it asked what the comment means. Written by the main process only.
+	authorAsks?: Record<string, AuthorAskCheck>
 	// Thread replies you skipped (issue #356): thread id → its newest comment then. Offered again once someone adds one.
 	skippedReplies?: Record<string, string> // written by the main process only
 	mergeSeen?: MergeSeen // the merge score last shown (issue #328); main process only
@@ -1611,6 +1614,20 @@ export interface AuthorReplyCheck {
 }
 
 /**
+ * The PR author's first reply in the thread of a posted finding, a question, as judged by the model for questions
+ * (issue #428): `asked` true when it asks what the comment means or which case breaks, not about scope or process.
+ */
+export interface AuthorAskCheck {
+	threadId: string
+	findingId: string
+	reply: string // DiscussionComment.id of the author's first reply
+	asked: boolean
+	reason: string
+	model: string
+	at: string
+}
+
+/**
  * An open review thread an AI review bot started, checked against the code like a finding (the bot's comment is the
  * claim). Shown on the thread with the double-check's words ("not disproved", "likely wrong", "not settled"); never a
  * finding of the run.
@@ -2107,7 +2124,7 @@ export interface OutcomeFilter {
 
 /**
  * What became of the problems raised, each counted once however many runs, snapshots or team members raised it.
- * accepted + dismissed + undecided + auto = raised; fixed, checked, likelyWrong, reproduced and askedFirst overlap with those.
+ * accepted + dismissed + undecided + auto = raised; fixed, checked, likelyWrong, reproduced, askedFirst, posted and authorAsked overlap with those.
  */
 export interface OutcomeCounts {
 	raised: number
@@ -2119,6 +2136,8 @@ export interface OutcomeCounts {
 	checked: number // double-checked (after the run, or with Verify)
 	likelyWrong: number // the newest double-check said likely wrong
 	askedFirst: number // accepted or dismissed after you asked the AI about it (issue #425): it didn't explain itself
+	posted: number // its comment reached GitHub, from your review or an automatic one
+	authorAsked: number // posted, and the PR author's first reply asked what it means (issue #428)
 	reproduced: number // a failing test was written for it
 	followed: number // its pull request merged and its lines were followed past the merge (not "unknown")
 	reverted: number // the pull request was reverted on those lines

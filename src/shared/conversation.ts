@@ -49,3 +49,17 @@ export function replyText(r: Pick<ThreadReply, 'threadId' | 'reply' | 'last'>): 
 	if (r.threadId !== CONVERSATION_THREAD || !who || r.last.bot || r.reply.includes(`@${who}`)) return r.reply
 	return `@${who} ${r.reply}`
 }
+
+/** A comment without its code, quoted lines and links, where a "?" or "@name" isn't asking anyone anything. */
+export function prose(body: string): string {
+	return body
+		.replace(/^(```|~~~)[^\n]*\n[\s\S]*?(^\1[^\n]*$|(?![\s\S]))/gm, '')
+		.replace(/`[^`\n]*`/g, '')
+		.replace(/^\s*>.*$/gm, '')
+		.replace(/\bhttps?:\/\/\S+/g, '')
+}
+
+/** A question mark ending a sentence, or "wdyt". `text` is prose, without code or quotes (see `prose`). */
+export function isQuestion(text: string): boolean {
+	return /\?(?=\s|$|[)"'\]*_])/.test(text) || /\bwdyt\b/i.test(text)
+}
