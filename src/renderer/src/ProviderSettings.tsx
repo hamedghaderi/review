@@ -760,7 +760,9 @@ export function Limits({ settings, run }: { settings: AiSettingsView; run(p: Pro
 					<span className="muted">
 						After the review, each blocking finding gets a second request that tries to prove it wrong. On high-risk files, the places a
 						reviewer looked at for bugs, error handling or security and decided were fine get one too, which tries to prove that decision
-						wrong; a problem it finds is added as a finding. One more request each, at most 8 blocking findings and 6 near misses per run.
+						wrong; a problem it finds is added as a finding. The second look is shown as the Skeptic: it takes nothing on trust, counts only
+						what the code shows, and says plainly what is wrong. One more request each, at most 8 blocking findings and 6 near misses per
+						run.
 					</span>
 				</span>
 			</label>

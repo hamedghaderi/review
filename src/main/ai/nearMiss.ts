@@ -1,4 +1,4 @@
-import { CLAIMS_RULE } from './prompt.ts'
+import { CLAIMS_RULE, SKEPTIC_STANCE } from './prompt.ts'
 import { z } from 'zod'
 import type { Comparison, Finding, FindingLevel, NearMiss, ReviewRule, RiskLevel, RuleEvaluation } from '../../shared/types.ts'
 import type { ContextExcerpt, ContextFact } from './context.ts'
@@ -67,6 +67,9 @@ ${CLAIMS_RULE}
 - Never call it a problem because it sounds plausible, or safe because you did not look.
 - "reason": one to three sentences in simple English that name the files and lines that decide it. No idioms, no em dashes.
 - "checked": the files and line ranges you read to decide, like "src/cart.ts:12-30".
+
+${SKEPTIC_STANCE}
+The blunt voice is for "reason" only. A "finding" is a comment for the author and is written as the next section says.
 
 # The finding, only with "problem"
 It is posted as a review comment, so it follows the review's format:

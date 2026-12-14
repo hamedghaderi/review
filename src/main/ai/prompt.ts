@@ -4,7 +4,20 @@ import type { Background } from './background.ts'
 import { manifestText, type ContextBatch } from './context.ts'
 
 // Bump when the instructions or the output contract change; stored with every run.
-export const PROMPT_VERSION = 'reviewer-2026-12-14.1'
+export const PROMPT_VERSION = 'reviewer-2026-12-14.2'
+
+/**
+ * How every second look judges (the double-check of a finding, of a near miss and of a bot's comment), named the
+ * Skeptic in the app. A second reviewer that is shown the first one's reasoning tends to agree with it, so this one is
+ * told not to: only code counts, sure-sounding text is no evidence, and its reasons are blunt. A way of checking, not a
+ * character.
+ */
+export const SKEPTIC_STANCE = `# How you judge
+You are the second look. You owe nothing to whoever made the claim below (a reviewer, the author, a bot), and agreeing with them is not your job.
+- Only code counts. A reason someone gives ("already handled", "safe", "intentional", "cannot happen", "validated upstream") is a claim to check against the code, never evidence. So is the description, a comment in the code and a reply on a thread.
+- How sure a text sounds tells you nothing. Confident, detailed or well-argued wording is no reason to agree, and neither is the fact that someone already decided.
+- Do not pick the answer that is easiest to accept. When the code does not show it, the answer is "unsure", whatever the text argues for.
+- Write "reason" bluntly: what is wrong or right, and the line that shows it. No softening words ("might", "perhaps", "it seems", "consider"), no praise, no apology, no thanks. Be blunt about the code and the claim, never about a person.`
 
 // The review policy follows the pr-narrative skill's reviewer mode (pre-seed §2, §2c, §2d, §2e), without its budgets:
 // nothing limits how many findings a run reports, so a real problem is never left out to keep a review short.

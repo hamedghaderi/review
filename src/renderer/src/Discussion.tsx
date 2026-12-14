@@ -10,6 +10,7 @@ import type {
 	RaisedOutcome,
 } from '../../shared/types.ts'
 import { describeLeaks, findLeaks } from '../../shared/leaks.ts'
+import { SKEPTIC } from '../../shared/personas.ts'
 import { BlockMark } from './BlockMark.tsx'
 import { announce } from './announce.ts'
 import { SuggestedReply } from './SuggestedReply.tsx'
@@ -239,7 +240,10 @@ export function BotCheckBadge({ check }: { check: BotThreadCheck }) {
 function BotCheckNote({ check }: { check: BotThreadCheck }) {
 	return (
 		<div className="bot-check small">
-			<BotCheckBadge check={check} /> <span className="muted">Review checked this against the code ({check.model}):</span>{' '}
+			<BotCheckBadge check={check} />{' '}
+			<span className="muted">
+				{check.error ? 'Review' : `The ${SKEPTIC}`} checked this against the code ({check.model}):
+			</span>{' '}
 			<span className="selectable">{check.reason}</span>
 			{!!check.unread?.length && (
 				<span className="muted" title="The check names lines it never read, so treat those parts as guesses.">
