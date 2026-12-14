@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { changeSize, SIZE_KINDS } from '../../shared/changeSize.ts'
 import type { ChangedFile } from '../../shared/types.ts'
 import { keyLabel } from './keymap.ts'
 import { useFileList } from './theme.ts'
@@ -77,6 +78,8 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 		}),
 		[files, viewed, commented],
 	)
+
+	const changeSizes = useMemo(() => changeSize(files), [files])
 
 	const tree = useMemo(() => {
 		const q = query.trim().toLowerCase()
@@ -172,6 +175,18 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 
 	const filters = [['all', 'All'], ...(onToggleViewed ? [['unreviewed', 'Unreviewed'] as const] : []), ['commented', 'Commented']] as const
 	const done = counts.all - counts.unreviewed
+	// How much of the change is code to read, tests, and the rest (issue #441). Kinds with no lines say nothing.
+	const kinds = SIZE_KINDS.map((k) => ({ kind: k, ...changeSizes[k] })).filter((k) => k.additions || k.deletions)
+	const size = kinds.length > 0 && (
+		<p className="fl-size" title="Lines added and removed. Other: docs, config, lock files, generated and vendored code.">
+			{kinds.map((k) => (
+				<span key={k.kind}>
+					{k.additions ? <span className="plus">+{k.additions.toLocaleString()}</span> : null}{' '}
+					{k.deletions ? <span className="minus">−{k.deletions.toLocaleString()}</span> : null} {k.kind}
+				</span>
+			))}
+		</p>
+	)
 	const empty = <div className="muted pad">{files.length === 0 ? 'No changed files.' : 'No files match.'}</div>
 
 	if (style === 'list') {
@@ -183,6 +198,7 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 						<h2>Changed files</h2>
 						{onMinimise && <MinimiseButton side="left" label="changed files" onClick={onMinimise} />}
 					</div>
+					{size}
 					<label className="fl-search">
 						<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
 							<circle cx="7" cy="7" r="4.75" />
@@ -326,6 +342,7 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 						</button>
 					))}
 				</div>
+				{size}
 				{onToggleViewed && (
 					<div
 						className="tree-viewed"
