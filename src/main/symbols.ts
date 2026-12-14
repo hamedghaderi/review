@@ -1,4 +1,5 @@
 import { grepCommit, readAt } from './git.ts'
+import { SKIP_DIRS, SKIP_FILES, generatedPath } from '../shared/changeSize.ts'
 import { pythonImports } from '../shared/pyImport.ts'
 import { IDENT, type PyImportRef, type Side, type SymbolHit, type SymbolKind, type SymbolLookup } from '../shared/types.ts'
 
@@ -56,19 +57,11 @@ export function definedName(text: string): string | null {
 	return null
 }
 
-export const SKIP_DIRS =
-	/(^|\/)(node_modules|vendor|bower_components|dist|build|out|coverage|target|\.next|\.nuxt|__pycache__|\.venv|venv)\//
-const SKIP_FILES =
-	/(\.min\.(js|css)|\.map|\.snap|\.svg|\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|composer\.lock|Cargo\.lock|Gemfile\.lock|poetry\.lock|go\.sum)$/
+export { SKIP_DIRS, generatedPath }
 
 // Only source files count as definitions or uses; a name in a README, a manifest or config is prose, not a caller.
 const CODE =
 	/\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|py|pyi|rb|go|rs|java|kt|kts|scala|groovy|cs|fs|vb|php|swift|m|mm|c|h|cc|cpp|cxx|hpp|hh|dart|ex|exs|erl|hrl|hs|clj|cljs|lua|pl|pm|r|jl|sh|bash|zsh|ps1|sql)$/i
-
-/** Vendored, built or generated, or a lockfile: what nobody reads line by line. */
-export function generatedPath(p: string): boolean {
-	return SKIP_DIRS.test(p) || SKIP_FILES.test(p)
-}
 
 /** Not a source file, or vendored, built or generated. */
 export function skipPath(p: string): boolean {

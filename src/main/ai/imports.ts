@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
 import { grepCommit } from '../git.ts'
-import { SKIP_DIRS } from '../symbols.ts'
+import { SKIP_DIRS, TEST_PATH } from '../../shared/changeSize.ts'
 import type { ContextFact, FileSource } from './context.ts'
 
 /**
@@ -30,8 +30,6 @@ const IMPORT_LINE =
 
 const CODE =
 	/\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue|svelte|py|pyi|rb|go|rs|java|kt|kts|scala|groovy|cs|php|swift|m|mm|c|h|cc|cpp|cxx|hpp|hh|dart|ex|exs|scss|sass|less)$/i
-export const TEST_PATH =
-	/(^|\/)(tests?|__tests__|specs?|fixtures?|__mocks__)\/|\.(test|spec)\.\w+$|_test\.(go|py)$|(^|\/)test_\w+\.py$|Tests?\.(php|java|kt|cs)$/
 // Names that say nothing on their own: the folder names the module instead.
 const INDEX_NAMES = new Set(['index', '__init__', 'mod', 'main', 'init'])
 
