@@ -8,10 +8,12 @@ import type {
 	AfterMergeResult,
 	AiCost,
 	AiRun,
+	CheckedBy,
 	Finding,
 	FindingCategory,
 	FindingDecision,
 	JudgeRow,
+	NearMissRow,
 	NoteCheck,
 	NoteFindingRef,
 	NotePeriod,
@@ -22,9 +24,11 @@ import type {
 	OutcomeSummary,
 	Review,
 	ReviewerNote,
+	RunMember,
 	Severity,
 } from '../../shared/types.ts'
 import { FINDING_LEVELS } from '../../shared/types.ts'
+import { modelMaker } from './catalog.ts'
 import { notesKeyOf, type RepoState } from '../store.ts'
 import { noteCovers } from '../../shared/notes.ts'
 import { mergeOutcomes, mergeScoreOutcomes } from '../../shared/mergeScore.ts'
@@ -88,6 +92,16 @@ function modelOf(run: AiRun, memberId: string | null | undefined): Raiser['model
 
 function setupOf(run: AiRun, model: Raiser['model']): Raiser['setup'] {
 	return run.team ? { key: `team:${run.team.id}`, label: run.team.name, detail: 'Team' } : { ...model, key: `model:${model.key}` }
+}
+
+/** Whether the model that checked is the raiser's own, another from the same maker, or another maker's. */
+function checkedBy(run: AiRun, raiserId: string | null | undefined, check: { model: string; memberId?: string | null }): CheckedBy {
+	const member = (id: string | null | undefined): RunMember | undefined => (id ? run.team?.members.find((x) => x.id === id) : undefined)
+	const raiser = member(raiserId)
+	const raised = raiser?.model ?? run.model
+	if (raised === check.model) return 'same-model'
+	const checkerMaker = modelMaker(member(check.memberId)?.provider ?? run.provider, check.model)
+	return modelMaker(raiser?.provider ?? run.provider, raised) === checkerMaker ? 'same-maker' : 'other-maker'
 }
 
 /** Who raised it: the member (or model) that reported it, and every other member that reported the same problem. */
@@ -269,6 +283,7 @@ export function summarizeOutcomes(
 	let followedAt: string | null = null
 	let cost: AiCost | null = null
 	const judge = new Map<string, JudgeRow>()
+	const nearMiss = new Map<CheckedBy, NearMissRow>()
 
 	for (const s of repos) {
 		const runs = Object.values(s.aiRuns)
@@ -313,7 +328,10 @@ export function summarizeOutcomes(
 		const posted = new Set(postedFindings(reviews).map((p) => p.findingId))
 		const authorAsked = new Set(reviews.flatMap((r) => Object.values(r.authorAsks ?? {}).flatMap((a) => (a.asked ? [a.findingId] : []))))
 
+		const stateOf = new Map<Finding, Decided>() // every finding's problem, whatever the filters below leave out
 		for (const p of problemsOf(s)) {
+			const state = decided(p, roots, byId)
+			for (const o of p.occurrences) stateOf.set(o.finding, state)
 			const raised = p.occurrences.flatMap((o) =>
 				runMatches(s, o.run) ? o.raisers.filter((r) => filter.model === null || r.model.key === filter.model) : [],
 			)
@@ -323,10 +341,10 @@ export function summarizeOutcomes(
 			const group = outcomeGroup(lead.finding.category)
 			if (filter.group !== null && group !== filter.group) continue
 
-			const state = decided(p, roots, byId)
-			const verified = [...p.occurrences]
+			const checkedIn = [...p.occurrences]
 				.sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt))
-				.find((o) => o.finding.verification && !o.finding.verification.error)?.finding.verification
+				.find((o) => o.finding.verification && !o.finding.verification.error)
+			const verified = checkedIn?.finding.verification
 			const asked = (state === 'accepted' || typeof state === 'object') && askedFirst(p, roots)
 			const isPosted = p.occurrences.some((o) => posted.has(o.finding.id))
 			const authorAsks = isPosted && p.occurrences.some((o) => authorAsked.has(o.finding.id))
@@ -351,11 +369,13 @@ export function summarizeOutcomes(
 			add(total)
 			// Only your decision counts as the answer: "probably fixed" and automatic reviews are themselves the AI's call.
 			const yours = state === 'accepted' ? 'real' : typeof state === 'object' && state.dismissed === 'wrong' ? 'wrong' : null
-			if (verified && yours) {
-				let j = judge.get(verified.model)
+			if (checkedIn && verified && yours) {
+				const by = checkedBy(checkedIn.run, checkedIn.finding.memberId, verified)
+				const rowKey = `${verified.model}\u0000${by}`
+				let j = judge.get(rowKey)
 				if (!j) {
 					const cell = () => ({ real: 0, wrong: 0 })
-					judge.set(verified.model, (j = { model: verified.model, cells: { holds: cell(), unsure: cell(), wrong: cell() } }))
+					judge.set(rowKey, (j = { model: verified.model, by, cells: { holds: cell(), unsure: cell(), wrong: cell() } }))
 				}
 				j.cells[verified.verdict][yours]++
 			}
@@ -380,6 +400,31 @@ export function summarizeOutcomes(
 					days: Math.max(0, Math.floor((Date.parse(a.result.commit.at) - Date.parse(a.mergedAt)) / 86_400_000)),
 				})
 		}
+
+		// The near-miss check (issue #435). Only correctness rules are checked, so another group has none; the model
+		// filter is the reviewer whose "this is fine" was checked, as it is the raiser's everywhere else.
+		if (filter.group === null || filter.group === 'defect')
+			for (const run of runs) {
+				if (!runMatches(s, run)) continue
+				for (const e of run.evaluation ?? []) {
+					if (filter.model !== null && modelOf(run, e.checkedBy).key !== filter.model) continue
+					for (const { check } of e.nearMisses) {
+						if (!check) continue
+						const by = checkedBy(run, e.checkedBy, check)
+						let r = nearMiss.get(by)
+						if (!r) nearMiss.set(by, (r = { by, safe: 0, unsure: 0, problem: 0, accepted: 0, wrong: 0, failed: 0 }))
+						if (check.error) {
+							r.failed++
+							continue
+						}
+						r[check.verdict]++
+						const found = check.verdict === 'problem' ? run.findings.find((f) => f.id === check.findingId) : undefined
+						const state = found && stateOf.get(found)
+						if (state === 'accepted') r.accepted++
+						else if (typeof state === 'object' && state.dismissed === 'wrong') r.wrong++
+					}
+				}
+			}
 	}
 
 	// The AI's other text (issue #289): by feature and model. Prompt versions and kinds of finding don't apply to it.
@@ -455,6 +500,7 @@ export function summarizeOutcomes(
 			mergeOutcomes(repos),
 		),
 		judge: [...judge.values()].sort((a, b) => judgeTotal(b) - judgeTotal(a)),
+		nearMiss: (['same-model', 'same-maker', 'other-maker'] as const).flatMap((by) => nearMiss.get(by) ?? []),
 	}
 }
 

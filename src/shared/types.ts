@@ -2252,12 +2252,31 @@ export interface OutcomeRow {
 	cost: AiCost | null // what its runs cost; null with a group filter, which can't split cost
 }
 
+/** Who checked, next to the model whose work it checked. Models from one maker tend to agree with each other. */
+export type CheckedBy = 'same-model' | 'same-maker' | 'other-maker'
+
+/**
+ * The near-miss check (issue #435): how often challenging a reviewer's "this is fine" found a problem, by who checked.
+ * `accepted` and `wrong` are your decisions on the findings the "problem" verdicts raised; failed checks are counted
+ * apart from the three verdicts.
+ */
+export interface NearMissRow {
+	by: CheckedBy
+	safe: number
+	unsure: number
+	problem: number
+	accepted: number
+	wrong: number // you dismissed the finding as wrong
+	failed: number
+}
+
 /**
  * The double-check's newest verdict against what you decided (issue #332), by the model that checked. Real: you accepted
  * it. Wrong: you dismissed it as wrong. Other dismissals, undecided findings and automatic reviews' comments say neither.
  */
 export interface JudgeRow {
 	model: string // the model that checked
+	by: CheckedBy // next to the model that raised the finding
 	cells: Record<FindingVerification['verdict'], { real: number; wrong: number }>
 }
 
@@ -2281,6 +2300,7 @@ export interface OutcomeSummary {
 	notes: Array<NoteCheck> // your reviewer notes and how each is doing, whatever the period (issue #278)
 	merge: MergeScoreOutcomes // how the merge score did on merged pull requests; repository filter only (issue #328)
 	judge: Array<JudgeRow> // the double-check against your decisions, most counted first (issue #332)
+	nearMiss: Array<NearMissRow> // the near-miss check, same model first; only the kinds that ran (issue #435)
 }
 
 /** The milestones of a review run, in the order a run passes them (issue #299). */

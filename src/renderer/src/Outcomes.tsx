@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { costCaveat, formatCost } from '../../shared/cost.ts'
 import { CATEGORY_LABEL, LEVEL_META } from '../../shared/findings.ts'
-import { decidedCount, OUTCOME_GROUP_LABEL } from '../../shared/outcomes.ts'
+import { CHECKED_BY_LABEL, decidedCount, OUTCOME_GROUP_LABEL } from '../../shared/outcomes.ts'
 import { MERGE_KEYS, MIN_TRACK_RECORD, TUNE_MIN, TUNE_MIN_NEEDED } from '../../shared/mergeScore.ts'
 import type {
 	MergeScoreOutcomes,
@@ -13,6 +13,7 @@ import type {
 	NoteCheck,
 	FindingCategory,
 	JudgeRow,
+	NearMissRow,
 	OutcomeCounts,
 	OutcomeFilter,
 	OutcomeGroup,
@@ -367,7 +368,8 @@ function MergeScoreSection({ m }: { m: MergeScoreOutcomes }) {
  */
 function JudgeSection({ rows, min }: { rows: Array<JudgeRow>; min: number }) {
 	if (!rows.length) return null
-	const all: JudgeRow = {
+	type Line = Omit<JudgeRow, 'by'> & { by?: JudgeRow['by'] } // the total has no one "raised by"
+	const all: Line = {
 		model: 'All checkers',
 		cells: { holds: { real: 0, wrong: 0 }, unsure: { real: 0, wrong: 0 }, wrong: { real: 0, wrong: 0 } },
 	}
@@ -376,15 +378,16 @@ function JudgeSection({ rows, min }: { rows: Array<JudgeRow>; min: number }) {
 			all.cells[v].real += r.cells[v].real
 			all.cells[v].wrong += r.cells[v].wrong
 		}
-	const line = (r: JudgeRow, total = false) => {
+	const line = (r: Line, total = false) => {
 		const c = r.cells
 		const agreed = c.holds.real + c.wrong.wrong
 		const judged = agreed + c.holds.wrong + c.wrong.real
 		return (
-			<tr key={r.model}>
+			<tr key={`${r.model} ${r.by}`}>
 				<td className="ellipsis" title={r.model}>
 					{total ? <b>{r.model}</b> : r.model}
 				</td>
+				<td>{r.by ? CHECKED_BY_LABEL[r.by] : <span className="muted">—</span>}</td>
 				<td className="num">{c.holds.real}</td>
 				<td className="num">{c.holds.wrong}</td>
 				<td className="num">{c.wrong.real}</td>
@@ -400,14 +403,18 @@ function JudgeSection({ rows, min }: { rows: Array<JudgeRow>; min: number }) {
 		<>
 			<div className="section-title">Double-check against you</div>
 			<p className="muted small">
-				Double-checked findings you decided, by the model that checked. Real: you made a comment from it. Wrong: you dismissed it as wrong.
-				Other dismissals, undecided findings and automatic reviews’ comments are left out, since they don’t say whether the problem was
-				real. Agreement leaves “unsure” out and is shown from {min}.
+				Double-checked findings you decided, by the model that checked and whether the finding came from the same model, another model of
+				the same maker, or another maker’s. Real: you made a comment from it. Wrong: you dismissed it as wrong. Other dismissals, undecided
+				findings and automatic reviews’ comments are left out, since they don’t say whether the problem was real. Agreement leaves “unsure”
+				out and is shown from {min}.
 			</p>
 			<table className="level-table usage-table outcomes-table">
 				<thead>
 					<tr>
 						<th>Checker</th>
+						<th title="The model that raised the finding, next to the one that checked it. Models from one maker tend to agree with each other.">
+							Raised by
+						</th>
 						<th className="num" title="The check said it holds, and you accepted it">
 							Both real
 						</th>
@@ -429,6 +436,84 @@ function JudgeSection({ rows, min }: { rows: Array<JudgeRow>; min: number }) {
 				<tbody>
 					{rows.map((r) => line(r))}
 					{rows.length > 1 && line(all, true)}
+				</tbody>
+			</table>
+		</>
+	)
+}
+
+/**
+ * The near-miss check (issue #435): how often a second look at a reviewer's "this is fine" found a problem, by who took
+ * that look. "Found" is the problems you accepted out of every check that ran, shown from `min` checks.
+ */
+function NearMissSection({ rows, min }: { rows: Array<NearMissRow>; min: number }) {
+	if (!rows.length) return null
+	const all = rows.reduce<Omit<NearMissRow, 'by'>>(
+		(a, r) => ({
+			safe: a.safe + r.safe,
+			unsure: a.unsure + r.unsure,
+			problem: a.problem + r.problem,
+			accepted: a.accepted + r.accepted,
+			wrong: a.wrong + r.wrong,
+			failed: a.failed + r.failed,
+		}),
+		{ safe: 0, unsure: 0, problem: 0, accepted: 0, wrong: 0, failed: 0 },
+	)
+	const line = (label: string, r: Omit<NearMissRow, 'by'>, total = false) => {
+		const checked = r.safe + r.unsure + r.problem
+		return (
+			<tr key={label}>
+				<td>{total ? <b>{label}</b> : label}</td>
+				<td className="num" title={r.failed ? `${r.failed} more failed and are not counted` : undefined}>
+					{checked}
+				</td>
+				<td className="num">{r.safe}</td>
+				<td className="num">{r.unsure}</td>
+				<td className="num">{r.problem}</td>
+				<td className="num">{r.accepted}</td>
+				<td className="num">{r.wrong}</td>
+				<td className="num">{checked >= min ? pct(r.accepted, checked) : <span className="muted">—</span>}</td>
+			</tr>
+		)
+	}
+	return (
+		<>
+			<div className="section-title">Near-miss check</div>
+			<p className="muted small">
+				On risky files, a reviewer’s “this is fine” gets a second look that tries to prove it wrong. This is how often that look found
+				something, by whether it came from the same model as the reviewer, another model of the same maker, or another maker’s. Found: the
+				problems you accepted, out of all checks, shown from {min}.
+			</p>
+			<table className="level-table usage-table outcomes-table">
+				<thead>
+					<tr>
+						<th>Checked by</th>
+						<th className="num" title="Near misses that got a second look. Failed checks are not counted.">
+							Checked
+						</th>
+						<th className="num" title="The check agreed it is fine">
+							Safe
+						</th>
+						<th className="num" title="The check couldn’t tell">
+							Unsure
+						</th>
+						<th className="num" title="The check found a problem and raised a finding">
+							Problem
+						</th>
+						<th className="num" title="Problems it raised that you made a comment from">
+							Accepted
+						</th>
+						<th className="num" title="Problems it raised that you dismissed as wrong">
+							Wrong
+						</th>
+						<th className="num" title="Accepted problems, out of all checks: what the second look buys">
+							Found
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					{rows.map((r) => line(CHECKED_BY_LABEL[r.by], r))}
+					{rows.length > 1 && line('All checks', all, true)}
 				</tbody>
 			</table>
 		</>
@@ -663,6 +748,7 @@ export function Outcomes({ onOpenNotes }: { onOpenNotes(): void }) {
 					<Table title="By rule" label="Rule" rows={ruleRows(s.rules)} min={min} />
 					<Table title="By level" label="Level" rows={levelRows(s.levels)} min={min} notWorth />
 					<JudgeSection rows={s.judge} min={min} />
+					<NearMissSection rows={s.nearMiss} min={min} />
 					<AfterMergeList items={s.afterMerge} />
 					<AiTextTable rows={s.aiText} notFiltered={rest.promptVersion !== null || rest.group !== null} />
 					<MergeScoreSection m={s.merge} />
