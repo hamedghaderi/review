@@ -25,7 +25,7 @@ function saved(): Game {
 	}
 }
 
-function remember(key: string, value: string): void {
+export function remember(key: string, value: string): void {
 	try {
 		localStorage.setItem(key, value)
 	} catch {
