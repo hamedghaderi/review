@@ -32,7 +32,11 @@ export type ChangeSize = Record<SizeKind, { additions: number; deletions: number
 
 /** A change's added and removed lines, split into source, tests and everything else. Binary files have no lines. */
 export function changeSize(files: ReadonlyArray<Pick<ChangedFile, 'oldPath' | 'newPath' | 'additions' | 'deletions'>>): ChangeSize {
-	const size: ChangeSize = { source: { additions: 0, deletions: 0 }, tests: { additions: 0, deletions: 0 }, other: { additions: 0, deletions: 0 } }
+	const size: ChangeSize = {
+		source: { additions: 0, deletions: 0 },
+		tests: { additions: 0, deletions: 0 },
+		other: { additions: 0, deletions: 0 },
+	}
 	for (const f of files) {
 		const kind = size[sizeKind(f.newPath ?? f.oldPath ?? '')]
 		kind.additions += f.additions ?? 0
