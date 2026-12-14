@@ -7,6 +7,7 @@ import type { KeymapOverrides } from './keymap.ts'
 import type { CommitFileMap } from './commitStep.ts'
 import type { NotesRange } from './releases.ts'
 import type { AgentShare } from './agentCommits.ts'
+import type { MachineFile } from './machineFiles.ts'
 import type { SinceReview } from './rangeDiff.ts'
 import type { Backports } from './backports.ts'
 export type Side = 'old' | 'new'
@@ -1908,6 +1909,7 @@ export interface AiRunCoverage {
 			| 'suppression'
 			| 'loosened'
 			| 'hidden'
+			| 'machine'
 			| 'ci'
 			| 'structure'
 			| 'decisions'
@@ -2758,6 +2760,7 @@ export const IPC = {
 	baseDrift: 'gh:base-drift',
 	takeoverInfo: 'gh:takeover-info',
 	agentShare: 'gh:agent-share',
+	machineFiles: 'gh:machine-files',
 	overlappingPrs: 'gh:overlapping-prs',
 	sinceReview: 'gh:since-review',
 	backports: 'gh:backports',
@@ -3006,6 +3009,8 @@ export interface ReviewApi {
 	takeoverInfo(repoId: string, reviewId: string): Promise<Result<TakeoverInfo | null>>
 	/** How many of the open PR review's commits a coding agent wrote (issue #272); null: none did. */
 	agentShare(repoId: string, reviewId: string): Promise<Result<AgentShare | null>>
+	/** Files the open PR review adds or changes that run on the machine of whoever opens the folder (issue #443). */
+	machineFiles(repoId: string, reviewId: string): Promise<Result<Array<MachineFile>>>
 	overlappingPrs(repoId: string, reviewId: string): Promise<Result<Array<OverlapPr> | null>>
 	/** What the author changed since your review on `from` when the branch was force-pushed, commit by commit (issue #274). */
 	sinceReview(repoId: string, reviewId: string, from: string): Promise<Result<SinceReview>>
