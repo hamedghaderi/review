@@ -5,6 +5,7 @@ import { blockingSummary, findingRoots, lateUnread, preparedLine, reviewName, ta
 import { maskLeaks } from '../../shared/leaks.ts'
 import { agentShareDetail, type AgentShare } from '../../shared/agentCommits.ts'
 import { showsMedia, uiFiles } from '../../shared/uiChange.ts'
+import { machineDetail, machineKinds, type MachineFile } from '../../shared/machineFiles.ts'
 import type { SinceReview } from '../../shared/rangeDiff.ts'
 import { SinceReviewLabel, SinceReviewList, SinceRewrittenBanner } from './SinceReview.tsx'
 import { BackportLabel, BackportList, backportTag } from './Backports.tsx'
@@ -905,6 +906,18 @@ export function App() {
 		})
 	}, [session?.repo.id, comparison?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+	// Files that run on the machine of whoever opens the folder (issue #443), once per snapshot. Not on your own pull
+	// request: you wrote the change.
+	const [machine, setMachine] = useState<{ reviewId: string; value: Array<MachineFile> } | null>(null)
+	useEffect(() => {
+		setMachine(null)
+		if (!session || !comparison?.pr) return
+		const id = comparison.id
+		void window.review.machineFiles(session.repo.id, id).then((r) => {
+			if (r.ok && r.value.length && comparisonIdRef.current === id) setMachine({ reviewId: id, value: r.value })
+		})
+	}, [session?.repo.id, comparison?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
 	// Other open PRs into the same base changing the same files (issue #304), once per snapshot; nothing when none do.
 	const [overlap, setOverlap] = useState<{ reviewId: string; value: Array<OverlapPr> } | null>(null)
 	useEffect(() => {
@@ -1093,6 +1106,8 @@ export function App() {
 	}, [session?.repo.id, comparison?.id, reviewedHead]) // eslint-disable-line react-hooks/exhaustive-deps
 	// "@" in a comment suggests the PR's author, then whoever spoke on it most recently, then GitHub's matches.
 	const prAuthor = comparison?.pr?.author ?? (prReview?.id === comparison?.id ? (prReview?.author ?? null) : null)
+	const ownPr = !!prAuthor && !!github?.login && prAuthor.toLowerCase() === github.login.toLowerCase()
+	const machineHere = machine && machine.reviewId === comparison?.id && !ownPr ? machine.value : null
 	const mentionRepo = session?.repo.id ?? null
 	const mentions: Mentions | null = useMemo(() => {
 		if (!comparison?.pr || !mentionRepo) return null
@@ -2570,8 +2585,7 @@ export function App() {
 															{
 																label: 'Open in editor',
 																icon: ICONS.editor,
-																title:
-																	"Checks out this pull request's latest commit in a folder of its own and opens it in your editor (Settings › Editor). Your own folder is not touched.",
+																title: `Checks out this pull request's latest commit in a folder of its own and opens it in your editor (Settings › Editor). Your own folder is not touched.${machineHere ? `\n\nThis pull request changes files that can run on your machine once the folder is open:\n${machineDetail(machineHere)}` : ''}`,
 																onSelect: () => void openInEditor(),
 															},
 														]
@@ -2594,6 +2608,7 @@ export function App() {
 										{comparison.pr && <TargetRefs comparison={comparison} />}
 										{agents?.reviewId === comparison.id && <AgentShareLabel share={agents.value} />}
 										{uiUnshown && <UiUnshownLabel files={uiUnshown} />}
+										{machineHere && <MachineLabel files={machineHere} />}
 										{overlap?.reviewId === comparison.id && <OverlapLabel prs={overlap.value} />}
 										{backportsHere && (
 											<BackportLabel backports={backportsHere} open={backportsOpen} onToggle={() => setBackportsOpen((x) => !x)} />
@@ -3602,6 +3617,18 @@ function UiUnshownLabel({ files }: { files: Array<string> }) {
 			title={`${files.length === 1 ? 'This file changes' : `These ${files.length} files change`} the UI, and no image or video in the description or the conversation shows the result. You could ask for a screenshot.\n\n${shown.join('\n')}${more ? `\n…and ${more} more` : ''}`}
 		>
 			UI change, no screenshot
+		</span>
+	)
+}
+
+/** A pull request that changes what runs on the machine of whoever opens it (issue #443). A fact for you, never posted. */
+function MachineLabel({ files }: { files: Array<MachineFile> }) {
+	return (
+		<span
+			className="agent-share fact fact-machine nowrap"
+			title={`This pull request adds or changes files that run on your machine when you open or install it, not in the product (${machineKinds(files)}). Read them before Open in editor.\n\n${machineDetail(files)}`}
+		>
+			Changes what runs on your machine
 		</span>
 	)
 }

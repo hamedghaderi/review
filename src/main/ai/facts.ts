@@ -10,7 +10,8 @@ import { dependencyFacts } from './deps.ts'
 import { annotationFacts } from './evidence.ts'
 import { failureExcerpt } from '../ciLog.ts'
 import { wantedNames } from './related.ts'
-import type { CiAnnotation } from '../../shared/types.ts'
+import type { ChangedFile, CiAnnotation } from '../../shared/types.ts'
+import { installScripts, isManifest, machineDetail, machineFiles, machineKinds, type MachineFile } from '../../shared/machineFiles.ts'
 
 export interface FactsResult {
 	facts: Array<ContextFact>
@@ -117,6 +118,34 @@ export async function loadFacts(o: {
 		}
 	} catch (e) {
 		out.notes.push(`Hidden characters could not be listed: ${e instanceof Error ? e.message : String(e)}`)
+	}
+	try {
+		const machine = await readMachineFiles(
+			o.root,
+			o.baseSha,
+			o.headSha,
+			o.sources.map((s) => s.file),
+			o.signal,
+		)
+		if (machine.length) {
+			out.facts.push({
+				kind: 'machine',
+				title: "Files that run on a developer's machine",
+				text: [
+					'This change adds or changes files that run on the machine of whoever opens or installs the repository, not in the product:',
+					machineDetail(machine),
+					"Read them as code that runs with a developer's access. Raise one when it runs something the change doesn't explain, downloads and runs code, reads credentials or sends data out; say what runs and when. One that is ordinary for this project needs no comment.",
+				].join('\n'),
+				fileKeys: machine.map((m) => m.path),
+			})
+			out.summary.push({
+				kind: 'machine',
+				text: `${machine.length} file${machine.length === 1 ? '' : 's'} that run${machine.length === 1 ? 's' : ''} on a developer's machine (${machineKinds(machine)}).`,
+			})
+		}
+	} catch (e) {
+		if (o.signal?.aborted) throw e
+		out.notes.push(`Files that run on a developer's machine could not be listed: ${e instanceof Error ? e.message : String(e)}`)
 	}
 	if (o.checks) {
 		try {
@@ -460,4 +489,29 @@ export function ciFact(c: CommitChecks, base: BaseChecks | null = null): { fact:
 		fact: { kind: 'ci', title: 'CI results', text: `${head}\n${lines.join('\n')}\nOverall: ${summary}.`, fileKeys: null },
 		summary: `CI for the head commit: ${summary}.`,
 	}
+}
+
+const MANIFEST_LIMIT = 1024 * 1024
+
+/**
+ * The files a change adds or changes that run on the machine of whoever opens or installs the repository (issue #443):
+ * the ones known by path, and each package.json whose install scripts differ between the two commits.
+ */
+export async function readMachineFiles(
+	root: string,
+	baseSha: string,
+	headSha: string,
+	files: ReadonlyArray<ChangedFile>,
+	signal?: AbortSignal,
+): Promise<Array<MachineFile>> {
+	const out = machineFiles(files)
+	for (const f of files) {
+		if (f.status === 'deleted' || !f.newPath || !isManifest(f.newPath)) continue
+		const head = await readAt(root, headSha, f.newPath, MANIFEST_LIMIT, signal)
+		if (!head || head.truncated) continue
+		const base = f.oldPath ? await readAt(root, baseSha, f.oldPath, MANIFEST_LIMIT, signal) : null
+		const m = installScripts(f.newPath, base && !base.truncated ? base.buf.toString('utf8') : null, head.buf.toString('utf8'))
+		if (m) out.push(m)
+	}
+	return out
 }

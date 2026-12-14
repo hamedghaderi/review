@@ -162,7 +162,8 @@ import { aiTextOf, citationResult, flagText, markReplySent, storeCitations } fro
 import { findCitations, resolveCitations } from './ai/rewrite.ts'
 import { issueRefs } from './ai/background.ts'
 import { ContextImages, isImageType } from './contextImages.ts'
-import { loadFacts } from './ai/facts.ts'
+import { loadFacts, readMachineFiles } from './ai/facts.ts'
+import type { MachineFile } from '../shared/machineFiles.ts'
 import { noteChecks, summarizeOutcomes } from './ai/outcomes.ts'
 import { addedRanges, AFTER_MERGE_DAYS, followAfterMerge, type FollowTarget, type MergedRef } from './afterMerge.ts'
 import type { MergeFixInput } from './ai/mergeFix.ts'
@@ -807,6 +808,15 @@ export class ReviewService {
 		if (!data?.comparison.pr) throw new AppFail('not-found', 'Open this pull request review first.')
 		const c = data.comparison
 		return agentShare(await commitAuthorship(data.root, c.baseSha, c.headSha))
+	}
+
+	/** Files the open pull request adds or changes that run on the machine of whoever opens the folder (issue #443). */
+	async machineFiles(repoId: string, reviewId: string): Promise<Array<MachineFile>> {
+		this.repo(repoId)
+		const data = this.comparisons.get(reviewId)
+		if (!data?.comparison.pr) throw new AppFail('not-found', 'Open this pull request review first.')
+		const c = data.comparison
+		return readMachineFiles(data.root, c.baseSha, c.headSha, c.files)
 	}
 
 	/**

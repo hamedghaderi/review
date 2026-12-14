@@ -1079,6 +1079,7 @@ const FACT_LABEL = {
 	suppression: 'Lint suppressions',
 	loosened: 'Loosened tests',
 	hidden: 'Hidden characters',
+	machine: 'Runs on your machine',
 	structure: 'Imports',
 	decisions: 'Your earlier decisions',
 	notes: 'Reviewer notes',

@@ -108,6 +108,7 @@ export interface ContextFact {
 		| 'suppression'
 		| 'loosened'
 		| 'hidden'
+		| 'machine'
 		| 'ci'
 		| 'structure'
 		| 'decisions'
@@ -383,6 +384,7 @@ const FACT_ORDER: Record<ContextFact['kind'], number> = {
 	project: 0,
 	notes: 1, // your own, short, and what the reviewer should not raise
 	hidden: 2, // short, rare, and invisible in the excerpts without it
+	machine: 2, // short, rare, and only for the files that have them
 	drift: 3,
 	takeover: 4,
 	decisions: 5,
