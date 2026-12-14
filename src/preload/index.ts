@@ -145,6 +145,7 @@ const api: ReviewApi = {
 	selectModel: (selection) => ipcRenderer.invoke(IPC.aiSelectModel, selection),
 	selectAskModel: (selection) => ipcRenderer.invoke(IPC.aiSelectAskModel, selection),
 	selectHelperModel: (selection) => ipcRenderer.invoke(IPC.aiSelectHelperModel, selection),
+	selectCheckerModel: (selection) => ipcRenderer.invoke(IPC.aiSelectCheckerModel, selection),
 	setReviewLimits: (limits) => ipcRenderer.invoke(IPC.aiSetLimits, limits),
 	setFindingLevels: (levels) => ipcRenderer.invoke(IPC.aiSetLevels, levels),
 	askFinding: (reviewId, findingId, question) => ipcRenderer.invoke(IPC.aiAsk, reviewId, findingId, question),

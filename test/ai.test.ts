@@ -3190,7 +3190,12 @@ test('verify on demand: any level, with the code around it, lookups as the run h
 			return { verdict: verdicts[asked.length - 1], reason: `Check ${asked.length}.`, level: null, checked: ['src/app.ts:1-10'] }
 		},
 	})
-	const controller = new AiController(store, fixedConfig(provider), () => {})
+	const wanted: Array<string> = [] // the model each request was set up for
+	const config = async (sel: typeof SEL): Promise<RunConfig> => {
+		wanted.push(`${sel.modelId} on ${sel.connectionId === SEL.connectionId ? 'the run’s connection' : sel.connectionId}`)
+		return fixedConfig(provider)(sel)
+	}
+	const controller = new AiController(store, config, () => {})
 	const byKey = new Map(s.srcs.map((x) => [x.file.key, x]))
 	const toolCalls: Array<unknown> = []
 	const access = {
@@ -3238,6 +3243,14 @@ test('verify on demand: any level, with the code around it, lookups as the run h
 	)
 	assert.equal(controller.runsFor('/repo', s.comp.id)[0].findings.find((x) => x.id === f.id)!.verification!.verdict, 'wrong', 'stored')
 	await assert.rejects(controller.verify(access, s.comp.id, 'nope'), /no longer exists/)
+
+	// A model picked for second looks takes Verify too, unless it is the model that raised the finding.
+	wanted.length = 0
+	controller.attachChecker(() => ({ connectionId: 'c-skeptic', modelId: 'skeptic-v1' }))
+	await controller.verify(access, s.comp.id, f.id)
+	controller.attachChecker(() => ({ connectionId: 'c-skeptic', modelId: 'fixture-v1' }))
+	await controller.verify(access, s.comp.id, f.id)
+	assert.deepEqual(wanted, ['skeptic-v1 on c-skeptic', 'fixture-v1 on the run’s connection'])
 })
 
 test('a failing test on demand: written in the style of the tests that import the file, kept on the finding, never run', async () => {

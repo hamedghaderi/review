@@ -184,6 +184,7 @@ export class AiController {
 	private slots = new Slots(MAX_PARALLEL_RUNS)
 	private teams: TeamSource | null = null
 	private helper: (() => ModelSelection | null) | null = null // the helper model setting (issue #408)
+	private checker: (() => ModelSelection | null) | null = null // the model picked for every second look (the Skeptic)
 	private levels: (() => Array<FindingLevel>) | null = null
 	private usage: UsageLog | null = null
 	private models: ModelSource | null = null
@@ -235,6 +236,10 @@ export class AiController {
 
 	attachTeams(teams: TeamSource): void {
 		this.teams = teams
+	}
+
+	attachChecker(checker: () => ModelSelection | null): void {
+		this.checker = checker
 	}
 
 	attachHelper(helper: () => ModelSelection | null): void {
@@ -491,7 +496,17 @@ export class AiController {
 				this.starting.delete(reviewId)
 				throw new AppFail('ai-unavailable', `Helper model: ${e instanceof Error ? e.message : String(e)}`)
 			}
-		const used = [...(team ? team.members.map((m) => m.config) : [config]), ...(helper ? [helper] : [])]
+		// So is the model picked for second looks, when double-check is on.
+		let checker: RunConfig | null = null
+		const checkerSel = config.limits.verify !== false ? (this.checker?.() ?? null) : null
+		if (checkerSel)
+			try {
+				checker = await this.configFor(checkerSel, 'review', access.comparison.repoId)
+			} catch (e) {
+				this.starting.delete(reviewId)
+				throw new AppFail('ai-unavailable', `Skeptic model: ${e instanceof Error ? e.message : String(e)}`)
+			}
+		const used = [...(team ? team.members.map((m) => m.config) : [config]), ...(helper ? [helper] : []), ...(checker ? [checker] : [])]
 		const budget = this.budget?.check(connectionsOf(used), options.overBudget === true) ?? null
 		if (budget?.over.length && !options.overBudget) {
 			this.starting.delete(reviewId)
@@ -511,6 +526,9 @@ export class AiController {
 				budget: budget?.limit ?? null,
 				persona: reviewer.kind === 'model' ? (reviewer.persona ?? null) : null,
 				...(helper ? { helper: { provider: helper.provider, connectionId: helper.connectionId } } : {}),
+				...(checker
+					? { checker: { provider: checker.provider, connectionId: checker.connectionId, connectionLabel: checker.connectionLabel } }
+					: {}),
 				team: team
 					? {
 							id: team.id,
@@ -919,6 +937,9 @@ export class AiController {
 				kind === 'verify' ? 'This finding is already being checked.' : 'A test for this finding is already being written.',
 			)
 		const member = finding.memberId && !goneFrom ? run.team?.members.find((m) => m.id === finding.memberId) : undefined
+		// A check goes to the model picked for second looks, unless that is the model that raised the finding.
+		const skeptic = kind === 'verify' ? (this.checker?.() ?? null) : null
+		if (skeptic && skeptic.modelId !== (member?.model ?? run.model)) picked = skeptic
 		const connectionId = picked?.connectionId ?? member?.connectionId ?? run.connectionId
 		const modelId = picked?.modelId ?? member?.model ?? run.model
 		if (!connectionId) throw new AppFail('invalid-input', 'This run does not record which model raised the finding. Run the review again.')

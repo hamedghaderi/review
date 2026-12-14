@@ -121,6 +121,8 @@ export interface RunnerOptions {
 	backgroundTimeoutMs?: number
 	/** The helper model (issue #408): reads the repository for the reviewers and does the simple steps. Needs lookups. */
 	helper?: { provider: ReviewProvider; connectionId: string; timeoutMs?: number }
+	/** The model picked for every second look (the Skeptic); absent: another member checks, or the reviewer itself. */
+	checker?: { provider: ReviewProvider; connectionId: string; connectionLabel: string }
 }
 
 /**
@@ -482,6 +484,17 @@ export function startRun(
 		options.helper && lookups && input.tools
 			? { id: null, role: 'Helper', provider: options.helper.provider, rules: [], instructions: '', member: null, stopped: false }
 			: null
+	/**
+	 * The model picked for second looks, when one is: a worker of its own, outside the team like the helper, so its usage
+	 * counts toward the run's cost and budget but no member's.
+	 */
+	const skeptic: Worker | null = options.checker
+		? { id: null, role: 'Skeptic', provider: options.checker.provider, rules: [], instructions: '', member: null, stopped: false }
+		: null
+	if (options.checker) {
+		const { provider, connectionId, connectionLabel } = options.checker
+		run.checker = { model: provider.model, connectionId, connectionLabel }
+	}
 	const helperAnswers = new Map<string, Promise<HelperAnswer | null>>()
 	function askHelper(question: string): Promise<HelperAnswer | null> {
 		if (!helper || overBudget || controller.signal.aborted) return Promise.resolve(null)
@@ -1254,7 +1267,8 @@ export function startRun(
 		const todo = run.findings
 			.filter((f) => f.severity === 'blocking' && !f.heldBack && !f.mergedInto && !f.verification)
 			.flatMap((f) => {
-				const w = workers.find((x) => x.id === (f.memberId ?? null))
+				// A problem the picked model found behind a near miss is its own finding: someone else checks it.
+				const w = f.bySkeptic && skeptic ? skeptic : workers.find((x) => x.id === (f.memberId ?? null))
 				return w ? [{ f, w, checker: checkerFor(w) }] : []
 			})
 		const queue = todo.slice(0, MAX_VERIFIED)
@@ -1354,7 +1368,8 @@ export function startRun(
 		const open = discussion.threads
 			.filter((t) => t.comments[0]?.bot && t.resolved !== true && !t.outdated && t.placed && keys.has(t.placed.fileKey))
 			.sort((a, b) => (b.comments[0].createdAt ?? '').localeCompare(a.comments[0].createdAt ?? ''))
-		const usable = workers.filter((w) => !w.stopped && w.member?.status !== 'failed')
+		// A bot is no model of the run's, so the model picked for second looks takes them all.
+		const usable = skeptic ? [skeptic] : workers.filter((w) => !w.stopped && w.member?.status !== 'failed')
 		if (!open.length || !usable.length) return
 		const picked = open.slice(0, MAX_BOT_CHECKS)
 		if (open.length > picked.length)
@@ -1827,7 +1842,12 @@ export function startRun(
 					seen.excerpt(excerpt)
 					const servers = mcpServers(tools?.log.external ?? [])
 					const f = withUnread(
-						withSupport({ ...markRepeat(v.finding), memberId: w.id, ...(servers.length ? { external: servers } : {}) }),
+						withSupport({
+							...markRepeat(v.finding),
+							memberId: w.id,
+							...(w === skeptic ? { bySkeptic: true } : {}),
+							...(servers.length ? { external: servers } : {}),
+						}),
 						unreadRefs(findingTexts(v.finding), seen),
 					)
 					const dup = run.findings.find((e) => isDuplicate(e, f))
@@ -1863,11 +1883,14 @@ export function startRun(
 	 * Who double-checks a finding `w` raised: another member that did not fail, on another maker's model if any (Opus
 	 * checking Fable shares Fable's blind spots more than GPT does), else on a different model, else another member, else
 	 * `w` itself (single model, retries). Within each, the largest context window first, for room to look things up.
+	 * The model picked for second looks comes before all of them, unless it is the model that raised the finding: then
+	 * it would be grading its own work, and the rest decides as if none were picked.
 	 */
 	function checkerFor(w: Worker): Worker {
+		if (skeptic && w !== skeptic && skeptic.provider.model !== w.provider.model) return skeptic
 		const modelOf = (x: Worker): string => `${x.member?.connectionId ?? ''}\u0000${x.provider.model}`
 		const makerOf = (x: Worker): string => modelMaker(x.member?.provider ?? x.provider.id, x.provider.model)
-		const others = workers.filter((x) => x.id !== w.id && !x.stopped && x.member?.status !== 'failed')
+		const others = workers.filter((x) => x !== w && !x.stopped && x.member?.status !== 'failed')
 		const byWindow = (a: Worker, b: Worker): number => b.provider.limits.contextWindow - a.provider.limits.contextWindow
 		const first = (list: Array<Worker>): Worker | undefined => [...list].sort(byWindow)[0]
 		return (
@@ -1877,7 +1900,9 @@ export function startRun(
 
 	async function verifyOne(f: Finding, raiser: Worker, w: Worker): Promise<FindingVerification> {
 		// The excerpt and facts come from the requests of the member that raised it; the checker may not have had that file.
-		const batch = raiser.pkg?.batches.find((b) => b.excerpts.some((e) => e.id === f.excerptId))
+		// The picked model has no requests of its own: its finding cites the excerpt of the reviewer whose near miss it was.
+		const holder = raiser === skeptic ? workers.find((x) => x.id === (f.fromNearMiss?.memberId ?? null)) : raiser
+		const batch = holder?.pkg?.batches.find((b) => b.excerpts.some((e) => e.id === f.excerptId))
 		const excerpt = batch?.excerpts.find((e) => e.id === f.excerptId) ?? null
 		const facts = (batch?.facts ?? []).filter((x) => x.fileKeys?.includes(f.anchor.fileKey))
 		const failed = (why: string): FindingVerification => ({

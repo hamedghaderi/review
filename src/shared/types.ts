@@ -1378,6 +1378,7 @@ export interface Finding {
 	questionChecked?: boolean // a "question" the helper looked up before it could be posted (issue #408); one it answered is held back
 	// Raised by the double-check of a near miss: the reviewer (memberId) that let it go under `rule`, and its note.
 	fromNearMiss?: { rule: ReviewRule; note: string; memberId: string | null }
+	bySkeptic?: boolean // raised by the model picked for second looks (the run's `checker`), not by a reviewer
 	// A commit run's note whose lines a later commit changed: whether it is still a problem in the final code ('wrong':
 	// fixed or gone there). Set when the commit-by-commit review finishes; absent for notes on lines that survive.
 	atHead?: FindingVerification
@@ -2437,6 +2438,8 @@ export interface AiRun {
 	verification?: { total: number; done: number; failed: number } | null // double-checks of blocking findings
 	botChecks?: Array<BotThreadCheck> // open threads AI review bots started, checked against the code (with double-check on)
 	replies?: Array<SuggestedReply> // what the AI would say in open threads after this run (issue #356); added by the app
+	// The model picked for every second look (the Skeptic), when one was; absent: a member checked, or the reviewer itself.
+	checker?: { model: string; connectionId: string; connectionLabel: string }
 	// The helper model's part (issue #408): questions the reviewers asked it, answered or not, and the simple steps it took.
 	// `log`: each question with its answer and how long it took, to judge the helper afterwards; absent on older runs.
 	helper?: {
@@ -2621,6 +2624,8 @@ export interface AiSettingsView {
 	// A cheaper model that reads the repository for the reviewers and does the simple steps (issue #408); null: none, the
 	// reviewers do it all themselves as before.
 	helperModel: ModelSelection | null
+	// The model that takes every second look (the Skeptic); null: automatic, another team member or the reviewer itself.
+	checkerModel: ModelSelection | null
 	storage: CredentialStorageInfo
 	limits: ReviewLimits
 	levels: FindingLevelSettings
@@ -2790,6 +2795,7 @@ export const IPC = {
 	aiSelectModel: 'ai:model-select',
 	aiSelectAskModel: 'ai:ask-model-select',
 	aiSelectHelperModel: 'ai:helper-model-select',
+	aiSelectCheckerModel: 'ai:checker-model-select',
 	aiSetLimits: 'ai:limits-set',
 	aiSetLevels: 'ai:levels-set',
 	aiAsk: 'ai:ask',
@@ -3070,6 +3076,7 @@ export interface ReviewApi {
 	/** The model for questions (Ask AI about code and findings); review runs are unchanged. */
 	selectAskModel(selection: ModelSelection): Promise<Result<AiSettingsView>>
 	selectHelperModel(selection: ModelSelection | null): Promise<Result<AiSettingsView>>
+	selectCheckerModel(selection: ModelSelection | null): Promise<Result<AiSettingsView>>
 	setReviewLimits(limits: ReviewLimits): Promise<Result<AiSettingsView>>
 	setFindingLevels(levels: FindingLevelSettings): Promise<Result<AiSettingsView>>
 	/** Creates or replaces a review team. */
