@@ -465,3 +465,22 @@ test('outcomes: author asked counts posted findings whose PR author asked what t
 	assert.equal(s.total.posted, 3, 'the draft was never posted')
 	assert.equal(s.total.authorAsked, 1, 'a question about scope does not count')
 })
+
+test('outcomes: a problem the model picked for second looks found counts under that model, not the reviewer', () => {
+	const checker = { model: 'gemini-pro', connectionId: 'c9', connectionLabel: 'Google' }
+	const found = finding('f1', { bySkeptic: true, fromNearMiss: { rule: 'bug', note: 'fine', memberId: null } })
+	// Its own double-check went to the reviewer ("gpt"), another maker's model next to the one that raised it.
+	found.verification = { verdict: 'holds', reason: '', level: null, checked: [], model: 'gpt' }
+	const runs = [run('run1', [found, finding('f2')], { checker } as Partial<AiRun>)]
+	const rev = review('rev1', { comments: [comment('f1')] })
+	const s = summarizeOutcomes([repo([rev], { rev1: runs })], ALL, NOW)
+	assert.deepEqual(s.models.map((m) => [m.label, m.detail, m.counts.raised, m.counts.accepted]).sort(), [
+		['gemini-pro', 'Google', 1, 1],
+		['gpt', 'OpenAI', 1, 0],
+	])
+	assert.ok(s.allModels.some((m) => m.label === 'gemini-pro' && m.detail === 'Google'))
+	assert.deepEqual(
+		s.judge.map((j) => [j.model, j.by]),
+		[['gpt', 'other-maker']],
+	)
+})

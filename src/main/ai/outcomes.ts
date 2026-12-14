@@ -83,7 +83,10 @@ const AFTER_RANK: Record<AfterMergeResult['state'], number> = { reverted: 3, cha
 
 type Decided = 'accepted' | 'auto' | 'undecided' | { dismissed: keyof OutcomeCounts['dismissed'] }
 
-function modelOf(run: AiRun, memberId: string | null | undefined): Raiser['model'] {
+/** `skeptic`: the model picked for second looks, which is no member; it raises what it finds behind a near miss. */
+function modelOf(run: AiRun, memberId: string | null | undefined, skeptic = false): Raiser['model'] {
+	const c = skeptic ? run.checker : undefined
+	if (c) return { key: `${c.connectionId}\u0000${c.model}`, label: c.model, detail: c.connectionLabel }
 	const m = memberId ? run.team?.members.find((x) => x.id === memberId) : undefined
 	const connectionId = m?.connectionId ?? run.connectionId ?? run.provider
 	const model = m?.model ?? run.model
@@ -95,10 +98,15 @@ function setupOf(run: AiRun, model: Raiser['model']): Raiser['setup'] {
 }
 
 /** Whether the model that checked is the raiser's own, another from the same maker, or another maker's. */
-function checkedBy(run: AiRun, raiserId: string | null | undefined, check: { model: string; memberId?: string | null }): CheckedBy {
+function checkedBy(
+	run: AiRun,
+	raiserId: string | null | undefined,
+	check: { model: string; memberId?: string | null },
+	bySkeptic = false, // the finding was raised by the model picked for second looks
+): CheckedBy {
 	const member = (id: string | null | undefined): RunMember | undefined => (id ? run.team?.members.find((x) => x.id === id) : undefined)
 	const raiser = member(raiserId)
-	const raised = raiser?.model ?? run.model
+	const raised = (bySkeptic ? run.checker?.model : undefined) ?? raiser?.model ?? run.model
 	if (raised === check.model) return 'same-model'
 	const checkerMaker = modelMaker(member(check.memberId)?.provider ?? run.provider, check.model)
 	return modelMaker(raiser?.provider ?? run.provider, raised) === checkerMaker ? 'same-maker' : 'other-maker'
@@ -107,8 +115,8 @@ function checkedBy(run: AiRun, raiserId: string | null | undefined, check: { mod
 /** Who raised it: the member (or model) that reported it, and every other member that reported the same problem. */
 function raisersOf(run: AiRun, f: Finding): Array<Raiser> {
 	if (f.carried || f.heldBack) return []
-	return [f.memberId ?? null, ...(f.alsoBy ?? [])].map((id) => {
-		const model = modelOf(run, id)
+	return [f.memberId ?? null, ...(f.alsoBy ?? [])].map((id, i) => {
+		const model = modelOf(run, id, i === 0 && f.bySkeptic)
 		return { model, setup: setupOf(run, model) }
 	})
 }
@@ -299,6 +307,10 @@ export function summarizeOutcomes(
 				const model = modelOf(run, m?.id)
 				allModels.set(model.key, model)
 			}
+			if (run.checker) {
+				const model = modelOf(run, null, true)
+				allModels.set(model.key, model)
+			}
 		}
 
 		// Cost: every matching run, with or without findings, booked to its models and setup.
@@ -370,7 +382,7 @@ export function summarizeOutcomes(
 			// Only your decision counts as the answer: "probably fixed" and automatic reviews are themselves the AI's call.
 			const yours = state === 'accepted' ? 'real' : typeof state === 'object' && state.dismissed === 'wrong' ? 'wrong' : null
 			if (checkedIn && verified && yours) {
-				const by = checkedBy(checkedIn.run, checkedIn.finding.memberId, verified)
+				const by = checkedBy(checkedIn.run, checkedIn.finding.memberId, verified, checkedIn.finding.bySkeptic)
 				const rowKey = `${verified.model}\u0000${by}`
 				let j = judge.get(rowKey)
 				if (!j) {

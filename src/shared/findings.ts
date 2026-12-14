@@ -429,10 +429,14 @@ export function verdictOf(v: Pick<FindingVerification, 'verdict' | 'unread'>): F
  * Whether the model that raised `f` also double-checked it: a single-model run, a team whose members share a model, or
  * Verify with the same model. Compared by model id, whatever the connection. A check that failed checked nothing.
  */
-export function checkedBySameModel(run: Pick<AiRun, 'model' | 'team'>, f: Pick<Finding, 'memberId' | 'verification'>): boolean {
+export function checkedBySameModel(
+	run: Pick<AiRun, 'model' | 'team' | 'checker'>,
+	f: Pick<Finding, 'memberId' | 'verification' | 'bySkeptic'>,
+): boolean {
 	const v = f.verification
 	if (!v || v.error) return false
-	const raiser = run.team ? run.team.members.find((m) => m.id === f.memberId)?.model : run.model
+	const raiser =
+		f.bySkeptic && run.checker ? run.checker.model : run.team ? run.team.members.find((m) => m.id === f.memberId)?.model : run.model
 	return v.model === raiser
 }
 

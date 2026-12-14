@@ -95,6 +95,7 @@ interface SettingsFile {
 	teamId: string | null // selected team; takes precedence over `selection` for runs
 	askModel?: ModelSelection | null // the model you picked for questions (Ask AI); absent: a default, see `questionModel`
 	helperModel?: ModelSelection | null // the cheaper model that reads for the reviewers (issue #408); absent: none
+	checkerModel?: ModelSelection | null // the model that takes every second look (the Skeptic); absent: automatic
 	budgets?: BudgetSettings // absent in files from before budgets: none
 }
 
@@ -146,7 +147,7 @@ export class ConnectionService {
 	view(): AiSettingsView {
 		const d = this.file.read()
 		const connections = d.connections.map((c) => this.connectionView(c))
-		const view: Omit<AiSettingsView, 'questionModel' | 'helperModel'> = {
+		const view: Omit<AiSettingsView, 'questionModel' | 'helperModel' | 'checkerModel'> = {
 			providers: PROVIDERS.filter((p) => !p.development || this.showDevelopment || d.connections.some((c) => c.kind === p.kind)),
 			connections,
 			selection: this.validSelection(d.selection, connections),
@@ -164,9 +165,15 @@ export class ConnectionService {
 			promptVersion: PROMPT_VERSION,
 			catalogUpdated: CATALOG_UPDATED,
 		}
-		const helper = d.helperModel ?? null
-		const offered = !!helper && connections.some((c) => c.id === helper.connectionId && c.models.some((m) => m.id === helper.modelId))
-		return { ...view, questionModel: questionModel(view, d.askModel ?? null), helperModel: offered ? helper : null }
+		// A picked model that is no longer offered reads as not picked.
+		const offered = (s: ModelSelection | null): ModelSelection | null =>
+			s && connections.some((c) => c.id === s.connectionId && c.models.some((m) => m.id === s.modelId)) ? s : null
+		return {
+			...view,
+			questionModel: questionModel(view, d.askModel ?? null),
+			helperModel: offered(d.helperModel ?? null),
+			checkerModel: offered(d.checkerModel ?? null),
+		}
 	}
 
 	/** The model you picked for questions, while it is still offered; null when none was picked. */
@@ -196,6 +203,19 @@ export class ConnectionService {
 		}
 		await this.file.update((f) => {
 			f.helperModel = selection
+		})
+		this.emit()
+	}
+
+	/** Sets or clears the model that takes every second look (the Skeptic); it never changes what reviews. */
+	async selectCheckerModel(selection: ModelSelection | null): Promise<void> {
+		if (selection) {
+			const conn = this.get(selection.connectionId)
+			if (!this.connectionView(conn).models.some((m) => m.id === selection.modelId))
+				throw new AppFail('invalid-input', 'That model is not offered by this connection.')
+		}
+		await this.file.update((f) => {
+			f.checkerModel = selection
 		})
 		this.emit()
 	}
@@ -784,7 +804,7 @@ export class ConnectionService {
  * model is offered; without a team, the chosen model.
  */
 export function questionModel(
-	v: Omit<AiSettingsView, 'questionModel' | 'helperModel'>,
+	v: Omit<AiSettingsView, 'questionModel' | 'helperModel' | 'checkerModel'>,
 	picked: ModelSelection | null = null,
 ): ModelSelection | null {
 	const offered = (connectionId: string, modelId: string): boolean =>
@@ -939,6 +959,7 @@ export function migrateSettings(raw: unknown): SettingsFile {
 		teamId: typeof d.teamId === 'string' ? d.teamId : null,
 		askModel: d.askModel ?? null,
 		helperModel: d.helperModel ?? null,
+		checkerModel: d.checkerModel ?? null,
 		budgets: d.budgets ?? NO_BUDGETS,
 	}
 }

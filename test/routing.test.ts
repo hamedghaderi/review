@@ -280,6 +280,44 @@ test('double-check in a team: another maker’s model checks before a larger one
 	assert.equal(run.findings[0].verification?.model, 'gpt-6-astra-high')
 })
 
+test('double-check with a picked model: it checks instead of a member, except a finding its own model raised', async () => {
+	const models = {
+		defects: 'claude-fable-5-2-high',
+		security: 'gpt-6-astra-high',
+		callers: 'claude-opus-5-5-high',
+		tests: 'claude-sonnet-5-5',
+	}
+	const picked = (model: string, asked: Array<string>) => ({
+		connectionId: 'c-skeptic',
+		connectionLabel: 'Skeptic key',
+		provider: createFakeProvider({
+			model,
+			script: (req) => {
+				asked.push(req.schema?.name ?? '')
+				return { verdict: 'holds', reason: 'Traced through login.ts.', level: 'blocking', checked: ['src/auth/login.ts:1-5'] }
+			},
+		}),
+	})
+	// Security runs another maker's model and would be asked; the picked model takes the check instead.
+	const members: Array<string> = []
+	const asked: Array<string> = []
+	const run = await startRun(input(), { ...options(crossTeam(models, members)), checker: picked('gemini-3.8-pro', asked) }, () => {}).done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.deepEqual(members, [])
+	assert.deepEqual(asked, ['finding_verification'])
+	assert.equal(run.findings[0].verification?.model, 'gemini-3.8-pro')
+	assert.equal(run.findings[0].verification?.memberId, null, 'no member checked it')
+	assert.deepEqual(run.checker, { model: 'gemini-3.8-pro', connectionId: 'c-skeptic', connectionLabel: 'Skeptic key' })
+
+	// Picked the model that raised the finding: it would grade its own work, so the team decides as if none were picked.
+	const fallback: Array<string> = []
+	const own: Array<string> = []
+	const again = await startRun(input(), { ...options(crossTeam(models, fallback)), checker: picked(models.defects, own) }, () => {}).done
+	assert.deepEqual(fallback, ['security'])
+	assert.deepEqual(own, [])
+	assert.equal(again.findings[0].verification?.model, 'gpt-6-astra-high')
+})
+
 test('model makers: a model is its maker’s whatever serves it; unknown names count as their own', () => {
 	assert.equal(modelMaker('claude-code', 'claude-fable-5-2-high'), 'anthropic')
 	assert.equal(modelMaker('openrouter', 'anthropic/claude-opus-5-5'), 'anthropic')

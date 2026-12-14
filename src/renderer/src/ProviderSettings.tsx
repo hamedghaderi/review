@@ -673,6 +673,43 @@ function HelperModel({ settings, run }: { settings: AiSettingsView; run(p: Promi
 	)
 }
 
+/**
+ * Which model takes every second look (the Skeptic): the double-checks of a run, Verify and Check it's fixed. Saved as
+ * soon as it is picked. Automatic leaves it to the run: another team member, or the reviewer itself.
+ */
+function SkepticModel({ settings, run }: { settings: AiSettingsView; run(p: Promise<Result<AiSettingsView>>): Promise<boolean> }) {
+	const options = settings.connections
+		.filter((c) => c.status === 'connected' || c.status === 'testing')
+		.flatMap((c) => c.models.map((m) => ({ value: `${c.id}\u0000${m.id}`, label: `${m.label} · ${c.label}` })))
+	const s = settings.checkerModel
+	const off = !settings.limits.verify
+	return (
+		<label className="field helper-model">
+			<span>Skeptic model</span>
+			<select
+				value={s ? `${s.connectionId}\u0000${s.modelId}` : ''}
+				disabled={off}
+				onChange={(e) => {
+					const [connectionId, modelId] = e.target.value.split('\u0000')
+					void run(window.review.selectCheckerModel(e.target.value ? { connectionId, modelId } : null))
+				}}
+			>
+				<option value="">Automatic: another team member, or the reviewer itself</option>
+				{options.map((o) => (
+					<option key={o.value} value={o.value}>
+						{o.label}
+					</option>
+				))}
+			</select>
+			<span className="muted small">
+				{off
+					? 'Needs "Double-check blocking findings and risky near misses" (saved).'
+					: 'The model that takes every second look: the double-checks of a run, bot threads, Verify and Check it’s fixed. Pick one from another maker than your reviewers: models from one maker tend to agree with each other. A finding this same model raised is never checked by it; that one goes to another team member, as with Automatic.'}
+			</span>
+		</label>
+	)
+}
+
 export function Limits({ settings, run }: { settings: AiSettingsView; run(p: Promise<Result<AiSettingsView>>): Promise<boolean> }) {
 	const [v, setV] = useState(settings.limits)
 	const changed =
@@ -766,6 +803,7 @@ export function Limits({ settings, run }: { settings: AiSettingsView; run(p: Pro
 					</span>
 				</span>
 			</label>
+			<SkepticModel settings={settings} run={run} />
 			<label className="option">
 				<input type="checkbox" checked={v.groupDuplicates} onChange={(e) => setV({ ...v, groupDuplicates: e.target.checked })} />
 				<span>
