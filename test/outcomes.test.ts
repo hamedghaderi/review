@@ -219,7 +219,8 @@ test('outcomes: double-checks, failing tests and automatic reviews are counted a
 })
 
 test('outcomes: the double-check is set against your decision, by the model that checked (issue #332)', () => {
-	const v = (verdict: 'holds' | 'wrong' | 'unsure', model = 'checker', error = false) => ({
+	// The run's model is "gpt": "gpt-checker" is another model of its maker, "claude-other" another maker's.
+	const v = (verdict: 'holds' | 'wrong' | 'unsure', model = 'gpt-checker', error = false) => ({
 		verdict,
 		reason: '',
 		level: null,
@@ -233,21 +234,77 @@ test('outcomes: the double-check is set against your decision, by the model that
 			finding('f2', { verification: v('holds') }), // dismissed as wrong: too lenient
 			finding('f3', { verification: v('wrong') }), // accepted: too harsh
 			finding('f4', { verification: v('wrong') }), // dismissed as intended: says nothing
-			finding('f5', { verification: v('unsure', 'other') }), // dismissed as wrong
+			finding('f5', { verification: v('unsure', 'claude-other') }), // dismissed as wrong
 			finding('f6', { verification: v('holds') }), // undecided
-			finding('f7', { verification: v('wrong', 'checker', true) }), // failed check, accepted
+			finding('f7', { verification: v('wrong', 'gpt-checker', true) }), // failed check, accepted
+			finding('f9', { verification: v('holds', 'gpt') }), // checked by the model that raised it, accepted
 		]),
 		run('auto', [finding('f8', { verification: v('holds') })], { auto: true }), // only an automatic review's comment
 	]
 	const rev = review('rev1', {
-		comments: [comment('f1'), comment('f3'), comment('f7'), comment('f8')],
+		comments: [comment('f1'), comment('f3'), comment('f7'), comment('f8'), comment('f9')],
 		findingDecisions: { f2: dismissed('wrong'), f4: dismissed('intended'), f5: dismissed('wrong') },
 	})
 	const s = summarizeOutcomes([repo([rev], { rev1: runs })], ALL, NOW)
+	const none = { real: 0, wrong: 0 }
 	assert.deepEqual(s.judge, [
-		{ model: 'checker', cells: { holds: { real: 1, wrong: 1 }, unsure: { real: 0, wrong: 0 }, wrong: { real: 1, wrong: 0 } } },
-		{ model: 'other', cells: { holds: { real: 0, wrong: 0 }, unsure: { real: 0, wrong: 1 }, wrong: { real: 0, wrong: 0 } } },
+		{ model: 'gpt-checker', by: 'same-maker', cells: { holds: { real: 1, wrong: 1 }, unsure: none, wrong: { real: 1, wrong: 0 } } },
+		{ model: 'claude-other', by: 'other-maker', cells: { holds: none, unsure: { real: 0, wrong: 1 }, wrong: none } },
+		{ model: 'gpt', by: 'same-model', cells: { holds: { real: 1, wrong: 0 }, unsure: none, wrong: none } },
 	])
+})
+
+test('outcomes: the near-miss check, by who checked, with your decision on the problems it raised (issue #435)', () => {
+	const check = (
+		verdict: 'safe' | 'problem' | 'unsure',
+		memberId: string,
+		model: string,
+		more: { findingId?: string; error?: boolean } = {},
+	) => ({
+		verdict,
+		reason: '',
+		checked: [],
+		model,
+		memberId,
+		findingId: null,
+		...more,
+	})
+	const miss = (c?: ReturnType<typeof check>) => ({ fileKey: 'a.ts', line: 1, note: '', ...(c ? { check: c } : {}) })
+	const team = {
+		id: 't',
+		name: 'Team',
+		members: [member('m1', 'claude-opus', 'c1', 1), member('m2', 'gpt-5', 'c2', 1), member('m3', 'claude-sonnet', 'c1', 1)],
+	}
+	const evaluation = [
+		{
+			rule: 'bug',
+			requests: 1,
+			checkedBy: 'm1',
+			nearMisses: [
+				miss(check('problem', 'm2', 'gpt-5', { findingId: 'f1' })), // another maker; accepted
+				miss(check('safe', 'm2', 'gpt-5')),
+				miss(check('problem', 'm3', 'claude-sonnet', { findingId: 'f2' })), // same maker; dismissed as wrong
+				miss(check('unsure', 'm2', 'gpt-5', { error: true })), // the check failed
+				miss(), // never checked
+			],
+		},
+		// Checked by the member whose near miss it was (nobody else was left); the finding is undecided.
+		{ rule: 'security', requests: 1, checkedBy: 'm2', nearMisses: [miss(check('problem', 'm2', 'gpt-5', { findingId: 'f3' }))] },
+	]
+	const runs = [run('run1', [finding('f1'), finding('f2'), finding('f3')], { team, evaluation } as Partial<AiRun>)]
+	const rev = review('rev1', { comments: [comment('f1')], findingDecisions: { f2: dismissed('wrong') } })
+	const state = [repo([rev], { rev1: runs })]
+	assert.deepEqual(summarizeOutcomes(state, ALL, NOW).nearMiss, [
+		{ by: 'same-model', safe: 0, unsure: 0, problem: 1, accepted: 0, wrong: 0, failed: 0 },
+		{ by: 'same-maker', safe: 0, unsure: 0, problem: 1, accepted: 0, wrong: 1, failed: 0 },
+		{ by: 'other-maker', safe: 1, unsure: 0, problem: 1, accepted: 1, wrong: 0, failed: 1 },
+	])
+	// The model filter is the reviewer whose near miss it was; only correctness rules are checked.
+	assert.deepEqual(
+		summarizeOutcomes(state, { ...ALL, model: 'c2\u0000gpt-5' }, NOW).nearMiss.map((r) => r.by),
+		['same-model'],
+	)
+	assert.deepEqual(summarizeOutcomes(state, { ...ALL, group: 'design' }, NOW).nearMiss, [])
 })
 
 test('outcomes: by level, a problem counts at the level its lead finding was shown at, most severe first', () => {
