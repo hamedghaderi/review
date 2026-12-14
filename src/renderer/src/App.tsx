@@ -2378,6 +2378,7 @@ export function App() {
 														void startAi(scope, passes, bugsOnly, persona, overBudget)
 													}
 													onPlay={() => setMergeOpen(true)}
+													onPlayCells={() => setCellsOpen(true)}
 													onCancel={() => activeRun && void window.review.cancelAiReview(activeRun.id)}
 													onSelectModel={(sel) => void selectModel(sel)}
 													commits={steppable ? commitsHere.length : 0}
