@@ -66,6 +66,6 @@ function markerFacts(
 	return { facts, total, summary: `${total} ${total === 1 ? one : many} added in ${files} file${files === 1 ? '' : 's'}` }
 }
 
-function clip(text: string): string {
+export function clip(text: string): string {
 	return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text
 }

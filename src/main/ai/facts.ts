@@ -4,6 +4,7 @@ import type { CommitChecks } from '../github.ts'
 import { markPreExisting, type BaseChecks } from '../baseCi.ts'
 import type { ContextFact, FileSource } from './context.ts'
 import { coverageMarkerFacts, suppressionFacts } from './coverageMarkers.ts'
+import { loosenedTestFacts } from './loosenedTests.ts'
 import { hiddenCharFacts } from './hiddenCharFacts.ts'
 import { dependencyFacts } from './deps.ts'
 import { annotationFacts } from './evidence.ts'
@@ -32,7 +33,7 @@ const MAX_STALE = 20
 /**
  * Facts the app computes or reads for the reviewer, so findings can rest on evidence instead of asking the reader to
  * go and check: the project context file, dependency range checks for manifest and lock file changes, the coverage
- * exclusions and lint suppressions the change adds, and the CI results for the head commit, compared with the base's. Any part may be missing; a failure becomes a note, never a
+ * exclusions and lint suppressions the change adds, the tests it loosens, and the CI results for the head commit, compared with the base's. Any part may be missing; a failure becomes a note, never a
  * failed run.
  */
 export async function loadFacts(o: {
@@ -98,6 +99,15 @@ export async function loadFacts(o: {
 		}
 	} catch (e) {
 		out.notes.push(`Lint suppressions could not be listed: ${e instanceof Error ? e.message : String(e)}`)
+	}
+	try {
+		const loosened = loosenedTestFacts(o.sources)
+		if (loosened) {
+			out.facts.push(...loosened.facts)
+			out.summary.push({ kind: 'loosened', text: loosened.summary })
+		}
+	} catch (e) {
+		out.notes.push(`Loosened tests could not be listed: ${e instanceof Error ? e.message : String(e)}`)
 	}
 	try {
 		const hidden = hiddenCharFacts(o.sources)

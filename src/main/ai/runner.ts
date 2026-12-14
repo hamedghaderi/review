@@ -85,6 +85,7 @@ import { findingTexts, Seen, seenInBatch, unreadRefs, verificationTexts, withUnr
 import { NARRATED_JSON_SCHEMA, SCHEMA_NAME } from './schema.ts'
 import { historyPairs, sameKey, traceFindings, type Baseline } from './history.ts'
 import { importFacts, importSummary } from './imports.ts'
+import { reachTestedCode } from './loosenedTests.ts'
 import type { FactsResult } from './facts.ts'
 import {
 	addLookups,
@@ -669,7 +670,7 @@ export function startRun(
 			const allFacts = [
 				...(drift ? [drift] : []),
 				...(takeoverFact ? [takeoverFact] : []),
-				...(facts?.facts ?? []),
+				...reachTestedCode(facts?.facts ?? [], related?.importers ?? []),
 				...importFacts(related?.importers ?? []),
 				...recheckFacts(run.rechecked ?? [], run.carriedFrom ?? null),
 				...noted.facts,
@@ -819,7 +820,7 @@ export function startRun(
 		const noted = noteFacts(input.notes ?? [], sources)
 		noteLabels = noted.labels
 		const allFacts = [
-			...(facts?.facts ?? []),
+			...reachTestedCode(facts?.facts ?? [], related?.importers ?? []),
 			...importFacts(related?.importers ?? []),
 			...recheckFacts(run.rechecked ?? [], run.carriedFrom ?? null),
 			...noted.facts,
