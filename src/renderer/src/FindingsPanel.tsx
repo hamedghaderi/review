@@ -60,7 +60,7 @@ import { CopyAll } from './CopyAll.tsx'
 import { AskBox, FindingThread } from './FindingAsk.tsx'
 import { EmptyFigure } from './EmptyFigure.tsx'
 import { useStored } from './useStored.ts'
-import { personaOf } from '../../shared/personas.ts'
+import { personaOf, SKEPTIC } from '../../shared/personas.ts'
 import { isKey, keyLabel } from './keymap.ts'
 
 interface Props {
@@ -1144,7 +1144,7 @@ function ruleRows(run: AiRun, ev: Array<RuleEvaluation>): Map<StoredRule, RuleRo
 
 /** What the double-check of a near miss decided, under the note. */
 function NearMissVerdict({ check, run }: { check: NearMissCheck; run: AiRun }) {
-	const who = memberName(run, check.memberId) ?? check.model
+	const who = `the ${SKEPTIC} (${memberName(run, check.memberId) ?? check.model})`
 	const label = check.error
 		? 'Not double-checked'
 		: check.verdict === 'problem'
@@ -1679,7 +1679,7 @@ function Verification({ v, by, sameModel, level }: { v: FindingVerification; by:
 		<div className={`verification small ${v.error ? 'unsure' : verdict}`}>
 			<b>
 				{head}
-				{by ? ` (checked by ${by})` : ''}.
+				{v.error ? (by ? ` (checked by ${by})` : '') : ` (checked by the ${SKEPTIC}${by ? `, ${by}` : ''})`}.
 			</b>{' '}
 			{sameModel && (
 				<>

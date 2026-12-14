@@ -103,6 +103,13 @@ Missing tests, test style and test length are not findings.`,
 	},
 ] as const satisfies ReadonlyArray<ReviewPersona>
 
+/**
+ * What the app calls whoever takes a second look at another reviewer's work (the double-check of findings, near misses
+ * and bot comments): it takes nothing on trust and says plainly what is wrong. Like a persona it names a way of
+ * checking, not a character, and it is not picked: every second look works this way.
+ */
+export const SKEPTIC = 'Skeptic'
+
 export type PersonaId = (typeof REVIEW_PERSONAS)[number]['id']
 export const PERSONA_IDS = REVIEW_PERSONAS.map((p) => p.id) as ReadonlyArray<PersonaId>
 
