@@ -1432,6 +1432,7 @@ function setMenu(): void {
 					{ label: 'Send Feedback…', click: feedback },
 					{ type: 'separator' },
 					{ label: 'Play Merge…', click: () => focusWindow((w) => w.webContents.send(IPC.mergeOpen)) },
+					{ label: 'Play Cells…', click: () => focusWindow((w) => w.webContents.send(IPC.cellsOpen)) },
 				],
 			},
 		]),

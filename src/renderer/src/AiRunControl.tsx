@@ -16,6 +16,7 @@ import { formatCostRange, formatTokenRange } from '../../shared/cost.ts'
 import { RULE_LABEL } from './FindingsPanel.tsx'
 import { sourceTitle } from './ModelPicker.tsx'
 import { BlockMark } from './BlockMark.tsx'
+import { MoreMenu } from './MoreMenu.tsx'
 import { baseModel, effortOf, effortsFor, withEffort } from './efforts.ts'
 import { personaOf, REVIEW_PERSONAS, type PersonaId } from '../../shared/personas.ts'
 
@@ -35,8 +36,9 @@ interface Props {
 	onOpened?(): void
 	onStart(scope: AiStartScope, passes: boolean, bugsOnly: boolean, persona: PersonaId | null, overBudget: boolean): void
 	onCancel(): void
-	/** Opens Merge, the game, to pass the time while the run goes on. */
+	/** Open Merge or Cells, the games, to pass the time while the run goes on. */
 	onPlay(): void
+	onPlayCells(): void
 	/** Changes the model the next run uses, as choosing another effort does. */
 	onSelectModel(selection: ModelSelection): void
 	/** The review's commits, when it can be reviewed commit by commit (Settings › Reviewing › Step through commits); else 0. */
@@ -61,6 +63,7 @@ export function AiRunControl({
 	onStart,
 	onCancel,
 	onPlay,
+	onPlayCells,
 	onSelectModel,
 	commits,
 	onStartCommits,
@@ -195,9 +198,14 @@ export function AiRunControl({
 				<button className="btn small ghost" onClick={onCancel} title="Stop this run. Answers that already arrived are kept.">
 					Stop
 				</button>
-				<button className="btn small ghost" onClick={onPlay} title="Play Merge while the AI reviews. Closing the game keeps your board.">
-					Play
-				</button>
+				<MoreMenu
+					text="Play"
+					label="Play a game while the AI reviews"
+					items={[
+						{ label: 'Merge', title: 'Slide the tiles. Closing the game keeps your board.', onSelect: onPlay },
+						{ label: 'Cells', title: 'Card solitaire. Closing the game keeps your cards.', onSelect: onPlayCells },
+					]}
+				/>
 			</span>
 		)
 	}

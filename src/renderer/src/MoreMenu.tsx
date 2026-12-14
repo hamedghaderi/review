@@ -9,9 +9,10 @@ export interface MoreItem {
 
 /**
  * A `⋯` button with a short menu, for actions used too rarely to keep on screen (issue #395). Escape or a click
- * elsewhere closes it; ↑/↓ move between items. Nothing is shown when there are no items.
+ * elsewhere closes it; ↑/↓ move between items. Nothing is shown when there are no items. With `text` the button
+ * shows that word in place of the `⋯`.
  */
-export function MoreMenu({ items, label = 'More actions' }: { items: Array<MoreItem>; label?: string }) {
+export function MoreMenu({ items, label = 'More actions', text }: { items: Array<MoreItem>; label?: string; text?: string }) {
 	const [open, setOpen] = useState(false)
 	const root = useRef<HTMLDivElement>(null)
 	useEffect(() => {
@@ -24,7 +25,7 @@ export function MoreMenu({ items, label = 'More actions' }: { items: Array<MoreI
 			if (e.key !== 'Escape') return
 			e.preventDefault() // claims it, so Escape doesn't also leave the review
 			setOpen(false)
-			root.current?.querySelector<HTMLElement>('.more-btn')?.focus()
+			root.current?.querySelector<HTMLElement>('[aria-haspopup]')?.focus()
 		}
 		window.addEventListener('mousedown', onDown)
 		window.addEventListener('keydown', onKey, true)
@@ -44,18 +45,20 @@ export function MoreMenu({ items, label = 'More actions' }: { items: Array<MoreI
 	return (
 		<div className="more-menu" ref={root}>
 			<button
-				className="btn ghost icon more-btn"
+				className={text ? 'btn small ghost' : 'btn ghost icon more-btn'}
 				aria-label={label}
 				title={label}
 				aria-haspopup="menu"
 				aria-expanded={open}
 				onClick={() => setOpen((x) => !x)}
 			>
-				<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-					<circle cx="5" cy="12" r="1.6" />
-					<circle cx="12" cy="12" r="1.6" />
-					<circle cx="19" cy="12" r="1.6" />
-				</svg>
+				{text ?? (
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+						<circle cx="5" cy="12" r="1.6" />
+						<circle cx="12" cy="12" r="1.6" />
+						<circle cx="19" cy="12" r="1.6" />
+					</svg>
+				)}
 			</button>
 			{open && (
 				<div className="more-list" role="menu" aria-label={label} onKeyDown={move}>

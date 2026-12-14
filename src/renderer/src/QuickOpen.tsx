@@ -36,6 +36,7 @@ interface Props {
 	onOpenSnapshot(reviewId: string): void
 	onFeedback(): void
 	onPlay(): void
+	onPlayCells(): void
 	onOpenInEditor?: () => void // only while a pull request review is open
 }
 
@@ -58,12 +59,13 @@ interface Action {
 	run(): void
 }
 
-type CommandId = 'feedback' | 'play' | 'editor' | `appearance:${Appearance}` | `theme:${ThemeId}`
+type CommandId = 'feedback' | 'play' | 'cells' | 'editor' | `appearance:${Appearance}` | `theme:${ThemeId}`
 
 // App commands, listed after the search results when every typed word is in their label or keywords.
 const COMMANDS: Array<{ id: CommandId; label: string; keywords: string }> = [
 	{ id: 'feedback', label: 'Send feedback', keywords: 'report bug problem issue idea suggest' },
 	{ id: 'play', label: 'Play Merge', keywords: 'game puzzle tiles break fun' },
+	{ id: 'cells', label: 'Play Cells', keywords: 'game cards solitaire patience free cell freecell break fun' },
 	...APPEARANCES.map((a) => ({
 		id: `appearance:${a.id}` as const,
 		label: `Appearance: ${a.label}`,
@@ -78,9 +80,10 @@ const EDITOR_COMMAND = {
 	keywords: 'vs code vscode cursor zed ide worktree checkout',
 }
 
-function runCommand(id: CommandId, onFeedback: () => void, onPlay: () => void, onOpenInEditor?: () => void): void {
+function runCommand(id: CommandId, onFeedback: () => void, onPlay: () => void, onPlayCells: () => void, onOpenInEditor?: () => void): void {
 	if (id === 'feedback') onFeedback()
 	else if (id === 'play') onPlay()
+	else if (id === 'cells') onPlayCells()
 	else if (id === 'editor') onOpenInEditor?.()
 	else if (id.startsWith('appearance:')) void changeTheme({ appearance: id.slice('appearance:'.length) as Appearance })
 	else void changeTheme({ theme: id.slice('theme:'.length) as ThemeId })
@@ -278,7 +281,13 @@ export function QuickOpen(props: Props) {
 			fn()
 		}
 		if (it.t === 'command')
-			return [{ label: it.label, keys: '↵', run: close(() => runCommand(it.id, props.onFeedback, props.onPlay, props.onOpenInEditor)) }]
+			return [
+				{
+					label: it.label,
+					keys: '↵',
+					run: close(() => runCommand(it.id, props.onFeedback, props.onPlay, props.onPlayCells, props.onOpenInEditor)),
+				},
+			]
 		if (it.t === 'pr') {
 			const pr = it.pr
 			const out: Array<Action> = []

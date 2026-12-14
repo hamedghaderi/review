@@ -4130,6 +4130,78 @@ button.palette-action:hover {
 	border-color: var(--accent);
 }
 
+/* Cells: the card solitaire in Help › Play Cells */
+.modal.cells-game {
+	width: min(600px, 100%);
+}
+.cells-body {
+	padding: 12px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	overflow-y: auto;
+}
+.cells-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.cells-row {
+	display: grid;
+	grid-template-columns: repeat(8, 1fr);
+	gap: 6px;
+}
+.cells-columns {
+	/* Room for a long column, so the dialog doesn't change height with every move. */
+	min-height: 330px;
+	align-items: start;
+	padding-top: 10px;
+	border-top: 1px solid var(--border);
+}
+.cells-column {
+	display: flex;
+	flex-direction: column;
+	min-height: 60px;
+}
+.cells-card {
+	height: 60px;
+	padding: 3px 6px;
+	display: flex;
+	align-items: flex-start;
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--mono);
+	font-weight: 700;
+	font-size: 14px;
+	line-height: 1.3;
+}
+button.cells-card {
+	cursor: pointer;
+}
+.cells-card[data-red] {
+	color: var(--danger);
+}
+/* Each card covers the one under it down to its corner. */
+.cells-column .cells-card + .cells-card {
+	margin-top: -36px;
+}
+.cells-card.slot {
+	background: var(--panel);
+	border-style: dashed;
+	align-items: center;
+	justify-content: center;
+	font-size: 18px;
+}
+.cells-card.slot:not(:hover) {
+	color: var(--text-2);
+}
+.cells-card[data-picked] {
+	background: var(--sel-bg);
+	border-color: var(--accent);
+}
+
 /* What's new: release notes */
 .modal.whats-new {
 	width: min(640px, 100%);
