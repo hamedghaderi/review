@@ -52,7 +52,7 @@ function Rate({ n, c, min, of = decidedCount(c) }: { n: number; c: OutcomeCounts
 	if (of < min) return <>{n}</>
 	return (
 		<>
-			{n} <span className="muted">· {pct(n, of)}</span>
+			{n} <span className="muted nowrap">· {pct(n, of)}</span>
 		</>
 	)
 }
@@ -76,7 +76,8 @@ function AfterMergeCell({ c }: { c: OutcomeCounts }) {
 			title={`${c.followed} followed past the merge: ${c.reverted} reverted, ${c.changedAfterMerge} changed by a later commit. A later change is a candidate fix, not proof of one.`}
 		>
 			{changed}
-			{c.reverted > 0 && <span className="muted"> · {c.reverted} reverted</span>}
+			{c.reverted > 0 && ' '}
+			{c.reverted > 0 && <span className="muted nowrap">· {c.reverted} reverted</span>}
 		</span>
 	)
 }
@@ -151,6 +152,10 @@ function NotesSection({ notes, onOpenNotes }: { notes: Array<NoteCheck>; onOpenN
 	)
 }
 
+/**
+ * One breakdown as two tables with the same rows: what you decided, and what happened to the problems afterwards. One
+ * table held both until it had more columns than fit, and its cells were cut off.
+ */
 function Table({
 	title,
 	label,
@@ -166,10 +171,17 @@ function Table({
 }) {
 	if (!rows.length) return null
 	const withCost = rows.some((r) => r.cost)
+	const name = (r: OutcomeRow) => (
+		<>
+			{r.label}
+			{r.detail && <span className="muted small"> · {r.detail}</span>}
+		</>
+	)
 	return (
 		<>
 			<div className="section-title">{title}</div>
 			<table className="level-table usage-table outcomes-table">
+				<caption>Your decisions</caption>
 				<thead>
 					<tr>
 						<th>{label}</th>
@@ -191,26 +203,8 @@ function Table({
 						<th className="num" title="Accepted or dismissed after you asked the AI about it: the finding didn't explain itself">
 							Asked first
 						</th>
-						<th className="num" title="Posted, and the pull request author's first reply asked what it means. Rate of posted findings.">
-							Author asked
-						</th>
 						<th className="num" title="Neither accepted nor dismissed. Not counted in the rates.">
 							Undecided
-						</th>
-						<th
-							className="num"
-							title="Its lines changed in a later snapshot and the next run didn't raise it again. The model may have missed it."
-						>
-							Probably fixed
-						</th>
-						<th
-							className="num"
-							title="Merged, and a later commit on the base branch changed its lines (or reverted the pull request). Follow merged pull requests to fill this in."
-						>
-							After merge
-						</th>
-						<th className="num" title="Double-checked findings the newest check called likely wrong">
-							Likely wrong
 						</th>
 						{withCost && (
 							<th className="num cost" title="What its runs cost, divided by the problems you accepted">
@@ -239,8 +233,7 @@ function Table({
 										.filter(Boolean)
 										.join('\n')}
 								>
-									{r.label}
-									{r.detail && <span className="muted small"> · {r.detail}</span>}
+									{name(r)}
 								</td>
 								<td className="num">{c.raised}</td>
 								<td className="num">
@@ -260,10 +253,55 @@ function Table({
 								<td className="num">
 									<Rate n={c.askedFirst} c={c} min={min} />
 								</td>
+								<td className="num">{c.undecided + c.auto}</td>
+								{withCost && (
+									<td className="num cost">
+										<CostCell cost={r.cost} accepted={c.accepted} />
+									</td>
+								)}
+							</tr>
+						)
+					})}
+				</tbody>
+			</table>
+			<table className="level-table usage-table outcomes-table">
+				<caption>What happened later</caption>
+				<thead>
+					<tr>
+						<th>{label}</th>
+						<th className="num">Raised</th>
+						<th className="num" title="Posted, and the pull request author's first reply asked what it means. Rate of posted findings.">
+							Author asked
+						</th>
+						<th
+							className="num"
+							title="Its lines changed in a later snapshot and the next run didn't raise it again. The model may have missed it."
+						>
+							Probably fixed
+						</th>
+						<th
+							className="num"
+							title="Merged, and a later commit on the base branch changed its lines (or reverted the pull request). Follow merged pull requests to fill this in."
+						>
+							After merge
+						</th>
+						<th className="num" title="Double-checked findings the newest check called likely wrong">
+							Likely wrong
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					{rows.map((r) => {
+						const c = r.counts
+						return (
+							<tr key={r.key}>
+								<td className="ellipsis" title={r.detail ? `${r.label} · ${r.detail}` : r.label}>
+									{name(r)}
+								</td>
+								<td className="num">{c.raised}</td>
 								<td className="num">
 									<Rate n={c.authorAsked} c={c} min={min} of={c.posted} />
 								</td>
-								<td className="num">{c.undecided + c.auto}</td>
 								<td className="num">{c.fixed}</td>
 								<td className="num">
 									<AfterMergeCell c={c} />
@@ -271,11 +309,6 @@ function Table({
 								<td className="num" title={c.checked ? `${c.likelyWrong} of ${c.checked} double-checked` : 'None double-checked'}>
 									{c.checked ? c.likelyWrong : <span className="muted">—</span>}
 								</td>
-								{withCost && (
-									<td className="num cost">
-										<CostCell cost={r.cost} accepted={c.accepted} />
-									</td>
-								)}
 							</tr>
 						)
 					})}
