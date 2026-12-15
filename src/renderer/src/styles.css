@@ -7557,6 +7557,22 @@ textarea.style-edit {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+/* In a narrow window a heading or "356 · 62%" takes a second line; it is never cut off. */
+.outcomes-table th.num,
+.outcomes-table td.num {
+	white-space: normal;
+}
+/* Each breakdown is two tables with the same rows; the caption says which half this is. */
+.outcomes-table caption {
+	caption-side: top;
+	text-align: left;
+	padding: 0 8px 6px;
+	font-size: 12px;
+	color: var(--text-2);
+}
+.outcomes-table:has(caption) {
+	margin-top: 6px;
+}
 /* One line per pull request that couldn't be followed. */
 .outcomes .follow-note {
 	white-space: pre-line;
