@@ -174,6 +174,7 @@ const api: ReviewApi = {
 	reviewerNotes: (key) => ipcRenderer.invoke(IPC.reviewerNotes, key),
 	saveReviewerNote: (key, edit) => ipcRenderer.invoke(IPC.saveReviewerNote, key, edit),
 	deleteReviewerNote: (key, id) => ipcRenderer.invoke(IPC.deleteReviewerNote, key, id),
+	moveReviewerNote: (from, id, to) => ipcRenderer.invoke(IPC.moveReviewerNote, from, id, to),
 	noteSuggestions: (key) => ipcRenderer.invoke(IPC.noteSuggestions, key),
 	noteChecks: (key) => ipcRenderer.invoke(IPC.noteChecks, key),
 	settleNoteSuggestion: (key, id, action) => ipcRenderer.invoke(IPC.settleNoteSuggestion, key, id, action),

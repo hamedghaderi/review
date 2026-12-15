@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import {
 	MAX_NOTE_PATHS,
 	MAX_REVIEWER_NOTE_CHARS,
-	MAX_REVIEWER_NOTES,
 	type FindingCategory,
 	type NoteCheck,
 	type NoteSuggestion,
@@ -12,7 +11,7 @@ import {
 	type ReviewerNoteEdit,
 } from '../../shared/types.ts'
 import { CATEGORY_LABEL } from '../../shared/findings.ts'
-import { notesMarkdown, noteScope } from '../../shared/notes.ts'
+import { maxNotes, notesMarkdown, noteScope, wideScope } from '../../shared/notes.ts'
 import { DismissalList, evidenceLine, NoteSuggestionReview, REASON_LABEL, sourceLine } from './NoteSuggestions.tsx'
 import { NotePeriods, NoteWarnings } from './NoteChecks.tsx'
 
@@ -20,8 +19,9 @@ const when = (iso: string): string => new Date(iso).toLocaleDateString(undefined
 const RULES = Object.keys(CATEGORY_LABEL) as Array<FindingCategory>
 
 /**
- * Settings › AI review › Reviewer notes (issue #278): notes you keep for the AI reviewer about one repository, sent with
- * the changed files they cover. They stay on this computer; Copy as Markdown is there to commit them to `.review/`.
+ * Settings › AI review › Reviewer notes (issue #278): notes you keep for the AI reviewer about one repository, every
+ * repository of one GitHub owner or every repository (issue #448), sent with the changed files they cover. They stay on
+ * this computer; Copy as Markdown is there to commit them to `.review/`.
  */
 export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 	const [repos, setRepos] = useState<Array<NotesRepo> | null>(null)
@@ -75,6 +75,10 @@ export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 		setCopied(null)
 		return true
 	}
+	const move = async (id: string, to: string): Promise<void> => {
+		if (key && take(await window.review.moveReviewerNote(key, id, to)))
+			setRepos((list) => list?.map((x) => (x.key === to ? { ...x, notes: x.notes + 1 } : x)) ?? list)
+	}
 	const save = async (edit: ReviewerNoteEdit): Promise<boolean> => !!key && take(await window.review.saveReviewerNote(key, edit))
 	const copy = (): void => {
 		if (!notes) return
@@ -93,6 +97,10 @@ export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 				in the code, and nothing it finds is hidden: a finding it raises anyway says which note covers it.
 			</p>
 			<p className="muted small">
+				A note can also be for every repository of one GitHub owner, or for every repository. A run gets all three kinds and is told which
+				is which; where two notes disagree, the one for the narrower place wins, so a repository can opt out.
+			</p>
+			<p className="muted small">
 				Notes stay on this computer and apply to every clone of the same GitHub repository. To share them with your team, copy them as
 				Markdown into the repository’s <span className="mono">.review/</span> folder.
 			</p>
@@ -107,11 +115,13 @@ export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 			</div>
 		)
 	const on = notes?.filter((n) => n.on).length ?? 0
+	const wide = wideScope(key)
+	const full = (notes?.length ?? 0) >= maxNotes(key)
 	return (
 		<div className="form notes-settings">
 			{intro}
 			<label className="field">
-				<span>Repository</span>
+				<span>Notes for</span>
 				<select value={key} onChange={(e) => setKey(e.target.value)}>
 					{repos.map((r) => (
 						<option key={r.key} value={r.key}>
@@ -124,7 +134,7 @@ export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 
 			{notes === null ? null : (
 				<>
-					{!notes.length && !editing && <p className="muted small">No notes for this repository yet.</p>}
+					{!notes.length && !editing && <p className="muted small">No notes for {wide ?? 'this repository'} yet.</p>}
 					{!!notes.length && (
 						<ul className="note-list">
 							{notes.map((n) =>
@@ -141,7 +151,7 @@ export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 													checked={n.on}
 													onChange={(e) => void save({ id: n.id, text: n.text, rule: n.rule, paths: n.paths, on: e.target.checked })}
 												/>
-												<b>{noteScope(n)}</b>
+												<b>{noteScope(n, wide ?? undefined)}</b>
 											</label>
 										</div>
 										<p className="note-text selectable">{n.text}</p>
@@ -185,6 +195,25 @@ export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 												{n.on ? '' : ' · off, not sent'}
 											</span>
 											<span className="spacer" />
+											{repos.length > 1 && (
+												<select
+													className="small"
+													aria-label="Move this note to"
+													title="Keep this note somewhere else, as it is: for its owner or every repository, or back for one repository."
+													value=""
+													disabled={!!editing}
+													onChange={(e) => void move(n.id, e.target.value)}
+												>
+													<option value="">Move to…</option>
+													{repos
+														.filter((r) => r.key !== key)
+														.map((r) => (
+															<option key={r.key} value={r.key}>
+																{r.label}
+															</option>
+														))}
+												</select>
+											)}
 											<button
 												className="btn small"
 												disabled={!!editing}
@@ -213,8 +242,8 @@ export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 						<div className="form-actions start">
 							<button
 								className="btn"
-								disabled={notes.length >= MAX_REVIEWER_NOTES}
-								title={notes.length >= MAX_REVIEWER_NOTES ? `A repository can have at most ${MAX_REVIEWER_NOTES} notes.` : undefined}
+								disabled={full}
+								title={full ? `At most ${maxNotes(key)} notes here.` : undefined}
 								onClick={() => setEditing({ id: null, text: '', rule: null, paths: [], on: true })}
 							>
 								Add a note
@@ -231,7 +260,8 @@ export function ReviewerNotesSettings({ repoId }: { repoId: string | null }) {
 					)}
 				</>
 			)}
-			{key && (
+			{/* Suggestions come from one repository's dismissals, so a wider home has none. */}
+			{!wide && (
 				<SuggestionsSection
 					notesKey={key}
 					suggestions={suggestions}
@@ -361,7 +391,7 @@ function NoteEditor(props: {
 				/>
 			</label>
 			<p className="muted small">
-				Write it as a fact about this repository, not as “don’t flag X”: the reviewer still raises a real problem the code shows.
+				Write it as a fact about the code, not as “don’t flag X”: the reviewer still raises a real problem the code shows.
 			</p>
 			<label className="field">
 				<span>Rule</span>
@@ -390,7 +420,7 @@ function NoteEditor(props: {
 			<p className="muted small">
 				One pattern per line, from the repository root. <span className="mono">*</span> stays in one folder,{' '}
 				<span className="mono">**</span> goes into subfolders, a folder covers everything in it, and a name without a slash matches at any
-				depth. Empty: the whole repository.
+				depth. Empty: every file.
 			</p>
 			{list.length > MAX_NOTE_PATHS && <p className="small error-text">At most {MAX_NOTE_PATHS} patterns.</p>}
 			<div className="form-actions start">

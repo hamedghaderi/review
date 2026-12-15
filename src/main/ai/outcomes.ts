@@ -32,7 +32,7 @@ import type {
 import { FINDING_LEVELS } from '../../shared/types.ts'
 import { modelMaker } from './catalog.ts'
 import { notesKeyOf, type RepoState } from '../store.ts'
-import { noteCovers } from '../../shared/notes.ts'
+import { noteCovers, notesKeysFor, wideScope } from '../../shared/notes.ts'
 import { mergeOutcomes, mergeScoreOutcomes } from '../../shared/mergeScore.ts'
 
 export const MIN_DECIDED = 10
@@ -551,17 +551,26 @@ const judgeTotal = (j: JudgeRow): number => Object.values(j.cells).reduce((n, c)
  * them, dismissed findings of its kind whose lines were reverted after merge, and runs that said their change makes
  * the note false (issue #359), whether or not that pull request merged. Lines that only changed after merge
  * are listed apart: nothing judged whether that change fixed anything.
+ *
+ * A note kept for more than one repository (issue #448) is checked against every repository it reaches, and what it
+ * points at names its repository. `only` a repository's key: that repository's notes and the wider ones it gets,
+ * counted in that repository alone.
  */
 export function noteChecks(
 	repos: Array<RepoState>,
 	notes: Record<string, Array<ReviewerNote>>,
 	only: string | null = null, // a NotesRepo key
 ): Array<NoteCheck> {
-	const keys = Object.keys(notes).filter((k) => (only === null || k === only) && notes[k].length)
+	const oneRepo = only !== null && !wideScope(only)
+	const keys = Object.keys(notes).filter(
+		(k) => notes[k].length && (only === null || k === only || (oneRepo && notesKeysFor(only).includes(k))),
+	)
+	const pool = oneRepo ? repos.filter((s) => notesKeyOf(s) === only) : repos
 	const out: Array<NoteCheck> = []
 	for (const key of keys) {
-		const mine = repos.filter((s) => notesKeyOf(s) === key)
-		const repo = mine[0] ? repoLabel(mine[0]) : key.replace(/^local:/, '')
+		const wide = wideScope(key)
+		const mine = pool.filter((s) => notesKeysFor(notesKeyOf(s)).includes(key))
+		const repo = wide ?? (mine[0] ? repoLabel(mine[0]) : key.replace(/^local:/, ''))
 		const checks = notes[key].map((note): NoteCheck => ({
 			key,
 			repo,
@@ -575,6 +584,7 @@ export function noteChecks(
 			madeFalse: [],
 		}))
 		for (const s of mine) {
+			const from = wide ? { repo: { label: repoLabel(s), github: s.githubRepo ?? s.githubResolved ?? null } } : {}
 			const roots = new Map<string, Map<string, string>>()
 			const byId = new Map<string, Map<string, Finding>>()
 			for (const [reviewId, rs] of Object.entries(s.aiRuns)) {
@@ -591,7 +601,7 @@ export function noteChecks(
 					if (!c) continue
 					const review = s.reviews[run.reviewId]
 					const target = review?.pr ? `#${review.pr.number}` : (review?.headRef ?? 'a branch')
-					const ref = { repoId: s.repoId, reviewId: run.reviewId, target, why: o.why, at: run.startedAt }
+					const ref = { repoId: s.repoId, reviewId: run.reviewId, target, why: o.why, at: run.startedAt, ...from }
 					const i = c.madeFalse.findIndex((r) => r.repoId === s.repoId && r.target === target)
 					if (i < 0) c.madeFalse.push(ref)
 					else if (c.madeFalse[i].at < ref.at) c.madeFalse[i] = ref
@@ -613,6 +623,7 @@ export function noteChecks(
 					path,
 					line: o.finding.anchor.startLine,
 					commit,
+					...from,
 				})
 				for (const c of checks) {
 					if (c.note.rule && lead.finding.category !== c.note.rule) continue

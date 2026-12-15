@@ -112,10 +112,13 @@ export function reviewStyleEdit(v: unknown): { text: string; on: boolean } {
 	return { text: str(o.text, 'review style', MAX_STYLE_CHARS), on: bool(o.on, 'review style on') }
 }
 
-/** A repository's reviewer notes key: "owner/name" (lower case) or "local:<repo id>". */
+/** A reviewer notes key: "owner/name" (lower case), "local:<repo id>", or a wider home, "owner/*" or "*" (issue #448). */
 export function notesKey(v: unknown): string {
 	const k = str(v, 'repository', 300)
-	if (k.startsWith('local:')) str(k.slice(6), 'repository', LIMITS.id)
+	if (k === '*') return k
+	if (k.endsWith('/*')) {
+		if (!/^[a-z0-9-]+$/.test(k.slice(0, -2))) bad('repository')
+	} else if (k.startsWith('local:')) str(k.slice(6), 'repository', LIMITS.id)
 	else if (!REPO_RE.test(k) || k !== k.toLowerCase()) bad('repository')
 	return k
 }

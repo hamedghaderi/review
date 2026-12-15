@@ -27,7 +27,7 @@ import { isReplyText } from '../../shared/types.ts'
 import { ago } from './branches.ts'
 import { useStored } from './useStored.ts'
 import { NotePeriods, NoteWarnings, noteWarned } from './NoteChecks.tsx'
-import { noteScope } from '../../shared/notes.ts'
+import { noteScope, wideScope } from '../../shared/notes.ts'
 
 const PERIODS: Array<[OutcomePeriod, string]> = [
 	['30d', 'Last 30 days'],
@@ -140,8 +140,8 @@ function NotesSection({ notes, onOpenNotes }: { notes: Array<NoteCheck>; onOpenN
 				{sorted.map((c) => (
 					<li key={`${c.key}:${c.note.id}`} className={`note-card${c.note.on ? '' : ' off'}`}>
 						<div className="small">
-							<b>{noteScope(c.note)}</b>
-							{repos > 1 && <span className="muted"> · {c.repo}</span>}
+							<b>{noteScope(c.note, wideScope(c.key) ?? undefined)}</b>
+							{(wideScope(c.key) ? c.note.paths.length > 0 : repos > 1) && <span className="muted"> · {c.repo}</span>}
 							{!c.note.on && <span className="muted"> · off</span>}
 						</div>
 						<p className="note-text small">{c.note.text}</p>

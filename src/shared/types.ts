@@ -1423,8 +1423,9 @@ export interface RaisedBefore {
 }
 
 /**
- * A note you keep for the AI reviewer about one repository (issue #278), sent with the changed files it covers. The
- * reviewer is told to follow it, never that it settles a defect the code shows; nothing is hidden by the app.
+ * A note you keep for the AI reviewer about one repository (issue #278), every repository of one GitHub owner or every
+ * repository (issue #448), sent with the changed files it covers. The reviewer is told to follow it, never that it
+ * settles a defect the code shows; nothing is hidden by the app.
  */
 export interface ReviewerNote {
 	id: string
@@ -1436,6 +1437,7 @@ export interface ReviewerNote {
 	editedAt: string | null
 	from?: Array<DismissalRef> // the dismissals it was suggested from; absent on notes you wrote yourself
 	after?: Array<DismissalRef> // dismissals of the same kind made after it was added (issue #278, for checking it)
+	scope?: string // on a note a run was sent from a wider home: "every repository of acme" (issue #448); never stored
 }
 
 /** A finding you dismissed, as reviewer notes keep it: where, what, and your reason and note. */
@@ -1489,8 +1491,15 @@ export interface ReviewerNoteEdit {
 
 export const MAX_REVIEWER_NOTE_CHARS = 600
 export const MAX_REVIEWER_NOTES = 40 // per repository
+export const MAX_WIDE_NOTES = 20 // for every repository, and per owner: these go to every run (issue #448)
 export const MAX_NOTE_PATHS = 20
 export const MAX_NOTE_PATH_CHARS = 300
+
+/** The repository a check on a wider note (issue #448) found something in: its name, and its GitHub name for links. */
+export interface NoteRefRepo {
+	label: string
+	github: string | null
+}
 
 /** A finding a check on a reviewer note points at (issue #278), with what happened after its pull request merged. */
 export interface NoteFindingRef {
@@ -1502,6 +1511,7 @@ export interface NoteFindingRef {
 	path: string
 	line: number | null
 	commit: { sha: string; subject: string; at: string } | null // reverted or changed after merge: the first commit that did
+	repo?: NoteRefRepo // on a note for more than one repository
 }
 
 /** What runs raised of the kind a note covers (its rule and files) in one period, and what you decided. */
@@ -1536,13 +1546,17 @@ export interface NoteFalseRef {
 	target: string // "#12", or the branch
 	why: string
 	at: string // when the run started
+	repo?: NoteRefRepo // on a note for more than one repository
 }
 
 export const NOTE_ACCEPTED_WARN = 2
 
-/** A repository reviewer notes can be kept for: one per GitHub repository, else per local clone. */
+/**
+ * A home reviewer notes can be kept in: one per GitHub repository, else per local clone; and the wider ones
+ * (issue #448), every repository and every repository of one owner.
+ */
 export interface NotesRepo {
-	key: string // "owner/name" in lower case, or "local:<repo id>" without a GitHub remote
+	key: string // "owner/name" in lower case, "local:<repo id>" without a GitHub remote, "owner/*" or "*"
 	label: string
 	notes: number
 }
@@ -2872,6 +2886,7 @@ export const IPC = {
 	reviewerNotes: 'ai:reviewer-notes',
 	saveReviewerNote: 'ai:save-reviewer-note',
 	deleteReviewerNote: 'ai:delete-reviewer-note',
+	moveReviewerNote: 'ai:move-reviewer-note',
 	noteSuggestions: 'ai:note-suggestions',
 	settleNoteSuggestion: 'ai:settle-note-suggestion',
 	noteSuggestionsChanged: 'ai:note-suggestions-changed',
@@ -3208,6 +3223,8 @@ export interface ReviewApi {
 	/** Adds a note (`id` null) or changes one; resolves with the repository's notes. */
 	saveReviewerNote(key: string, edit: ReviewerNoteEdit): Promise<Result<Array<ReviewerNote>>>
 	deleteReviewerNote(key: string, id: string): Promise<Result<Array<ReviewerNote>>>
+	/** Moves a note to another home (a wider or narrower one) as it is; resolves with the notes left in `from`. */
+	moveReviewerNote(from: string, id: string, to: string): Promise<Result<Array<ReviewerNote>>>
 	/** The notes suggested from your dismissals for a repository (a NotesRepo key), newest first. */
 	noteSuggestions(key: string): Promise<Result<Array<NoteSuggestion>>>
 	/** Accepts, puts off, refuses or un-refuses a suggestion; resolves with the repository's suggestions. */

@@ -1,4 +1,5 @@
 import { NOTE_ACCEPTED_WARN, type NoteCheck, type NoteFindingRef, type NotePeriod } from '../../shared/types.ts'
+import { wideScope } from '../../shared/notes.ts'
 
 /**
  * How a reviewer note is doing (issue #278): what was raised of its kind before and since it was added, and the
@@ -32,19 +33,29 @@ export function NotePeriods({ check: c }: { check: NoteCheck }) {
 
 /** The warnings and what changed after merge. `actions` go under a warning: Edit and Switch off, on the note's own page. */
 export function NoteWarnings({ check: c, actions }: { check: NoteCheck; actions?: React.ReactNode }) {
-	const github = c.key.startsWith('local:') ? null : c.key
+	const wide = wideScope(c.key) !== null // its findings name their own repository
+	const github = wide || c.key.startsWith('local:') ? null : c.key
 	const accepted = c.acceptedUnder.length >= NOTE_ACCEPTED_WARN
 	if (!accepted && !c.reverted.length && !c.changed.length && !c.madeFalse.length) return null
 	return (
 		<div className="note-warnings small">
 			{c.madeFalse.length > 0 && (
 				<div className="discussed-note raised-note rejected">
-					<b>{c.madeFalse.map((r) => r.target).join(', ')} would make this note false.</b> The reviewer will go on reading it as true until
-					you edit it.
+					{wide ? (
+						<>
+							<b>This note does not hold in {[...new Set(c.madeFalse.map((r) => r.repo?.label ?? r.target))].join(', ')}.</b> Narrow it, or
+							add a note for that repository: the narrower note wins. Until then the reviewer reads this one as true there too.
+						</>
+					) : (
+						<>
+							<b>{c.madeFalse.map((r) => r.target).join(', ')} would make this note false.</b> The reviewer will go on reading it as true
+							until you edit it.
+						</>
+					)}
 					<ul className="dismissal-list">
 						{c.madeFalse.map((r) => (
 							<li key={`${r.repoId}:${r.reviewId}`}>
-								<span className="mono">{r.target}</span> · {when(r.at)} · {r.why}
+								<span className="mono">{r.repo ? `${r.repo.label} ${r.target}` : r.target}</span> · {when(r.at)} · {r.why}
 							</li>
 						))}
 					</ul>
@@ -86,14 +97,15 @@ function RefList({ refs, github }: { refs: Array<NoteFindingRef>; github: string
 		<ul className="dismissal-list">
 			{refs.map((r) => (
 				<li key={`${r.reviewId}:${r.findingId}`}>
-					<span className="mono">{r.target}</span> · <span className="mono">{`${r.path}${r.line ? `:${r.line}` : ''}`}</span> · “{r.title}”
+					<span className="mono">{r.repo ? `${r.repo.label} ${r.target}` : r.target}</span> ·{' '}
+					<span className="mono">{`${r.path}${r.line ? `:${r.line}` : ''}`}</span> · “{r.title}”
 					{r.commit && (
 						<>
 							{' · '}
-							{github ? (
+							{(r.repo?.github ?? github) ? (
 								<a
 									className="mono"
-									href={`https://github.com/${github}/commit/${r.commit.sha}`}
+									href={`https://github.com/${r.repo?.github ?? github}/commit/${r.commit.sha}`}
 									target="_blank"
 									rel="noreferrer"
 									title={r.commit.subject}

@@ -1,4 +1,4 @@
-import type { ReviewerNote } from './types.ts'
+import { MAX_REVIEWER_NOTES, MAX_WIDE_NOTES, type ReviewerNote } from './types.ts'
 import { CATEGORY_LABEL } from './findings.ts'
 
 /**
@@ -44,10 +44,32 @@ export function noteNames(text: string, path: string): boolean {
 	return new RegExp(`(?<![\\w./-])${p}(?![\\w/-]|\\.\\w)`).test(text)
 }
 
-/** Where a note applies, in words: its rule and its paths. */
-export function noteScope(note: Pick<ReviewerNote, 'rule' | 'paths'>): string {
+/**
+ * Wider homes for a note (issue #448), kept under their own keys next to the repositories': `*` for every repository,
+ * `owner/*` for every GitHub repository of one owner. Neither can be a repository's key.
+ */
+export const EVERYWHERE = '*'
+
+/** Where a wider key applies, in words; null for one repository's key. */
+export function wideScope(key: string): string | null {
+	if (key === EVERYWHERE) return 'every repository'
+	return key.endsWith('/*') ? `every repository of ${key.slice(0, -2)}` : null
+}
+
+/** The keys whose notes a repository gets, narrowest first: its own, its owner's, everywhere. A local clone has no owner. */
+export function notesKeysFor(repoKey: string): Array<string> {
+	return [repoKey, ...(repoKey.startsWith('local:') ? [] : [`${repoKey.split('/')[0]}/*`]), EVERYWHERE]
+}
+
+/** How many notes a key can hold: fewer in a wider home, since those go to every run. */
+export function maxNotes(key: string): number {
+	return wideScope(key) ? MAX_WIDE_NOTES : MAX_REVIEWER_NOTES
+}
+
+/** Where a note applies, in words: its rule and its paths. `where` names its home when it has no paths. */
+export function noteScope(note: Pick<ReviewerNote, 'rule' | 'paths'>, where = 'the whole repository'): string {
 	const rule = note.rule ? `${CATEGORY_LABEL[note.rule]} findings` : 'Any finding'
-	return `${rule} in ${note.paths.length ? note.paths.join(', ') : 'the whole repository'}`
+	return `${rule} in ${note.paths.length ? note.paths.join(', ') : where}`
 }
 
 /** The notes that are on, as a Markdown file for the repository's `.review/` folder. */

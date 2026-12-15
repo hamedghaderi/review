@@ -199,6 +199,7 @@ import {
 } from '../shared/inbox.ts'
 import type { MyReview } from '../shared/prStack.ts'
 import { notesKeyOf, type RepoState, type ReviewStore, type StoreData } from './store.ts'
+import { EVERYWHERE, maxNotes, notesKeysFor, wideScope } from '../shared/notes.ts'
 import { applyGroups, bucketsToCheck, collectDismissals, draftInputFor, freeDismissals } from './notePatterns.ts'
 
 import { aiStartScope, anchor, reviewUpdate } from './validate.ts'
@@ -2755,8 +2756,9 @@ export class ReviewService {
 	}
 
 	/**
-	 * Every repository reviewer notes can be kept for (issue #278): one per GitHub repository, however many clones of it
-	 * are open, else each clone on its own; plus any that still have notes but are no longer open here.
+	 * Every home reviewer notes can be kept in. First the wider ones (issue #448): every repository, then every
+	 * repository of each owner seen here. Then the repositories (issue #278): one per GitHub repository, however many
+	 * clones of it are open, else each clone on its own; plus any that still have notes but are no longer open here.
 	 */
 	notesRepos(repoId: string | null): { repos: Array<NotesRepo>; current: string | null } {
 		const d = this.store.read()
@@ -2765,11 +2767,18 @@ export class ReviewService {
 			const key = notesKeyOf(s)
 			if (!labels.has(key) || !isManagedClone(s.root)) labels.set(key, key.startsWith('local:') ? basename(s.root) : key)
 		}
-		for (const key of Object.keys(d.reviewerNotes ?? {})) if (!labels.has(key)) labels.set(key, key.replace(/^local:/, ''))
-		const repos = [...labels].map(([key, label]) => ({ key, label, notes: d.reviewerNotes?.[key]?.length ?? 0 }))
+		const stored = Object.keys(d.reviewerNotes ?? {})
+		for (const key of stored) if (!labels.has(key) && !wideScope(key)) labels.set(key, key.replace(/^local:/, ''))
+		const entry = (key: string, label: string): NotesRepo => ({ key, label, notes: d.reviewerNotes?.[key]?.length ?? 0 })
+		const repos = [...labels].map(([key, label]) => entry(key, label))
 		repos.sort((a, b) => a.label.localeCompare(b.label))
+		// "*" sorts before every owner's name.
+		const wide = [
+			...new Set([EVERYWHERE, ...[...labels.keys()].flatMap((k) => notesKeysFor(k).slice(1)), ...stored.filter(wideScope)]),
+		].sort()
 		const s = repoId ? d.repos[repoId] : undefined
-		return { repos, current: s ? notesKeyOf(s) : null }
+		const label = (k: string): string => wideScope(k)!.replace(/^e/, 'E')
+		return { repos: [...wide.map((k) => entry(k, label(k))), ...repos], current: s ? notesKeyOf(s) : null }
 	}
 
 	reviewerNotes(key: string): Array<ReviewerNote> {
@@ -2783,8 +2792,7 @@ export class ReviewService {
 			const now = new Date().toISOString()
 			const { id, ...rest } = edit
 			if (id === null) {
-				if (list.length >= MAX_REVIEWER_NOTES)
-					throw new AppFail('invalid-input', `A repository can have at most ${MAX_REVIEWER_NOTES} reviewer notes.`)
+				if (list.length >= maxNotes(key)) throw new AppFail('invalid-input', `${notesFull(key)}.`)
 				list.push({ id: randomUUID(), ...rest, addedAt: now, editedAt: null })
 			} else {
 				const i = list.findIndex((n) => n.id === id)
@@ -2808,6 +2816,29 @@ export class ReviewService {
 			else delete next[key]
 			d.reviewerNotes = next
 			out = list
+		})
+		return out
+	}
+
+	/**
+	 * Moves a note to another home as it is (issue #448): to its owner or to every repository, or back to one
+	 * repository. It keeps its id and the dismissals it came from, so nothing is suggested again for them.
+	 */
+	async moveReviewerNote(from: string, id: string, to: string): Promise<Array<ReviewerNote>> {
+		let out: Array<ReviewerNote> = []
+		await this.store.update((d) => {
+			const list = d.reviewerNotes?.[from] ?? []
+			const note = list.find((n) => n.id === id)
+			if (!note) throw new AppFail('not-found', 'That note no longer exists.')
+			out = list
+			if (to === from) return
+			const there = d.reviewerNotes?.[to] ?? []
+			if (there.length >= maxNotes(to)) throw new AppFail('invalid-input', `${notesFull(to)}. Delete one there first.`)
+			out = list.filter((n) => n !== note)
+			const next = { ...d.reviewerNotes, [to]: [...there, note] }
+			if (out.length) next[from] = out
+			else delete next[from]
+			d.reviewerNotes = next
 		})
 		return out
 	}
@@ -2895,7 +2926,9 @@ export class ReviewService {
 		const d = this.store.read()
 		const notes = d.reviewerNotes?.[key] ?? []
 		const suggestions = d.noteSuggestions?.[key] ?? []
-		const free = freeDismissals(collectDismissals(d, key), notes, suggestions)
+		// A note moved to a wider home (issue #448) still holds the dismissals it came from.
+		const held = notesKeysFor(key).flatMap((k) => d.reviewerNotes?.[k] ?? [])
+		const free = freeDismissals(collectDismissals(d, key), held, suggestions)
 		let surfaced = 0
 		for (const bucket of bucketsToCheck(free, notes, suggestions, d.noteChecks?.[key] ?? {})) {
 			const { input, groups, labels } = draftInputFor(bucket, notes, suggestions)
@@ -3040,7 +3073,12 @@ export class ReviewService {
 				pastDecisions: () => this.pastDecisions(repoId, data.comparison),
 				reviewerNotes: () => {
 					const repo = this.store.read().repos[repoId]
-					return repo ? this.reviewerNotes(notesKeyOf(repo)).filter((n) => n.on) : []
+					// Its own notes first, then its owner's and the ones for every repository (issue #448), each saying so.
+					if (!repo) return []
+					return notesKeysFor(notesKeyOf(repo)).flatMap((k) => {
+						const scope = wideScope(k)
+						return this.reviewerNotes(k).flatMap((n) => (n.on ? [scope ? { ...n, scope } : n] : []))
+					})
 				},
 				earlierLimitations: () => this.earlierLimitations(repoId, data.comparison),
 				circling: () => this.circling(repoId, data.comparison, data.root),
@@ -3621,6 +3659,14 @@ function historicalError(d: PrDetail, detail: string): AppFail {
 		'pr-unavailable',
 		`The commits GitHub records for #${d.number} (base ${d.baseSha.slice(0, 7)}, head ${d.headSha.slice(0, 7)}) can no longer be fetched${kind === 'open' ? '' : ` now that it is ${kind}`}, so its original comparison cannot be reconstructed. ${detail} Open it on GitHub instead.`,
 	)
+}
+
+/** What to say when a home for reviewer notes is full. */
+function notesFull(key: string): string {
+	const wide = wideScope(key)
+	return wide
+		? `There can be at most ${maxNotes(key)} reviewer notes for ${wide}`
+		: `A repository can have at most ${maxNotes(key)} reviewer notes`
 }
 
 function mb(n: number): string {
