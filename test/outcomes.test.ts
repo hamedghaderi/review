@@ -484,3 +484,42 @@ test('outcomes: a problem the model picked for second looks found counts under t
 		[['gpt', 'other-maker']],
 	)
 })
+
+test('outcomes: clean runs on merged pull requests, one per pull request, by the setup that ran (issue #446)', () => {
+	const pr = (title: string, clean: unknown) => ({ repo: 'owner/shop', title, mergedAt: `2026-10-2${title.length % 9}T00:00:00Z`, clean })
+	const team = { id: 't1', name: 'Trio', members: [member('a', 'gpt', 'c1', 1), member('b', 'claude', 'c2', 1)] }
+	const s: RepoState = {
+		...repo([review('rev1'), review('rev2')], { rev1: [run('solo', [])], rev2: [run('team', [], { reviewId: 'rev2', team })] }),
+		merged: {
+			1: pr('held up', { reviewId: 'rev1', runId: 'solo', last: true, looked: true, miss: null }),
+			2: pr('nobody looked', { reviewId: 'rev1', runId: 'solo', last: true, looked: false, miss: null }),
+			3: pr('caught', {
+				reviewId: 'rev2',
+				runId: 'team',
+				last: false,
+				looked: true,
+				miss: { by: 'bot', what: 'a.ts:4', url: 'https://github.com/u' },
+			}),
+			4: pr('no clean run', null),
+			5: pr('run is gone', { reviewId: 'rev1', runId: 'cleared', last: true, looked: true, miss: null }),
+			6: null,
+		},
+	} as unknown as RepoState
+	const { clean } = summarizeOutcomes([s], ALL, NOW)
+	const none = { you: 0, person: 0, bot: 0, run: 0, revert: 0 }
+	assert.deepEqual(clean.rows, [
+		{ key: 'model:c1\u0000gpt', label: 'gpt', detail: 'OpenAI', prs: 2, looked: 1, heldUp: 1, missed: none },
+		{ key: 'team:t1', label: 'Trio', detail: 'Team', prs: 1, looked: 1, heldUp: 0, missed: { ...none, bot: 1 } },
+	])
+	assert.deepEqual(clean.misses, [
+		{ repo: 'owner/shop', number: 3, title: 'caught', setup: 'Trio', by: 'bot', what: 'a.ts:4', url: 'https://github.com/u' },
+	])
+
+	// The model filter keeps a team's run when that model was a member.
+	const claude = summarizeOutcomes([s], { ...ALL, model: 'c2\u0000claude' }, NOW).clean
+	assert.deepEqual(
+		claude.rows.map((r) => r.label),
+		['Trio'],
+	)
+	assert.equal(summarizeOutcomes([s], { ...ALL, promptVersion: 'v1' }, NOW).clean.rows.length, 0)
+})

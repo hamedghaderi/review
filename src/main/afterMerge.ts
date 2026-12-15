@@ -111,12 +111,35 @@ async function changedBy(root: string, sha: string, pr: MergedRef): Promise<Afte
 	const r = await git(root, ['show', '-s', '--format=%cI%n%s%n%b', sha], 256 * 1024)
 	if (r.code !== 0) throw new AppFail('git-failed', `git show failed: ${r.stderr.trim()}`)
 	const [at = '', subject = '', ...rest] = r.stdout.toString('utf8').split('\n')
-	const body = rest.join('\n')
-	const reverts =
+	return { state: reverts(pr, subject, rest.join('\n')) ? 'reverted' : 'changed', commit: { sha, subject, at }, reason: null }
+}
+
+function reverts(pr: MergedRef, subject: string, body: string): boolean {
+	return (
 		body.includes(`This reverts commit ${pr.mergeCommit}`) ||
 		body.toLowerCase().includes(`reverts ${pr.repo.toLowerCase()}#${pr.number}`) ||
 		subject.startsWith(`Revert "${pr.title}"`)
-	return { state: reverts ? 'reverted' : 'changed', commit: { sha, subject, at }, reason: null }
+	)
+}
+
+/**
+ * The first commit on the base branch after the merge, up to `end`, that reverts the pull request (issue #446), by its
+ * message. Null when there is none.
+ * shortcut: reads the newest MAX_COMMITS commits, so a revert older than that on a very busy branch is missed.
+ */
+export async function revertOf(root: string, pr: MergedRef, end: string): Promise<{ sha: string; subject: string } | null> {
+	if (![pr.mergeCommit, end].every(isSha)) throw new AppFail('invalid-input', 'Invalid commit id.')
+	const r = await git(
+		root,
+		['log', '--first-parent', '--reverse', `--max-count=${MAX_COMMITS}`, '--format=%H%x00%s%x00%b%x01', `${pr.mergeCommit}..${end}`],
+		8 * 1024 * 1024,
+	)
+	if (r.code !== 0) throw new AppFail('git-failed', `git log failed: ${r.stderr.trim()}`)
+	for (const entry of r.stdout.toString('utf8').split('\u0001')) {
+		const [sha = '', subject = '', body = ''] = entry.replace(/^\n/, '').split('\u0000')
+		if (isSha(sha) && reverts(pr, subject, body)) return { sha, subject }
+	}
+	return null
 }
 
 const MAX_ADDED_RANGES = 300 // per pull request: enough to tell, cheap enough to follow

@@ -7562,6 +7562,10 @@ textarea.style-edit {
 .outcomes-table td.num {
 	white-space: normal;
 }
+/* A column of words ("you 2 · a bot 1"), not of numbers. */
+.outcomes-table th.wide {
+	width: 30%;
+}
 /* Each breakdown is two tables with the same rows; the caption says which half this is. */
 .outcomes-table caption {
 	caption-side: top;

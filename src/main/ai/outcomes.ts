@@ -9,6 +9,8 @@ import type {
 	AiCost,
 	AiRun,
 	CheckedBy,
+	CleanMiss,
+	CleanRow,
 	Finding,
 	FindingCategory,
 	FindingDecision,
@@ -292,6 +294,8 @@ export function summarizeOutcomes(
 	let cost: AiCost | null = null
 	const judge = new Map<string, JudgeRow>()
 	const nearMiss = new Map<CheckedBy, NearMissRow>()
+	const cleanRows = new Map<string, CleanRow>()
+	const cleanMisses: Array<CleanMiss & { at: string }> = []
 
 	for (const s of repos) {
 		const runs = Object.values(s.aiRuns)
@@ -328,6 +332,24 @@ export function summarizeOutcomes(
 					cost = addCost(cost, c)
 				}
 			}
+
+		// Clean runs on merged pull requests (issue #446): one per pull request, booked to the setup that ran.
+		for (const [number, m] of Object.entries(s.merged ?? {})) {
+			const c = m?.clean
+			const run = c ? s.aiRuns[c.reviewId]?.find((r) => r.id === c.runId) : undefined
+			if (!m || !c || !run || !runMatches(s, run)) continue
+			const models = (run.team?.members ?? [null]).map((member) => modelOf(run, member?.id))
+			if (filter.model !== null && !models.some((model) => model.key === filter.model)) continue
+			const setup = setupOf(run, models[0])
+			let r = cleanRows.get(setup.key)
+			if (!r)
+				cleanRows.set(setup.key, (r = { ...setup, prs: 0, looked: 0, heldUp: 0, missed: { you: 0, person: 0, bot: 0, run: 0, revert: 0 } }))
+			r.prs++
+			if (c.looked) r.looked++
+			if (c.miss) r.missed[c.miss.by]++
+			else if (c.looked) r.heldUp++
+			if (c.miss) cleanMisses.push({ repo: m.repo, number: Number(number), title: m.title, setup: setup.label, ...c.miss, at: m.mergedAt })
+		}
 
 		const roots = new Map<string, Map<string, string>>()
 		const byId = new Map<string, Map<string, Finding>>()
@@ -513,6 +535,10 @@ export function summarizeOutcomes(
 		),
 		judge: [...judge.values()].sort((a, b) => judgeTotal(b) - judgeTotal(a)),
 		nearMiss: (['same-model', 'same-maker', 'other-maker'] as const).flatMap((by) => nearMiss.get(by) ?? []),
+		clean: {
+			rows: [...cleanRows.values()].sort((a, b) => b.prs - a.prs || a.label.localeCompare(b.label)),
+			misses: cleanMisses.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _at, ...miss }) => miss),
+		},
 	}
 }
 
