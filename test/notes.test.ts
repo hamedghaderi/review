@@ -6,13 +6,13 @@ import { test } from 'node:test'
 import type { FileSource } from '../src/main/ai/context.ts'
 import { createFakeProvider, emptyEvaluation } from '../src/main/ai/fake.ts'
 import { validateBatchOutput } from '../src/main/ai/findings.ts'
-import { noteFacts } from '../src/main/ai/notes.ts'
+import { noteFacts, notesSummary } from '../src/main/ai/notes.ts'
 import { REVIEWER_INSTRUCTIONS } from '../src/main/ai/prompt.ts'
 import { startRun } from '../src/main/ai/runner.ts'
 import { ReviewService } from '../src/main/service.ts'
 import { migrate, notesKeyOf, ReviewStore, STORE_VERSION, type RepoState } from '../src/main/store.ts'
 import { notesKey, reviewerNoteEdit } from '../src/main/validate.ts'
-import { noteCovers, noteNames, notesMarkdown, pathPattern } from '../src/shared/notes.ts'
+import { maxNotes, noteCovers, noteNames, noteScope, notesKeysFor, notesMarkdown, pathPattern, wideScope } from '../src/shared/notes.ts'
 import type { ChangedFile, Comparison, ReviewerNote } from '../src/shared/types.ts'
 
 const BASE = 'a'.repeat(40)
@@ -358,6 +358,8 @@ test('clones of one GitHub repository share their notes; a note can be added, ch
 	const svc = new ReviewService(store, null)
 	assert.deepEqual(svc.notesRepos('b'), {
 		repos: [
+			{ key: '*', label: 'Every repository', notes: 0 },
+			{ key: 'acme/*', label: 'Every repository of acme', notes: 0 },
 			{ key: 'acme/web', label: 'acme/web', notes: 0 },
 			{ key: 'local:c', label: 'tool', notes: 0 },
 		],
@@ -366,7 +368,7 @@ test('clones of one GitHub repository share their notes; a note can be added, ch
 
 	const [added] = await svc.saveReviewerNote('acme/web', { id: null, text: 'Terse on purpose.', rule: 'convention', paths: [], on: true })
 	assert.equal(added.editedAt, null)
-	assert.equal(svc.notesRepos('a').repos[0].notes, 1)
+	assert.equal(svc.notesRepos('a').repos[2].notes, 1)
 
 	const off = await svc.saveReviewerNote('acme/web', { ...added, on: false })
 	assert.equal(off[0].on, false)
@@ -378,4 +380,66 @@ test('clones of one GitHub repository share their notes; a note can be added, ch
 	await assert.rejects(svc.saveReviewerNote('acme/web', { ...added, id: 'missing' }), /no longer exists/)
 	assert.deepEqual(await svc.deleteReviewerNote('acme/web', added.id), [])
 	assert.equal(store.read().reviewerNotes?.['acme/web'], undefined, 'a repository left without notes is dropped')
+})
+
+test('a note can be for every repository or for one owner: its own keys, a lower limit, and said to the reviewer', () => {
+	assert.equal(notesKey('*'), '*')
+	assert.equal(notesKey('acme/*'), 'acme/*')
+	for (const bad of ['Acme/*', '*/*', 'acme/web/*', '/*', 'local:x/*']) assert.throws(() => notesKey(bad), /repository/, bad)
+
+	assert.deepEqual(notesKeysFor('acme/web'), ['acme/web', 'acme/*', '*'], 'narrowest first')
+	assert.deepEqual(notesKeysFor('local:r1'), ['local:r1', '*'], 'a clone without GitHub has no owner')
+	assert.deepEqual(['acme/web', 'local:r1', 'acme/*', '*'].map(wideScope), [null, null, 'every repository of acme', 'every repository'])
+	assert.deepEqual(['acme/web', 'acme/*', '*'].map(maxNotes), [40, 20, 20])
+
+	const { facts, labels } = noteFacts(
+		[
+			note({ id: 'mine' }),
+			note({ id: 'owner', paths: ['**/errors/**'], scope: 'every repository of acme' }),
+			note({ id: 'all', rule: null, text: 'Generated clients have no tests.', scope: 'every repository' }),
+		],
+		SOURCES,
+	)
+	assert.deepEqual(
+		facts.map((f) => f.text),
+		[
+			'- N1 (rule "convention"; the whole repository): Error messages here are deliberately terse.\n- N3 (rule any; every repository): Generated clients have no tests.',
+			'- N2 (rule "convention"; every repository of acme, files "**/errors/**"): Error messages here are deliberately terse.',
+		],
+	)
+	assert.equal(
+		notesSummary(labels),
+		'3 of your reviewer notes were sent: “Error messages here are deliberately terse.”; “Error messages here are deliberately terse.” (for every repository of acme); “Generated clients have no tests.” (for every repository)',
+	)
+	assert.match(REVIEWER_INSTRUCTIONS, /When two notes disagree, the narrower one wins/)
+	assert.equal(noteScope(note({ rule: null }), 'every repository'), 'Any finding in every repository')
+})
+
+test('a note moves to a wider or narrower home as it is; a full home refuses it, and a stored scope is dropped', async () => {
+	const store = ReviewStore.in(mkdtempSync(join(tmpdir(), 'review-notes-')))
+	await store.load()
+	const svc = new ReviewService(store, null)
+	const edit = { id: null, text: 'Migrations are reviewed by someone else.', rule: null, paths: ['**/migrations/**'], on: true }
+	const [made] = await svc.saveReviewerNote('acme/web', edit)
+
+	assert.deepEqual(await svc.moveReviewerNote('acme/web', made.id, 'acme/*'), [])
+	assert.deepEqual(store.read().reviewerNotes, { 'acme/*': [made] }, 'the same note, id and dates kept')
+	assert.deepEqual(
+		svc.notesRepos(null).repos.map((r) => [r.key, r.notes]),
+		[
+			['*', 0],
+			['acme/*', 1],
+		],
+		'an owner with notes is listed without a repository of it open',
+	)
+	assert.deepEqual(await svc.moveReviewerNote('acme/*', made.id, 'acme/*'), [made], 'moving it to where it is changes nothing')
+	await assert.rejects(svc.moveReviewerNote('acme/web', made.id, '*'), /no longer exists/)
+
+	for (let i = 0; i < 20; i++) await svc.saveReviewerNote('*', { ...edit, text: `Note ${i}` })
+	await assert.rejects(svc.saveReviewerNote('*', edit), /at most 20 reviewer notes for every repository/)
+	await assert.rejects(svc.moveReviewerNote('acme/*', made.id, '*'), /at most 20 .* Delete one there first/)
+	assert.equal(store.read().reviewerNotes?.['acme/*'].length, 1, 'a refused move leaves the note where it was')
+
+	const d = migrate({ version: STORE_VERSION, lastRepoId: null, repos: {}, reviewerNotes: { '*': [note({ scope: 'every repository' })] } })
+	assert.deepEqual(d.reviewerNotes, { '*': [note()] })
 })

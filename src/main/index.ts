@@ -711,6 +711,9 @@ function registerIpc(): void {
 	handle(IPC.reviewerNotes, async (key: unknown) => service.reviewerNotes(notesKey(key)))
 	handle(IPC.saveReviewerNote, async (key: unknown, raw: unknown) => service.saveReviewerNote(notesKey(key), reviewerNoteEdit(raw)))
 	handle(IPC.deleteReviewerNote, async (key: unknown, id: unknown) => service.deleteReviewerNote(notesKey(key), str(id, 'note id', 128)))
+	handle(IPC.moveReviewerNote, async (from: unknown, id: unknown, to: unknown) =>
+		service.moveReviewerNote(notesKey(from), str(id, 'note id', 128), notesKey(to)),
+	)
 	handle(IPC.noteSuggestions, async (key: unknown) => service.noteSuggestions(notesKey(key)))
 	handle(IPC.noteChecks, async (key: unknown) => service.noteChecks(notesKey(key)))
 	handle(IPC.settleNoteSuggestion, async (key: unknown, id: unknown, action: unknown) =>

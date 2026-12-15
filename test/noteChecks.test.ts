@@ -184,3 +184,55 @@ test('Outcomes carries the notes of the repositories it shows', () => {
 	)
 	assert.deepEqual(summarizeOutcomes([shop()], ALL).notes, [], 'no notes, nothing shown')
 })
+
+test('a note for an owner or for every repository is checked in each repository it reaches, and says which one', () => {
+	const tools = { ...shop(), repoId: 'r2', root: '/x/tools', githubRepo: 'Owner/Tools' } as RepoState
+	tools.aiRuns = {
+		rev: [
+			run('t1', '2026-10-21T00:00:00Z', ['src/errors/t.ts'], [], { outdatedNotes: [{ noteId: 'n1', text: NOTE.text, why: 'Long here.' }] }),
+		],
+	}
+	const elsewhere = { ...shop(), repoId: 'r3', root: '/x/blog', githubRepo: 'someone/blog' } as RepoState
+	const local = { ...shop(), repoId: 'r4', root: '/x/scratch', githubRepo: null } as RepoState
+	const repos = [shop(), tools, elsewhere, local]
+
+	const [owner] = noteChecks(repos, { 'owner/*': [NOTE] })
+	assert.deepEqual([owner.key, owner.repo], ['owner/*', 'every repository of owner'])
+	assert.equal(owner.after.runs, 3, 'two runs in owner/shop and one in owner/tools; other owners and local clones are not its')
+	assert.deepEqual(
+		owner.madeFalse.map((r) => [r.repo, r.target, r.why]),
+		[[{ label: 'Owner/Tools', github: 'Owner/Tools' }, '#7', 'Long here.']],
+	)
+	assert.deepEqual(owner.reverted[0].repo, { label: 'owner/shop', github: 'owner/shop' })
+
+	const [all] = noteChecks(repos, { '*': [NOTE] })
+	assert.equal(all.repo, 'every repository')
+	assert.equal(all.after.runs, 7, 'every repository, the local clone too')
+	assert.deepEqual(
+		all.reverted.map((r) => r.repo),
+		[
+			{ label: 'owner/shop', github: 'owner/shop' },
+			{ label: 'someone/blog', github: 'someone/blog' },
+			{ label: 'scratch', github: null },
+		],
+	)
+
+	const notes = {
+		'owner/shop': [{ ...NOTE, id: 'own' }],
+		'owner/*': [NOTE],
+		'*': [{ ...NOTE, id: 'n3' }],
+		'someone/*': [{ ...NOTE, id: 'n4' }],
+	}
+	const one = noteChecks(repos, notes, 'owner/shop')
+	assert.deepEqual(
+		one.map((c) => [c.note.id, c.after.runs]),
+		[
+			['own', 2],
+			['n1', 2],
+			['n3', 2],
+		],
+		'one repository: its notes and the wider ones it gets, counted there alone',
+	)
+	assert.equal(noteChecks(repos, notes, 'owner/*').length, 1, 'a wider home asked for by itself')
+	assert.equal(noteChecks([shop()], { 'owner/shop': [NOTE] })[0].reverted[0].repo, undefined, 'a repository note names no repository')
+})
