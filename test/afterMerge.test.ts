@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { addedRanges, followAfterMerge, type FollowTarget } from '../src/main/afterMerge.ts'
+import { addedRanges, followAfterMerge, revertOf, type FollowTarget } from '../src/main/afterMerge.ts'
 import type { GitHubService } from '../src/main/github.ts'
 import { ReviewService } from '../src/main/service.ts'
 import { ReviewStore } from '../src/main/store.ts'
@@ -282,4 +282,53 @@ test('merge score track record: a score seen on an earlier head is not held agai
 	})
 	await new ReviewService(store, gh).followMerged(null, new Date('2026-11-15T00:00:00Z'))
 	assert.equal(store.read().repos.r.merged!['7']!.outcome, null)
+})
+
+test('following merged pull requests: a clean run is set against the discussion once, and a later revert counts against it', async () => {
+	const w = world()
+	let tip = w.merge
+	const mergedAt = '2026-10-01T00:00:00Z'
+	const detail = { state: 'merged', mergedAt, mergeCommit: w.merge, baseRef: 'main', headSha: w.head, title: PR.title, author: 'author' }
+	let reads = 0
+	const gh = {
+		status: () => ({ state: 'connected', login: 'me' }),
+		detail: async () => detail as PrDetail,
+		branchTipAt: async () => tip,
+		activity: async () => (reads++, { threads: [], reviews: [{ author: 'alice' }], viewer: 'me' }),
+	} as unknown as GitHubService
+	const store = ReviewStore.in(mkdtempSync(join(tmpdir(), 'after-store-')))
+	await store.load()
+	const clean = { id: 'run', headSha: w.head, fixture: false, status: 'completed', finishedAt: '2026-09-30T00:00:00Z', findings: [] }
+	await store.update((d) => {
+		d.repos.r = {
+			repoId: 'r',
+			root: w.dir,
+			selectedBase: null,
+			activeReviewId: null,
+			reviews: { rev: { id: 'rev', headSha: w.head, updatedAt: mergedAt, pr: { ...PR }, comments: [], drafts: [] } as unknown as Review },
+			aiRuns: { rev: [clean as unknown as AiRun] },
+		}
+	})
+	const svc = new ReviewService(store, gh)
+
+	assert.deepEqual(await svc.followMerged(null, new Date('2026-10-20T00:00:00Z')), { followed: 0, problems: [] })
+	const held = { reviewId: 'rev', runId: 'run', last: true, looked: true, miss: null }
+	assert.deepEqual(store.read().repos.r.merged!['7']!.clean, held)
+	assert.equal(await revertOf(w.dir, { ...PR, mergeCommit: w.merge }, tip), null)
+
+	// Reverted later: found in Git, without reading the discussion again.
+	w.commit({ 'g.txt': 'g1\ng2\n' }, 'unrelated')
+	const revert = w.commit({ 'f.txt': lines(10) }, `Revert "${PR.title}"`)
+	tip = w.commit({ 'g.txt': 'g1\n' }, 'later')
+	await svc.followMerged(null, new Date('2026-11-01T00:00:00Z'))
+	assert.deepEqual(store.read().repos.r.merged!['7']!.clean, {
+		...held,
+		miss: { by: 'revert', what: `Revert "${PR.title}"`, url: `https://github.com/acme/web/commit/${revert}` },
+	})
+	assert.equal(reads, 1)
+
+	// Past the window and settled: nothing is read again.
+	await svc.followMerged(null, new Date('2027-03-01T00:00:00Z'))
+	await svc.followMerged(null, new Date('2027-04-01T00:00:00Z'))
+	assert.equal(reads, 1)
 })

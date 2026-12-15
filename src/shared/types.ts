@@ -2170,6 +2170,48 @@ export interface MergedPr {
 	findings: Record<string, AfterMergeResult> // by finding id, on the snapshot that was followed
 	// Its own lines against the merge score (issue #328); null: no score was seen for the head that merged; absent: not looked yet.
 	outcome?: MergeOutcome | null
+	// Its clean run against what others found (issue #446); null: it had no clean run; absent: not looked yet.
+	clean?: CleanRunOutcome | null
+}
+
+/** Who showed that a clean run missed something: you, another person, a bot, a later AI run, or a revert of the merge. */
+export type CleanMissBy = 'you' | 'person' | 'bot' | 'run' | 'revert'
+
+/**
+ * A merged pull request's clean run (a finished run that raised nothing at blocking or should-fix) against what others
+ * found (issue #446). One per pull request: the newest clean run that was contradicted, else its last clean run.
+ * Contradicted: a review thread started after the run on code the run had read, whose lines then changed; a later
+ * run's blocking or should-fix finding on that code that you accepted; or a revert of the merge, when the clean run
+ * was the pull request's last run.
+ */
+export interface CleanRunOutcome {
+	reviewId: string // the snapshot the run was on
+	runId: string
+	last: boolean // it was the pull request's last run: only then does a revert count against it
+	looked: boolean // someone besides the author reviewed or commented: without that, holding up says nothing
+	miss: { by: CleanMissBy; what: string; url: string | null } | null // null: it held up
+}
+
+/** Clean runs of one setup on merged pull requests, for Outcomes (issue #446). heldUp + the misses = looked. */
+export interface CleanRow {
+	key: string
+	label: string
+	detail: string | null // "Team" for teams, the connection for a model
+	prs: number // merged pull requests with a clean run of this setup
+	looked: number // of those, the ones someone else reviewed (a contradicted one always counts)
+	heldUp: number
+	missed: Record<CleanMissBy, number>
+}
+
+/** A pull request whose clean run missed something, for the list under the clean-run table. */
+export interface CleanMiss {
+	repo: string
+	number: number
+	title: string // the pull request's
+	setup: string // the model or team that ran
+	by: CleanMissBy
+	what: string // where the comment was, the finding's title, or the revert's subject
+	url: string | null // the thread or the revert on GitHub; null for a later run's finding
 }
 
 /** A finding whose lines changed after its pull request merged, for the list under the Outcomes tables. */
@@ -2304,6 +2346,8 @@ export interface OutcomeSummary {
 	merge: MergeScoreOutcomes // how the merge score did on merged pull requests; repository filter only (issue #328)
 	judge: Array<JudgeRow> // the double-check against your decisions, most counted first (issue #332)
 	nearMiss: Array<NearMissRow> // the near-miss check, same model first; only the kinds that ran (issue #435)
+	// Clean runs on merged pull requests and whether they held up (issue #446); period, repository, model and prompt filters.
+	clean: { rows: Array<CleanRow>; misses: Array<CleanMiss> }
 }
 
 /** The milestones of a review run, in the order a run passes them (issue #299). */

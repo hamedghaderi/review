@@ -21,6 +21,7 @@ import type {
 	FileCoverage,
 	Finding,
 	IncrementalOffer,
+	CleanRunOutcome,
 	OutcomeFilter,
 	OutcomeSummary,
 	Takeover,
@@ -165,7 +166,8 @@ import { ContextImages, isImageType } from './contextImages.ts'
 import { loadFacts, readMachineFiles } from './ai/facts.ts'
 import type { MachineFile } from '../shared/machineFiles.ts'
 import { noteChecks, summarizeOutcomes } from './ai/outcomes.ts'
-import { addedRanges, AFTER_MERGE_DAYS, followAfterMerge, type FollowTarget, type MergedRef } from './afterMerge.ts'
+import { addedRanges, AFTER_MERGE_DAYS, followAfterMerge, revertOf, type FollowTarget, type MergedRef } from './afterMerge.ts'
+import { cleanRunOutcome, isCleanRun } from './cleanRuns.ts'
 import type { MergeFixInput } from './ai/mergeFix.ts'
 import { createReviewTools } from './ai/lookup.ts'
 import type { McpService } from './ai/mcp.ts'
@@ -1958,9 +1960,9 @@ export class ReviewService {
 		let followed = 0
 		for (const s of Object.values(this.store.read().repos)) {
 			if (repoId !== null && s.repoId !== repoId) continue
-			const byPr = new Map<string, Array<Review>>() // "owner/name#N" → its reviewed snapshots that have findings
+			const byPr = new Map<string, Array<Review>>() // "owner/name#N" → its reviewed snapshots with findings or a clean run
 			for (const r of Object.values(s.reviews)) {
-				if (!r.pr || (!r.mergeSeen && !s.aiRuns[r.id]?.some((x) => !x.fixture && x.findings.length))) continue
+				if (!r.pr || (!r.mergeSeen && !s.aiRuns[r.id]?.some((x) => !x.fixture && (x.findings.length || isCleanRun(x))))) continue
 				const key = `${r.pr.repo}#${r.pr.number}`
 				byPr.set(key, [...(byPr.get(key) ?? []), r])
 			}
@@ -1968,7 +1970,7 @@ export class ReviewService {
 				const { repo, number } = reviews[0].pr!
 				const known = s.merged?.[String(number)]
 				const outcomeSettled = known?.outcome === null || (!!known?.outcome && worstFix(known.outcome) !== null)
-				if (known === null || (known?.done && known.outcome !== undefined && outcomeSettled)) continue
+				if (known === null || (known?.done && known.outcome !== undefined && outcomeSettled && known.clean !== undefined)) continue
 				try {
 					const d = await gh.detail(repo, number)
 					if (d.state === 'closed') {
@@ -2006,6 +2008,7 @@ export class ReviewService {
 									judge ? judge(s.repoId, input) : Promise.resolve(null),
 								)
 							: null
+					const clean = await this.followClean(s, reviews, pr, d.author, tip, known?.clean)
 					const merged: MergedPr = {
 						repo,
 						title: d.title,
@@ -2016,6 +2019,7 @@ export class ReviewService {
 						done: now.getTime() >= ends,
 						findings: { ...settled, ...Object.fromEntries(results) },
 						outcome,
+						clean,
 					}
 					await this.store.update((x) => void ((x.repos[s.repoId].merged ??= {})[String(number)] = merged))
 					followed += results.size
@@ -2026,6 +2030,40 @@ export class ReviewService {
 			await this.store.update((x) => void (x.repos[s.repoId].followedAt = now.toISOString()))
 		}
 		return { followed, problems }
+	}
+
+	/**
+	 * A merged pull request's clean run against what others found (issue #446). The discussion is read from GitHub once,
+	 * the first time; after that only a revert of the merge is looked for, in Git, until the window ends.
+	 */
+	private async followClean(
+		s: RepoState,
+		reviews: Array<Review>,
+		pr: MergedRef,
+		author: string | null,
+		tip: string,
+		known: CleanRunOutcome | null | undefined,
+	): Promise<CleanRunOutcome | null> {
+		let clean = known
+		if (clean === undefined) {
+			const runs = reviews.flatMap((r) => s.aiRuns[r.id] ?? [])
+			if (!runs.some(isCleanRun)) return null
+			const activity = await this.requireGitHub().activity(pr.repo, pr.number)
+			// The commits threads were written on and the heads the runs read. One that can't be fetched (a force-push
+			// GitHub has let go of) only leaves its own threads or run out.
+			const info = this.repos.get(s.repoId) ?? (await readRepo(s.root))
+			const shas = new Set([
+				...runs.map((r) => r.headSha),
+				...activity.threads.flatMap((t) => (t.originalCommit ? [t.originalCommit] : [])),
+			])
+			for (const sha of shas) await ensureCommits(s.root, fetchRemote(info, [pr.repo]), [sha]).catch(() => {})
+			clean = await cleanRunOutcome({ root: s.root, reviews, runs: s.aiRuns, activity, author })
+		}
+		if (!clean || clean.miss || !clean.last) return clean
+		const revert = await revertOf(s.root, pr, tip)
+		if (!revert) return clean
+		const url = `https://github.com/${pr.repo}/commit/${revert.sha}`
+		return { ...clean, looked: true, miss: { by: 'revert', what: revert.subject, url } }
 	}
 
 	/**

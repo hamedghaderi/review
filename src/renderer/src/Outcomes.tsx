@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { costCaveat, formatCost } from '../../shared/cost.ts'
 import { CATEGORY_LABEL, LEVEL_META } from '../../shared/findings.ts'
-import { CHECKED_BY_LABEL, decidedCount, OUTCOME_GROUP_LABEL } from '../../shared/outcomes.ts'
+import { CHECKED_BY_LABEL, CLEAN_MISS_LABEL, decidedCount, OUTCOME_GROUP_LABEL } from '../../shared/outcomes.ts'
 import { MERGE_KEYS, MIN_TRACK_RECORD, TUNE_MIN, TUNE_MIN_NEEDED } from '../../shared/mergeScore.ts'
 import type {
 	MergeScoreOutcomes,
@@ -9,6 +9,8 @@ import type {
 	AiTextRow,
 	AfterMergeItem,
 	AiCost,
+	CleanMissBy,
+	CleanRow,
 	DismissReason,
 	NoteCheck,
 	FindingCategory,
@@ -314,6 +316,124 @@ function Table({
 					})}
 				</tbody>
 			</table>
+		</>
+	)
+}
+
+const MAX_CLEAN_MISSES = 30 // listed, newest first
+
+/**
+ * Clean runs on merged pull requests (issue #446): how often "nothing serious here" held up once someone else had
+ * looked, and what was missed when it didn't. The other tables only count what a run raised; this counts what it didn't.
+ */
+function CleanSection({ clean, min }: { clean: OutcomeSummary['clean']; min: number }) {
+	if (!clean.rows.length) return null
+	const by = Object.keys(CLEAN_MISS_LABEL) as Array<CleanMissBy>
+	const all = clean.rows.reduce<Omit<CleanRow, 'key' | 'label' | 'detail'>>(
+		(a, r) => ({
+			prs: a.prs + r.prs,
+			looked: a.looked + r.looked,
+			heldUp: a.heldUp + r.heldUp,
+			missed: Object.fromEntries(by.map((k) => [k, a.missed[k] + r.missed[k]])) as CleanRow['missed'],
+		}),
+		{ prs: 0, looked: 0, heldUp: 0, missed: { you: 0, person: 0, bot: 0, run: 0, revert: 0 } },
+	)
+	const line = (key: string, name: React.ReactNode, r: Omit<CleanRow, 'key' | 'label' | 'detail'>) => {
+		const missed = by.reduce((n, k) => n + r.missed[k], 0)
+		return (
+			<tr key={key}>
+				<td className="ellipsis">{name}</td>
+				<td className="num">{r.prs}</td>
+				<td className="num">{r.looked}</td>
+				<td className="num">
+					{r.heldUp}
+					{r.looked >= min && <span className="muted nowrap"> · {pct(r.heldUp, r.looked)}</span>}
+				</td>
+				<td className="num">{missed}</td>
+				<td className="muted">
+					{by
+						.filter((k) => r.missed[k])
+						.map((k) => `${CLEAN_MISS_LABEL[k].toLowerCase()} ${r.missed[k]}`)
+						.join(' · ') || '—'}
+				</td>
+			</tr>
+		)
+	}
+	return (
+		<>
+			<div className="section-title">Clean runs</div>
+			<p className="muted small">
+				Merged pull requests where a run raised nothing at blocking or should-fix, one per pull request. Contradicted: after the run,
+				someone commented on code it had read and those lines then changed, or a later run raised a blocking or should-fix problem there
+				that you accepted, or the merge was reverted. Held up: someone else reviewed it and none of that happened; the rate is of the pull
+				requests someone else looked at, shown from {min}. Follow merged pull requests to fill this in.
+			</p>
+			<table className="level-table usage-table outcomes-table">
+				<thead>
+					<tr>
+						<th>Single model or team</th>
+						<th
+							className="num"
+							title="Merged pull requests with a clean run. The run counted is the newest one contradicted, else the last clean one."
+						>
+							Pull requests
+						</th>
+						<th
+							className="num"
+							title="Someone besides the author reviewed or commented. A clean run nobody else checked says nothing either way."
+						>
+							Others looked
+						</th>
+						<th className="num" title="Someone else looked, and nothing they raised led to a change in code the run had read">
+							Held up
+						</th>
+						<th className="num" title="Someone caught something the run had read and said nothing about">
+							Contradicted
+						</th>
+						<th className="wide" title="Who caught it: you, someone else, a bot, a later AI run, or a revert of the merge">
+							Caught by
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					{clean.rows.map((r) =>
+						line(
+							r.key,
+							<>
+								{r.label}
+								{r.detail && <span className="muted small"> · {r.detail}</span>}
+							</>,
+							r,
+						),
+					)}
+					{clean.rows.length > 1 && line('all', <b>All setups</b>, all)}
+				</tbody>
+			</table>
+			{clean.misses.length > 0 && (
+				<ul className="after-merge-list">
+					{clean.misses.slice(0, MAX_CLEAN_MISSES).map((m) => (
+						<li key={`${m.repo}#${m.number}`}>
+							<span className="ic-state warn">{CLEAN_MISS_LABEL[m.by]}</span>
+							<span className="ellipsis" title={`${m.what}\n${m.title}`}>
+								{m.what}
+							</span>
+							<span className="spacer" />
+							<span className="muted small nowrap">
+								{m.setup} · #{m.number}
+							</span>
+							<a
+								className="small nowrap"
+								href={m.url ?? `https://github.com/${m.repo}/pull/${m.number}`}
+								target="_blank"
+								rel="noreferrer"
+								title={m.title}
+							>
+								{m.by === 'revert' ? 'Revert' : m.url ? 'Comment' : 'Pull request'} ↗
+							</a>
+						</li>
+					))}
+				</ul>
+			)}
 		</>
 	)
 }
@@ -748,7 +868,7 @@ export function Outcomes({ onOpenNotes }: { onOpenNotes(): void }) {
 						className="btn small"
 						onClick={() => void follow()}
 						disabled={following}
-						title={`For reviewed pull requests that merged: whether a later commit on the base branch changed each finding's lines, up to 90 days after the merge. Reads GitHub and Git. Pull requests whose merge score you saw also have their own lines followed for 30 days, and each later change is judged by the model for questions.`}
+						title={`For reviewed pull requests that merged: whether a later commit on the base branch changed each finding's lines, up to 90 days after the merge. Reads GitHub and Git. A pull request with a clean run has its discussion read once, to see whether the run held up. Pull requests whose merge score you saw also have their own lines followed for 30 days, and each later change is judged by the model for questions.`}
 					>
 						{following ? 'Following…' : 'Follow merged pull requests'}
 					</button>
@@ -761,6 +881,7 @@ export function Outcomes({ onOpenNotes }: { onOpenNotes(): void }) {
 			) : s.total.raised === 0 ? (
 				<>
 					<p className="muted home-note">No findings from AI runs match these filters.</p>
+					<CleanSection clean={s.clean} min={min} />
 					<AiTextTable rows={s.aiText} notFiltered={rest.promptVersion !== null || rest.group !== null} />
 					<MergeScoreSection m={s.merge} />
 				</>
@@ -782,6 +903,7 @@ export function Outcomes({ onOpenNotes }: { onOpenNotes(): void }) {
 					<Table title="By level" label="Level" rows={levelRows(s.levels)} min={min} notWorth />
 					<JudgeSection rows={s.judge} min={min} />
 					<NearMissSection rows={s.nearMiss} min={min} />
+					<CleanSection clean={s.clean} min={min} />
 					<AfterMergeList items={s.afterMerge} />
 					<AiTextTable rows={s.aiText} notFiltered={rest.promptVersion !== null || rest.group !== null} />
 					<MergeScoreSection m={s.merge} />
