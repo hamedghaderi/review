@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -11,393 +11,364 @@
 		<meta property="og:title" content="Review — code review on your own machine" />
 		<meta property="og:description" content="Review Git branches and GitHub pull requests locally. Bring your own AI model, or none." />
 		<meta property="og:image" content="https://review-code.dev/img/review.webp" />
-		<meta name="theme-color" content="#0b0b0f" />
+		<meta name="theme-color" content="#101013" />
 		<link rel="icon" type="image/png" href="img/favicon.png" />
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link
-			href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,500,100,1&family=Geist:wght@200;300;400;500&family=Geist+Mono:wght@400;500&display=swap"
-			rel="stylesheet"
-		/>
+		<link rel="preload" href="assets/Inter.woff2" as="font" type="font/woff2" crossorigin />
 		<link rel="stylesheet" href="tokens.css" />
 		<link rel="stylesheet" href="style.css" />
+		<!-- Without scripts, the controls that need them step aside; the message and the download links stay. -->
+		<noscript>
+			<style>
+				.needs-js {
+					display: none !important;
+				}
+			</style>
+		</noscript>
 	</head>
 	<body>
+		<!-- Icons: Lucide (ISC, assets/Lucide-license.txt), plus marks drawn for this page. -->
+		<!-- prettier-ignore -->
+		<svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-Sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-Moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+<symbol id="i-GitPullRequest" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/></symbol>
+<symbol id="i-GitBranch" viewBox="0 0 24 24"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></symbol>
+<symbol id="i-Download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+<symbol id="i-ChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-Heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></symbol>
+<symbol id="i-Check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-Copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-MessageSquare" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-MessageSquareText" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M7 11h10"/><path d="M7 15h6"/><path d="M7 7h8"/></symbol>
+<symbol id="i-Sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+<symbol id="i-X" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-Menu" viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></symbol>
+<symbol id="i-Folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-LockKeyhole" viewBox="0 0 24 24"><circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></symbol>
+<symbol id="i-Terminal" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+<symbol id="i-Package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
+<symbol id="i-BookOpen" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+<symbol id="i-CircleDot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-RotateCcw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="i-GitHub" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12 .3a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58l-.02-2.23c-3.34.72-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.21.09 1.84 1.24 1.84 1.24 1.07 1.84 2.8 1.31 3.49 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.39 1.24-3.23-.13-.3-.54-1.52.11-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.25 2.88.13 3.18a4.67 4.67 0 0 1 1.23 3.23c0 4.61-2.81 5.62-5.48 5.92.43.37.81 1.1.81 2.22l-.02 3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .3Z"/></symbol>
+<symbol id="i-Git" viewBox="0 0 24 24"><g fill="currentColor" stroke="none" transform="rotate(-45 12 12)"><path fill-rule="evenodd" d="M5.2 3.05h13.6q2.15 0 2.15 2.15v13.6q0 2.15-2.15 2.15H5.2q-2.15 0-2.15-2.15V5.2q0-2.15 2.15-2.15ZM11.28 3V7a1.86 1.86 0 0 0 0 3.4v4a1.86 1.86 0 1 0 1.44 0V10.6l2.4 2.4a1.86 1.86 0 1 0 1-1L13.8 9.7A1.86 1.86 0 0 0 12.72 7V3Z"/></g></symbol>
+<symbol id="i-Gemini" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12 0Q13.4 10.6 24 12Q13.4 13.4 12 24Q10.6 13.4 0 12Q10.6 10.6 12 0"/></symbol>
+<symbol id="i-OpenAI" viewBox="0 0 32 32"><g stroke-width="1.85" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path id="petal" d="M11 18.89V9.94L18.6 5.55A7.4 7.4 0 0 1 29.27 14.4"/><use href="#petal" transform="rotate(60 16 16)"/><use href="#petal" transform="rotate(120 16 16)"/><use href="#petal" transform="rotate(180 16 16)"/><use href="#petal" transform="rotate(240 16 16)"/><use href="#petal" transform="rotate(300 16 16)"/></g></symbol>
+<symbol id="i-Anthropic" viewBox="0 0 31 22"><path stroke="none" fill="currentColor" fill-rule="evenodd" d="M0 21L8.3 1H14.5L22.8 21H17.2L15.5 16.8H7.2L5.5 21ZM8.81 12.5H13.92L11.36 5.9ZM17 1H22.6L31 21H25.4Z"/></symbol>
+<symbol id="i-Ollama" viewBox="0 0 29 32"><g stroke="currentColor" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 29Q1 28 3.7 24Q1 20 4 17Q2 12 7 11Q4 4 7 2Q9 1 11 8Q14 5 18 8Q20 1 22 2Q25 4 22 11Q27 12 25 17Q28 20 25.3 24Q28 28 24 29"/><path d="M9 24Q9 17 14.5 17Q20 17 20 24Q20 27 14.5 27Q9 27 9 24ZM13.4 21l1.1 1.5 1.1-1.5M14.5 22.5V24"/><path d="M8 16h.1m12.8 0h.1" stroke-width="3.15"/></g></symbol>
+<symbol id="i-Apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M16.8 1c.12 1.4-.54 2.83-1.35 3.73-.88 1.01-2.2 1.78-3.5 1.66-.16-1.34.47-2.78 1.25-3.67C14.01 1.79 15.57 1.05 16.8 1ZM20.89 17.28c-.55 1.32-.8 1.91-1.52 3.06C18.36 21.76 17.3 23 15.75 23c-1.37.02-1.79-.91-3.66-.9-1.85 0-2.34.91-3.69.89-1.49-.03-2.57-1.4-3.55-2.82C2.1 16.1 1.8 11.44 3.52 8.86 4.75 6.99 6.7 5.9 8.66 5.9c1.58 0 2.65.96 3.78.96 1.1 0 2.92-1.13 4.72-1.03 1.54.06 3.08.76 4 2.12-3.8 2.15-3.19 7.8-.27 9.33Z"/></symbol>
+<symbol id="i-Windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 3.8 10.5 2.7V11H2ZM12 2.5 22 1V11H12ZM2 12.5H10.5V21L2 19.8ZM12 12.5H22V22.9L12 21.4Z"/></symbol>
+</defs></svg>
 		<a class="skip" href="#main">Skip to content</a>
-
-		<header class="hud">
-			<a class="hud__brand" href="./">
-				<img src="img/icon.png" alt="" width="18" height="18" />
-				<span>Review</span>
-			</a>
-			<nav class="hud__nav" aria-label="Main">
-				<a href="#how">How it works</a>
-				<a href="#features">Features</a>
-				<a href="https://github.com/hamedghaderi/review">GitHub</a>
-				<a class="hud__cta" href="#download">Download</a>
-			</nav>
-		</header>
-
-		<main id="main">
-			<section class="hero" aria-labelledby="hero-title">
-				<canvas class="ceiling" aria-hidden="true"></canvas>
-				<p class="hero__read" aria-hidden="true">
-					<span>Lines read <b data-read="lines">0000</b></span>
-					<span>Findings <b data-read="found">00</b></span>
-				</p>
-				<div class="hero__copy">
-					<h1 id="hero-title" class="split">
-						<span class="w" style="--i: 0">Code</span> <span class="w" style="--i: 1">review</span> <span class="w" style="--i: 2">on</span>
-						<span class="w" style="--i: 3">your</span> <span class="w" style="--i: 4">own</span>
-						<span class="w em" style="--i: 5">machine.</span>
-					</h1>
-					<div class="hero__aside">
-						<p class="lede">
-							A desktop app for Git branches and GitHub pull requests. Comment on any line, publish when you're ready, and add an AI
-							reviewer with your own model, or none.
-						</p>
-						<div class="cta">
-							<a class="btn btn--primary" id="primary-download" href="#download">Download Review</a>
-							<a class="btn btn--ghost" href="https://github.com/hamedghaderi/review">View on GitHub</a>
+		<div class="frame" id="home">
+			<header>
+				<a href="#home" class="brand"><img src="assets/review.svg" alt="" width="31" height="32" />Review</a>
+				<nav id="navigation" aria-label="Main">
+					<a href="#how">How it works</a>
+					<a href="#features">Features</a>
+					<details id="resources">
+						<summary>
+							Resources <svg aria-hidden="true" class="ico"><use href="#i-ChevronDown"></use></svg>
+						</summary>
+						<div class="popover">
+							<a href="https://github.com/hamedghaderi/review#readme"
+								><svg aria-hidden="true" class="ico"><use href="#i-BookOpen"></use></svg> README</a
+							>
+							<a href="https://github.com/hamedghaderi/review/releases"
+								><svg aria-hidden="true" class="ico"><use href="#i-Package"></use></svg> Releases</a
+							>
+							<a href="https://github.com/hamedghaderi/review/issues"
+								><svg aria-hidden="true" class="ico"><use href="#i-CircleDot"></use></svg> Report an issue</a
+							>
+							<a href="privacy.html"
+								><svg aria-hidden="true" class="ico"><use href="#i-LockKeyhole"></use></svg> Privacy</a
+							>
 						</div>
-						<p class="meta">Free · Open source (MIT) · macOS, Windows, Linux</p>
-					</div>
-				</div>
-			</section>
-
-			<section class="app" aria-labelledby="app-title">
-				<div class="head">
-					<p class="label"><span>01</span> The app</p>
-					<h2 id="app-title">One window for the whole change.</h2>
-				</div>
-				<figure class="frame app__shot">
-					<img
-						src="img/review.webp"
-						width="2400"
-						height="1447"
-						loading="lazy"
-						alt="Review's diff view: a file tree of 21 changed files on the left, the diff of lookup.ts in the middle with a comment on line 14, and the comments list on the right."
-					/>
-				</figure>
-				<div class="works">
-					<p class="label">Works with</p>
-					<ul>
-						<li>OpenAI</li>
-						<li>Anthropic</li>
-						<li>Google Gemini</li>
-						<li>OpenRouter</li>
-						<li>Ollama</li>
-						<li>LM Studio</li>
-						<li>OmniRoute</li>
-						<li>OpenAI-compatible endpoints</li>
-						<li>MCP servers</li>
-						<li>GitHub</li>
-					</ul>
-				</div>
-			</section>
-
-			<section class="story" id="how" aria-labelledby="story-title" data-step="3">
-				<div class="story__pin">
-					<div class="story__text">
-						<p class="label story__eyebrow"><span>02</span> A review, start to finish</p>
-						<h2 id="story-title">From a sprawling change to a <em>published review</em>.</h2>
-						<ol class="story__steps">
-							<li data-n="0" data-num="1">
-								<h3>Open a branch or pull request</h3>
-								<p>The diff comes from your own Git, compared from the merge base.</p>
-							</li>
-							<li data-n="1" data-num="2">
-								<h3>Comment on any line</h3>
-								<p>Comments save as you type and stay on your computer.</p>
-							</li>
-							<li data-n="2" data-num="3">
-								<h3>Add an AI reviewer, or don't</h3>
-								<p>Your own model reads the change and raises findings, and can double-check them before you see them.</p>
-							</li>
-							<li data-n="3" data-num="4">
-								<h3>Publish when you're ready</h3>
-								<p>Comments go to your pending review on GitHub. Nothing is submitted until you say so.</p>
-							</li>
-						</ol>
-						<div class="story__rail" aria-hidden="true"><span></span></div>
-					</div>
-
-					<figure
-						class="frame story__stage"
-						aria-label="A review in progress: a change of twelve files, failing checks and open threads narrows to a diff of cart.js with your comment, an AI finding, and the pending review on GitHub."
+					</details>
+					<a class="mobi" href="https://github.com/sponsors/hamedghaderi"
+						><svg aria-hidden="true" class="ico"><use href="#i-Heart"></use></svg> Sponsor</a
 					>
-						<div class="mock is-sent" aria-hidden="true">
-							<div class="mock__bar">
-								<span class="mock__dots"><i></i><i></i><i></i></span>
-								<span class="mock__file">cart.js</span>
-								<span class="mock__stat"><b class="add">+4</b> <b class="del">−2</b></span>
-								<span class="mock__pending"><span class="mock__count">2</span> pending on GitHub</span>
-							</div>
-							<div class="mock__arrive">
-								<span style="--x: 6%; --y: 8%; --r: -4deg">checkout.ts <b class="add">+38</b> <b class="del">−12</b></span>
-								<span style="--x: 52%; --y: 4%; --r: 3deg">package-lock.json <b class="add">+1,204</b> <b class="del">−380</b></span>
-								<span class="ci" style="--x: 58%; --y: 22%; --r: -2deg">CI · 3 checks failing</span>
-								<span style="--x: 14%; --y: 27%; --r: 5deg">api/orders.ts <b class="add">+21</b> <b class="del">−9</b></span>
-								<span style="--x: 40%; --y: 40%; --r: -6deg">cart.js <b class="add">+4</b> <b class="del">−2</b></span>
-								<span class="thread" style="--x: 4%; --y: 52%; --r: -3deg">9 threads</span>
-								<span style="--x: 60%; --y: 56%; --r: 4deg">tests/cart.test.js <b class="add">+64</b></span>
-								<span style="--x: 22%; --y: 70%; --r: 2deg">README.md <b class="add">+3</b> <b class="del">−1</b></span>
-								<span style="--x: 54%; --y: 80%; --r: -5deg">+6 more files</span>
-							</div>
-							<div class="mock__code">
-								<div class="ln ctx"><i>1</i><code>export function total(items, discount) {</code></div>
-								<div class="ln ctx"><i>2</i><code style="--in: 1">let sum = 0</code></div>
-								<div class="ln del"><i>3</i><code style="--in: 1">for (const item of items) sum += item.price</code></div>
-								<div class="ln add"><i>3</i><code style="--in: 1">for (let i = 0; i &lt;= items.length; i++)</code></div>
-								<div class="ln add"><i>4</i><code style="--in: 2">sum += items[i].price * items[i].qty</code></div>
-								<div class="note note--ai">
-									<div class="note__head">
-										<b class="who ai">AI reviewer</b><span class="badge block">Blocking</span><span class="badge">bug</span
-										><span class="check">Double-checked · holds</span>
-									</div>
-									<p>
-										<code>&lt;=</code> runs one pass past the end, so <code>items[i]</code> is undefined on the last pass and
-										<code>total()</code> throws.
-									</p>
-								</div>
-								<div class="ln del"><i>4</i><code style="--in: 1">return sum</code></div>
-								<div class="ln add"><i>5</i><code style="--in: 1">if (discount &gt; 0) sum -= sum * discount</code></div>
-								<div class="note note--you">
-									<div class="note__head"><b class="who you">You</b><span class="state">In your pending review</span></div>
-									<p class="type" data-text="Is discount a fraction here, or a percent? 10 would make the total negative.">
-										Is discount a fraction here, or a percent? 10 would make the total negative.
-									</p>
-								</div>
-								<div class="ln add"><i>6</i><code style="--in: 1">return Math.round(sum)</code></div>
-								<div class="ln ctx"><i>7</i><code>}</code></div>
-							</div>
-							<div class="mock__toast">
-								<svg class="mark" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-									<rect class="mark__stem" x="1.5" y="1.5" width="3.6" height="13" rx="0.9" />
-									<path
-										class="mark__bowl"
-										fill-rule="evenodd"
-										d="M6.8 1.5H10a4.05 4.05 0 0 1 0 8.1H6.8ZM6.8 4.3H10a1.25 1.25 0 0 1 0 2.5H6.8Z"
-									/>
-									<path class="mark__leg" d="M6.8 10.5h3.6l4 4h-3.6Z" />
-								</svg>
-								<span>Published · 2 comments in your pending review. Submit it on GitHub when you're ready.</span>
-							</div>
-						</div>
-					</figure>
+				</nav>
+				<div class="tools">
+					<a href="https://github.com/sponsors/hamedghaderi" class="sponsor"
+						><svg aria-hidden="true" class="ico"><use href="#i-Heart"></use></svg> Sponsor</a
+					>
+					<span class="sep"></span>
+					<a href="https://github.com/hamedghaderi/review" class="icon" aria-label="Review on GitHub"
+						><svg aria-hidden="true" class="ico"><use href="#i-GitHub"></use></svg
+					></a>
+					<button class="icon needs-js" id="theme" aria-label="Switch to light mode">
+						<svg aria-hidden="true" class="ico i-Sun"><use href="#i-Sun"></use></svg
+						><svg aria-hidden="true" class="ico i-Moon"><use href="#i-Moon"></use></svg>
+					</button>
+					<a class="small-download" href="#download" data-pick
+						>Download <svg aria-hidden="true" class="ico"><use href="#i-Download"></use></svg
+					></a>
+					<button class="icon mobi needs-js" id="menu" aria-label="Toggle menu" aria-controls="navigation" aria-expanded="false">
+						<svg aria-hidden="true" class="ico i-Menu"><use href="#i-Menu"></use></svg
+						><svg aria-hidden="true" class="ico i-X"><use href="#i-X"></use></svg>
+					</button>
 				</div>
-			</section>
-
-			<section class="index" id="features" aria-labelledby="features-title">
-				<div class="head">
-					<p class="label"><span>03</span> What's in it</p>
-					<h2 id="features-title">Everything a review needs. Nothing it doesn't.</h2>
-				</div>
-				<ol class="rows">
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>Comment on any line</h3>
-							<p>Click a line number, write, done. Comments save as you type and stay on your computer.</p>
+			</header>
+			<main id="main">
+				<section class="hero row" aria-labelledby="hero-title">
+					<div class="intro">
+						<div class="eyebrow">
+							<svg aria-hidden="true" class="ico"><use href="#i-GitPullRequest"></use></svg>Free &amp; open source
 						</div>
-						<figure class="frame row__img">
-							<img src="img/crop-comment.webp" width="1649" height="475" loading="lazy" alt="A comment under line 14 of a diff." />
-						</figure>
-					</li>
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>Bring your own model</h3>
-							<p>
-								OpenAI, Anthropic, Gemini, OpenRouter, or a local model in Ollama or LM Studio. Reviewers can pull extra context from your
-								MCP servers. Or skip AI entirely.
-							</p>
+						<h1 id="hero-title">Code review on<br /><span>your machine.</span></h1>
+						<p class="lead">
+							Review Git branches and GitHub pull requests on your desktop. Comment inline and bring your own AI model for a second opinion.
+						</p>
+						<div class="actions">
+							<a class="btn primary" href="#download" data-pick
+								><svg aria-hidden="true" class="ico"><use href="#i-Download"></use></svg>Download Review</a
+							>
+							<a href="https://github.com/hamedghaderi/review" class="btn"
+								><svg aria-hidden="true" class="ico"><use href="#i-GitHub"></use></svg>View on GitHub</a
+							>
 						</div>
-						<figure class="frame row__img">
-							<img
-								src="img/crop-providers.webp"
-								width="500"
-								height="1000"
-								loading="lazy"
-								alt="The list of AI providers you can connect, review teams, and MCP servers."
-							/>
-						</figure>
-					</li>
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>Press <kbd>⌘P</kbd>, go anywhere</h3>
-							<p>Pull requests waiting on you, recent reviews and branches, all a few keystrokes away.</p>
+						<div class="installer">
+							<div role="tablist" aria-label="Installation method" class="install-tabs needs-js">
+								<button role="tab" aria-selected="true" aria-controls="instruction" id="tab-brew">Homebrew</button>
+								<button role="tab" aria-selected="false" aria-controls="instruction" id="tab-mac" tabindex="-1">macOS</button>
+								<button role="tab" aria-selected="false" aria-controls="instruction" id="tab-windows" tabindex="-1">Windows</button>
+								<button role="tab" aria-selected="false" aria-controls="instruction" id="tab-linux" tabindex="-1">Linux</button>
+							</div>
+							<div id="instruction" role="tabpanel" aria-labelledby="tab-brew">
+								<code><span>$</span> brew install hamedghaderi/tap/review</code>
+								<button class="icon needs-js" id="copy" aria-label="Copy Homebrew command" title="Copy command">
+									<svg aria-hidden="true" class="ico"><use href="#i-Copy"></use></svg>
+								</button>
+							</div>
+							<span class="sr" id="copied" role="status"></span>
 						</div>
-						<figure class="frame row__img">
-							<img
-								src="img/crop-quickopen.webp"
-								width="1518"
-								height="514"
-								loading="lazy"
-								alt="The quick open palette searching for “mcp”."
-							/>
-						</figure>
-					</li>
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>Pinned to exact commits</h3>
-							<p>Reviews compare from the merge base, so the diff doesn't move when someone pushes.</p>
-						</div>
-						<figure class="frame row__img">
-							<img
-								src="img/crop-compare.webp"
-								width="1300"
-								height="216"
-								loading="lazy"
-								alt="A branch preview showing the merge base and head commit the review compares."
-							/>
-						</figure>
-					</li>
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>See what's left</h3>
-							<p>
-								Narrow comments to yours, the AI's, not posted yet or replied to on GitHub, and threads to open or resolved. Your filters
-								stay put next time.
-							</p>
-						</div>
-						<figure class="frame row__img">
-							<img
-								src="img/crop-filters.webp"
-								width="634"
-								height="1232"
-								loading="lazy"
-								alt="The comments panel with filters for All, Yours, AI, Not posted and Replied, above four comments."
-							/>
-						</figure>
-					</li>
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>⌘/Ctrl-click to the definition</h3>
-							<p>
-								Jump from any name in the diff to where it's defined, or Shift-click to list its uses. Files outside the change open at the
-								reviewed commit.
-							</p>
-						</div>
-						<figure class="frame row__img">
-							<img
-								src="img/crop-uses.webp"
-								width="1030"
-								height="492"
-								loading="lazy"
-								alt="The uses of hasReply, listed by file, with the lines this change touched marked as changed."
-							/>
-						</figure>
-					</li>
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>Nothing posts by itself</h3>
-							<p>
-								New comments wait in your pending review on GitHub until you publish, with progress as they go. You choose when to submit.
-							</p>
-						</div>
-					</li>
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>Answer threads in place</h3>
-							<p>Reply to a GitHub thread or resolve it right from the diff. Replies go out when you send them, like on GitHub.</p>
-						</div>
-					</li>
-					<li class="row reveal">
-						<div class="row__text">
-							<h3>Reviews at full speed</h3>
-							<p>Diffs come straight from your local Git, so switching files and commits never waits on a page to load.</p>
-						</div>
-					</li>
-				</ol>
-			</section>
-
-			<section class="download" id="download" aria-labelledby="download-title">
-				<div class="head">
-					<p class="label"><span>04</span> Download</p>
-					<h2 id="download-title">Get Review.</h2>
-					<p class="download__sub">Free. Needs Git installed. Review lets you know when a new version is out and installs it for you.</p>
-				</div>
-				<ul class="files">
-					<li data-platform="mac-arm64">
-						<a href="https://github.com/hamedghaderi/review/releases/latest/download/Review-mac-arm64.dmg">
-							<span class="files__os">macOS</span>
-							<span class="files__detail">Apple silicon · .dmg</span>
-						</a>
-					</li>
-					<li data-platform="mac-x64">
-						<a href="https://github.com/hamedghaderi/review/releases/latest/download/Review-mac-x64.dmg">
-							<span class="files__os">macOS</span>
-							<span class="files__detail">Intel · .dmg</span>
-						</a>
-					</li>
-					<li data-platform="windows">
-						<a href="https://github.com/hamedghaderi/review/releases/latest/download/Review-windows-setup.exe">
-							<span class="files__os">Windows</span>
-							<span class="files__detail">10 and 11 · .exe</span>
-						</a>
-					</li>
-					<li data-platform="linux">
-						<a href="https://github.com/hamedghaderi/review/releases/latest/download/Review-linux-x86_64.AppImage">
-							<span class="files__os">Linux</span>
-							<span class="files__detail">x64 · .AppImage</span>
-						</a>
-					</li>
-				</ul>
-
-				<div class="source">
-					<p>On macOS, Homebrew works too.</p>
-					<pre><code>brew install hamedghaderi/tap/review</code></pre>
-				</div>
-
-				<details class="first-open">
-					<summary>Your system warns on first open. Here's why.</summary>
-					<p>The installers aren't signed with an Apple or Microsoft certificate yet, so your system asks once:</p>
-					<ul>
-						<li><strong>macOS:</strong> open Review, then go to System Settings → Privacy &amp; Security and click Open Anyway.</li>
-						<li><strong>Windows:</strong> on the SmartScreen warning, click More info, then Run anyway.</li>
-						<li><strong>Linux:</strong> run <code>chmod +x Review-*.AppImage</code>, then open the file.</li>
-					</ul>
-				</details>
-
-				<div class="support">
-					<div>
-						<h3>Free, and staying that way</h3>
-						<p>If Review saves you time, a one-time or monthly sponsorship keeps it going.</p>
 					</div>
-					<a class="btn btn--ghost btn--heart" href="https://github.com/sponsors/hamedghaderi">Sponsor on GitHub</a>
-				</div>
+					<div class="art">
+						<!-- prettier-ignore -->
+						<svg viewBox="0 0 660 600" class="machine" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="top" x2="0.25" y2="1"><stop offset="0%" stop-color="#342656" /><stop offset="30%" stop-color="#221841" /><stop offset="62%" stop-color="#19142e" /><stop offset="85%" stop-color="#241940" /><stop offset="100%" stop-color="#49377e" /></linearGradient><linearGradient id="whiteEdge" x2="0.65" y2="1"><stop offset="0%" stop-color="#9474e1" /><stop offset="17%" stop-color="#eaddff" /><stop offset="31%" stop-color="#9985d2" /><stop offset="54%" stop-color="#7550b4" /><stop offset="78%" stop-color="#b198ec" /><stop offset="98%" stop-color="#d7c4ff" /></linearGradient><linearGradient id="rim" x2="1" y2="0"><stop offset="0%" stop-color="#855ddd" /><stop offset="3%" stop-color="#562ccb" /><stop offset="12%" stop-color="#500fd7" /><stop offset="24%" stop-color="#7f29fd" /><stop offset="27%" stop-color="#a67fff" /><stop offset="33%" stop-color="#5618e1" /><stop offset="46%" stop-color="#6920fa" /><stop offset="50%" stop-color="#ceacff" /><stop offset="54%" stop-color="#9b69ff" /><stop offset="63%" stop-color="#7f2cff" /><stop offset="76%" stop-color="#8025f5" /><stop offset="80%" stop-color="#af63ff" /><stop offset="89%" stop-color="#5414da" /><stop offset="98%" stop-color="#541bc3" /><stop offset="100%" stop-color="#9d66f9" /></linearGradient><linearGradient id="metal" x2="1" y2="0"><stop offset="0%" stop-color="#7255b0" /><stop offset="3%" stop-color="#392567" /><stop offset="12%" stop-color="#211637" /><stop offset="33%" stop-color="#150c24" /><stop offset="42%" stop-color="#261443" /><stop offset="49%" stop-color="#523393" /><stop offset="52%" stop-color="#372064" /><stop offset="57%" stop-color="#1c103a" /><stop offset="75%" stop-color="#180d2d" /><stop offset="95%" stop-color="#35285b" /><stop offset="100%" stop-color="#583b99" /></linearGradient><linearGradient id="rimLight" x2="1" y2="0"><stop offset="0%" stop-color="#694dfa" /><stop offset="14%" stop-color="#e3ceff" /><stop offset="36%" stop-color="#7743ff" /><stop offset="50%" stop-color="#cd9cff" /><stop offset="76%" stop-color="#8434ff" /><stop offset="91%" stop-color="#b073ff" /><stop offset="98%" stop-color="#8960ff" /></linearGradient><linearGradient id="glass" x2="0.1" y2="1"><stop offset="0%" stop-color="#5e3bb5" /><stop offset="25%" stop-color="#28115f" /><stop offset="54%" stop-color="#2b1262" /><stop offset="80%" stop-color="#6b2cf5" /><stop offset="100%" stop-color="#b566ff" /></linearGradient><linearGradient id="night" x2="0.12" y2="1"><stop offset="0%" stop-color="#15062c" /><stop offset="60%" stop-color="#2e105e" /><stop offset="80%" stop-color="#3b1373" /><stop offset="100%" stop-color="#45128a" /></linearGradient><linearGradient id="mini" x2="0.5" y2="1"><stop offset="0%" stop-color="#463569" /><stop offset="40%" stop-color="#251d3d" /><stop offset="92%" stop-color="#1b1529" /></linearGradient><linearGradient id="violet" x2="0.6" y2="1"><stop offset="0%" stop-color="#b098ff" /><stop offset="42%" stop-color="#9960ff" /><stop offset="100%" stop-color="#793aff" /></linearGradient><linearGradient id="pearl" x2="0.72" y2="1"><stop offset="0%" stop-color="#f8f6ff" /><stop offset="33%" stop-color="#d4c2ff" /><stop offset="65%" stop-color="#ba9bff" /><stop offset="100%" stop-color="#9166ff" /></linearGradient><linearGradient id="deep" x2="1" y2="0"><stop offset="0%" stop-color="#290d94" /><stop offset="45%" stop-color="#af6dff" /><stop offset="60%" stop-color="#4a1fb0" /><stop offset="100%" stop-color="#ac78ff" /></linearGradient><radialGradient id="purpleHalo"><stop stop-color="#7331ff" stop-opacity="0.88"/><stop offset="1" stop-color="#7331ff" stop-opacity="0"/></radialGradient><radialGradient id="innerLight"><stop stop-color="#b356ff" stop-opacity="0.86"/><stop offset="1" stop-color="#b356ff" stop-opacity="0"/></radialGradient><radialGradient id="sGlow"><stop stop-color="#cfa7ff" stop-opacity="1"/><stop offset="1" stop-color="#cfa7ff" stop-opacity="0"/></radialGradient>
+<filter id="haze" x="-60%" y="-70%" width="220%" height="240%"><feGaussianBlur stdDeviation="6"/></filter>
 
-				<div class="source">
-					<p>Prefer to build it yourself? Node 22.12+ and Git.</p>
-					<pre><code>git clone https://github.com/hamedghaderi/review.git
+</defs>
+<ellipse cx="330" cy="331" rx="315" ry="254" opacity="0.26" fill="url(#purpleHalo)"/><g class="wires" stroke-linejoin="round" stroke="var(--wire)" stroke-width="1.05"><path d="M-30 47L238 202 250 202 348 259"/><path d="M-30 47L238 202 250 202 348 259" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-0" class="signal" style="animation-delay:-0.0s"/><path d="M-30 132L75 193 75 225 214 305"/><path d="M-30 132L75 193 75 225 214 305" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-47" class="signal" style="animation-delay:-1.25s"/><path d="M-30 215L117 300 117 320 198 367"/><path d="M-50 355L73 284 99 284 223 212"/><path d="M-50 355L73 284 99 284 223 212" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-141" class="signal" style="animation-delay:-3.75s"/><path d="M-30 466L116 382 165 382 244 336"/><path d="M-30 466L116 382 165 382 244 336" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-188" class="signal" style="animation-delay:-5.0s"/><path d="M-20 558L213 423 213 385"/><path d="M80 621L274 509 274 442"/><path d="M80 621L274 509 274 442" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-282" class="signal" style="animation-delay:-7.5s"/><path d="M385 635L182 518 182 496 70 432 70 393"/><path d="M690 105L519 204 519 242 435 291"/><path d="M690 105L519 204 519 242 435 291" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-86" class="signal" style="animation-delay:-10.0s"/><path d="M690 39L417 196 344 196"/><path d="M703 202L482 330"/><path d="M690 402L577 337 553 337 462 284"/><path d="M690 402L577 337 553 337 462 284" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-227" class="signal" style="animation-delay:-13.75s"/><path d="M687 533L562 461 490 461 410 415"/><path d="M687 533L562 461 490 461 410 415" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-274" class="signal" style="animation-delay:-15.0s"/><path d="M617 633L398 507 398 425"/><path d="M223 624L592 411 592 388 695 329"/><path d="M223 624L592 411 592 388 695 329" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-78" class="signal" style="animation-delay:-17.5s"/><path d="M267 -25L460 86 460 114 598 194 700 194"/><path d="M384 -41L333 -12 333 31 230 90 154 90 68 140 -30 140"/><path d="M507 4L382 76 382 174"/><path d="M507 4L382 76 382 174" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-219" class="signal" style="animation-delay:-21.25s"/><path d="M149 -14L296 71 296 176"/><path d="M-12 311L182 199 182 129"/><path d="M682 274L532 361 532 434"/><path d="M682 274L532 361 532 434" pathLength="420" stroke="var(--pulse)" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="1 9 23 387" stroke-dashoffset="-70" class="signal" style="animation-delay:-25.0s"/></g><circle cx="75" cy="193" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="75" cy="193" r="1" fill="var(--point)"/><circle cx="117" cy="300" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="117" cy="300" r="1" fill="var(--point)"/><circle cx="73" cy="284" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="73" cy="284" r="1" fill="var(--point)"/><circle cx="213" cy="423" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="213" cy="423" r="1" fill="var(--point)"/><circle cx="274" cy="509" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="274" cy="509" r="1" fill="var(--point)"/><circle cx="182" cy="518" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="182" cy="518" r="1" fill="var(--point)"/><circle cx="519" cy="242" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="519" cy="242" r="1" fill="var(--point)"/><circle cx="577" cy="337" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="577" cy="337" r="1" fill="var(--point)"/><circle cx="398" cy="507" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="398" cy="507" r="1" fill="var(--point)"/><circle cx="592" cy="388" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="592" cy="388" r="1" fill="var(--point)"/><circle cx="460" cy="86" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="460" cy="86" r="1" fill="var(--point)"/><circle cx="230" cy="90" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="230" cy="90" r="1" fill="var(--point)"/><circle cx="382" cy="76" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="382" cy="76" r="1" fill="var(--point)"/><circle cx="296" cy="71" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="296" cy="71" r="1" fill="var(--point)"/><circle cx="532" cy="361" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="532" cy="361" r="1" fill="var(--point)"/><circle cx="505" cy="258" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="505" cy="258" r="1" fill="var(--point)"/><circle cx="201" cy="274" r="3.5" fill="var(--art)" stroke="var(--trace)"/><circle cx="201" cy="274" r="1" fill="var(--point)"/><path d="M63.8 103h8.4m-4.2 -4.2v8.4" stroke="var(--trace)" stroke-linecap="round"/><path d="M586.8 104h8.4m-4.2 -4.2v8.4" stroke="var(--trace)" stroke-linecap="round"/><path d="M64.8 500h8.4m-4.2 -4.2v8.4" stroke="var(--trace)" stroke-linecap="round"/><path d="M585.8 501h8.4m-4.2 -4.2v8.4" stroke="var(--trace)" stroke-linecap="round"/><path d="M325.8 60h8.4m-4.2 -4.2v8.4" stroke="var(--trace)" stroke-linecap="round"/><path d="M325.8 547h8.4m-4.2 -4.2v8.4" stroke="var(--trace)" stroke-linecap="round"/><ellipse cx="228" cy="151" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="228" cy="151" r="1.8" fill="var(--point)"/><ellipse cx="94" cy="423" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="94" cy="423" r="1.8" fill="var(--point)"/><ellipse cx="454" cy="495" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="454" cy="495" r="1.8" fill="var(--point)"/><ellipse cx="568" cy="176" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="568" cy="176" r="1.8" fill="var(--point)"/><ellipse cx="57" cy="403" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="57" cy="403" r="1.8" fill="var(--point)"/><ellipse cx="464" cy="148" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="464" cy="148" r="1.8" fill="var(--point)"/><ellipse cx="118" cy="266" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="118" cy="266" r="1.8" fill="var(--point)"/><ellipse cx="609" cy="383" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="609" cy="383" r="1.8" fill="var(--point)"/><ellipse cx="251" cy="482" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="251" cy="482" r="1.8" fill="var(--point)"/><ellipse cx="296" cy="98" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="296" cy="98" r="1.8" fill="var(--point)"/><ellipse cx="75" cy="199" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="75" cy="199" r="1.8" fill="var(--point)"/><ellipse cx="192" cy="435" rx="10" ry="9" opacity="0.56" fill="url(#sGlow)"/><circle cx="192" cy="435" r="1.8" fill="var(--point)"/><ellipse cx="330" cy="438" rx="225" ry="122" opacity="0.62" fill="url(#purpleHalo)"/><g transform="translate(330 371)"><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" transform="translate(0 18)" stroke="#7434ff" fill="#360697" stroke-width="4" opacity=".66" filter="url(#haze)"/><path d="M-177 0V15Q-177 20.72 -167 26.439999999999998L-20 110.48Q0 121.92 20 110.48L167 26.439999999999998Q177 20.72 177 15V0Z" fill="url(#rim)" stroke="url(#rimLight)" stroke-width="1"/><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" fill="none" transform="translate(0 14)" stroke="url(#rimLight)" stroke-width="1.7"/><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" fill="url(#night)" stroke="url(#rimLight)" stroke-width="1.6"/><path d="M-20 -90.38Q0 -101.82 20 -90.38L158 -11.44Q178 0 158 11.44L20 90.38Q0 101.82 -20 90.38L-158 11.44Q-178 0 -158 -11.44Z" fill="none" stroke="#ccbeff" stroke-opacity=".23"/><path d="M-20 -83.48Q0 -94.92 20 -83.48L146 -11.44Q166 0 146 11.44L20 83.48Q0 94.92 -20 83.48L-146 11.44Q-166 0 -146 -11.44Z" fill="url(#purpleHalo)" stroke="#c4a0ff" stroke-width=".9" stroke-dasharray="2 6" opacity=".65"/><path d="M45 78.94399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M50 76.08399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M55 73.22399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M60 70.36399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M65 67.50399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M70 64.64399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M75 61.78399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M80 58.923999999999985v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M85 56.063999999999986v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M90 53.203999999999986v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M95 50.34399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M100 47.48399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M105 44.62399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M110 41.76399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M115 38.90399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M120 36.04399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M125 33.18399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M130 30.32399999999999v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M135 27.463999999999984v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M140 24.603999999999985v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M145 21.743999999999986v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/><path d="M150 18.883999999999986v6.2" stroke="#0f0b22" opacity=".7" stroke-width="1.3"/></g><ellipse cx="330" cy="381" rx="215" ry="94" opacity="0.88" fill="url(#innerLight)"/><g class="mid"><g transform="translate(330 297)"><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" transform="translate(0 13)" stroke="#7434ff" fill="#360697" stroke-width="4" opacity=".66" filter="url(#haze)"/><path d="M-177 0V10Q-177 15.719999999999999 -167 21.439999999999998L-20 105.48Q0 116.92 20 105.48L167 21.439999999999998Q177 15.719999999999999 177 10V0Z" fill="url(#rim)" stroke="url(#rimLight)" stroke-width="1"/><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" fill="none" transform="translate(0 9)" stroke="url(#rimLight)" stroke-width="1.7"/><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" fill="url(#glass)" stroke="url(#rimLight)" stroke-width="1.6"/><path d="M-20 -90.38Q0 -101.82 20 -90.38L158 -11.44Q178 0 158 11.44L20 90.38Q0 101.82 -20 90.38L-158 11.44Q-178 0 -158 -11.44Z" fill="none" stroke="#ccbeff" stroke-opacity=".23"/><path d="M-20 -83.48Q0 -94.92 20 -83.48L146 -11.44Q166 0 146 11.44L20 83.48Q0 94.92 -20 83.48L-146 11.44Q-166 0 -146 -11.44Z" fill="url(#purpleHalo)" stroke="#c4a0ff" stroke-width=".9" stroke-dasharray="2 6" opacity=".65"/></g></g><ellipse cx="330" cy="297" rx="185" ry="83" opacity="1" fill="url(#innerLight)"/><path d="M153 224V370M507 224V370M330 321V473" stroke="#ccaeff" stroke-dasharray="3 5" opacity=".6"/><g class="cover"><g transform="translate(330 221)"><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" transform="translate(0 20)" stroke="#7434ff" fill="#360697" stroke-width="4" opacity=".66" filter="url(#haze)"/><path d="M-177 0V17Q-177 22.72 -167 28.439999999999998L-20 112.48Q0 123.92 20 112.48L167 28.439999999999998Q177 22.72 177 17V0Z" fill="url(#rim)" stroke="url(#rimLight)" stroke-width="1"/><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" fill="none" transform="translate(0 16)" stroke="url(#rimLight)" stroke-width="1.7"/><path d="M-177 0V14Q-177 19.72 -167 25.439999999999998L-20 109.48Q0 120.92 20 109.48L167 25.439999999999998Q177 19.72 177 14V0Z" fill="url(#metal)"/><path d="M-20 -95.48Q0 -106.92 20 -95.48L167 -11.44Q187 0 167 11.44L20 95.48Q0 106.92 -20 95.48L-167 11.44Q-187 0 -167 -11.44Z" fill="url(#top)" stroke="url(#whiteEdge)" stroke-width="1.5"/><path d="M-20 -90.98Q0 -102.42 20 -90.98L159 -11.44Q179 0 159 11.44L20 90.98Q0 102.42 -20 90.98L-159 11.44Q-179 0 -159 -11.44Z" fill="none" stroke="#b09adc" stroke-opacity=".23"/><ellipse cx="0" cy="0" rx="157" ry="86" opacity="0.54" fill="url(#purpleHalo)"/><g transform="matrix(.866 -.50 .92 .56 -1 -4) scale(1.86) translate(-29 -31)"><path d="M0 10Q0 8 2 7L15 .3Q18 -1 18 2V60Q18 62 16 62H2Q0 62 0 60ZM22 0H37C60 0 66 30 43.5 39.5L58 60Q59.5 62 57 62H37.7Q36.5 62 35.5 60.5L22.5 42Q22 41.5 22 40V31Q22 30 23 30H30.8C41.5 30 41.5 15.5 30.8 15.5H22Z" fill="#9d69ff" opacity=".76" filter="url(#haze)"/><path d="M0 10Q0 8 2 7L15 .3Q18 -1 18 2V60Q18 62 16 62H2Q0 62 0 60ZM22 0H37C60 0 66 30 43.5 39.5L58 60Q59.5 62 57 62H37.7Q36.5 62 35.5 60.5L22.5 42Q22 41.5 22 40V31Q22 30 23 30H30.8C41.5 30 41.5 15.5 30.8 15.5H22Z" transform="translate(-3.5 3.5)" fill="url(#deep)" stroke="#4606c5" stroke-width=".5"/><path d="M0 10Q0 8 2 7L15 .3Q18 -1 18 2V60Q18 62 16 62H2Q0 62 0 60ZM22 0H37C60 0 66 30 43.5 39.5L58 60Q59.5 62 57 62H37.7Q36.5 62 35.5 60.5L22.5 42Q22 41.5 22 40V31Q22 30 23 30H30.8C41.5 30 41.5 15.5 30.8 15.5H22Z" transform="translate(-2.7 2.7)" fill="url(#deep)" stroke="#4606c5" stroke-width=".5"/><path d="M0 10Q0 8 2 7L15 .3Q18 -1 18 2V60Q18 62 16 62H2Q0 62 0 60ZM22 0H37C60 0 66 30 43.5 39.5L58 60Q59.5 62 57 62H37.7Q36.5 62 35.5 60.5L22.5 42Q22 41.5 22 40V31Q22 30 23 30H30.8C41.5 30 41.5 15.5 30.8 15.5H22Z" transform="translate(-1.9 1.9)" fill="url(#deep)" stroke="#4606c5" stroke-width=".5"/><path d="M0 10Q0 8 2 7L15 .3Q18 -1 18 2V60Q18 62 16 62H2Q0 62 0 60ZM22 0H37C60 0 66 30 43.5 39.5L58 60Q59.5 62 57 62H37.7Q36.5 62 35.5 60.5L22.5 42Q22 41.5 22 40V31Q22 30 23 30H30.8C41.5 30 41.5 15.5 30.8 15.5H22Z" transform="translate(-1.1 1.1)" fill="url(#deep)" stroke="#4606c5" stroke-width=".5"/><path d="M0 10Q0 8 2 7L15 .3Q18 -1 18 2V60Q18 62 16 62H2Q0 62 0 60ZM22 0H37C60 0 66 30 43.5 39.5L58 60Q59.5 62 57 62H37.7Q36.5 62 35.5 60.5L22.5 42Q22 41.5 22 40V31Q22 30 23 30H30.8C41.5 30 41.5 15.5 30.8 15.5H22Z" transform="translate(-0.4 0.4)" fill="url(#deep)" stroke="#4606c5" stroke-width=".5"/><path d="M0 10Q0 8 2 7L15 .3Q18 -1 18 2V60Q18 62 16 62H2Q0 62 0 60Z" fill="url(#violet)" stroke="#c7a6ff" stroke-width=".52"/><path d="M22 0H37C60 0 66 30 43.5 39.5L58 60Q59.5 62 57 62H37.7Q36.5 62 35.5 60.5L22.5 42Q22 41.5 22 40V31Q22 30 23 30H30.8C41.5 30 41.5 15.5 30.8 15.5H22Z" fill="url(#pearl)" stroke="#e0cdff" stroke-width=".52"/></g><ellipse cx="-153" cy="28.35" rx="1.5" ry="1.8" fill="#efe9ff" opacity="1.0"/><ellipse cx="-147" cy="31.8" rx="1.5" ry="1.8" fill="#efe9ff" opacity="0.77"/><ellipse cx="-141" cy="35.25" rx="1.5" ry="1.8" fill="#efe9ff" opacity="0.54"/></g></g><g transform="translate(149 125)">
+    <ellipse cx="0" cy="22" rx="82" ry="44" opacity="0.55" fill="url(#purpleHalo)"/>
+    <g class="float" style="animation-delay:-3s">
+    <g transform="scale(1.015 1.05)"><path d="M-52 0V9Q-52 14.719999999999999 -42 20.439999999999998L-20 32.980000000000004Q0 44.42 20 32.980000000000004L42 20.439999999999998Q52 14.719999999999999 52 9V0Z" fill="url(#rim)" stroke="url(#rimLight)"/><path d="M-52 0V6Q-52 11.719999999999999 -42 17.439999999999998L-20 29.980000000000004Q0 41.42 20 29.980000000000004L42 17.439999999999998Q52 11.719999999999999 52 6V0Z" fill="url(#metal)"/>
+    <path d="M-20 -23.98Q0 -35.42 20 -23.98L42 -11.44Q62 0 42 11.44L20 23.98Q0 35.42 -20 23.98L-42 11.44Q-62 0 -42 -11.44Z" fill="url(#mini)" stroke="url(#whiteEdge)" stroke-width="1.35"/>
+    <path d="M-20 -21.78Q0 -33.22 20 -21.78L38 -11.44Q58 0 38 11.44L20 21.78Q0 33.22 -20 21.78L-38 11.44Q-58 0 -38 -11.44Z" fill="none" stroke="#daccff" opacity=".13"/>
+    </g><g transform="matrix(.90 -.52 .95 .56 0 0)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"><path d="M-15 -9H-3M-9 -15V-3" stroke="#7cf7c8" stroke-width="4.5"/><path d="M2 9H15" stroke="#ff86a9" stroke-width="4.5"/></g>
+    </g></g><g transform="translate(554 163)">
+    <ellipse cx="0" cy="22" rx="82" ry="44" opacity="0.55" fill="url(#purpleHalo)"/>
+    <g class="float" style="animation-delay:-1s">
+    <g transform="scale(1.015 1.05)"><path d="M-52 0V9Q-52 14.719999999999999 -42 20.439999999999998L-20 32.980000000000004Q0 44.42 20 32.980000000000004L42 20.439999999999998Q52 14.719999999999999 52 9V0Z" fill="url(#rim)" stroke="url(#rimLight)"/><path d="M-52 0V6Q-52 11.719999999999999 -42 17.439999999999998L-20 29.980000000000004Q0 41.42 20 29.980000000000004L42 17.439999999999998Q52 11.719999999999999 52 6V0Z" fill="url(#metal)"/>
+    <path d="M-20 -23.98Q0 -35.42 20 -23.98L42 -11.44Q62 0 42 11.44L20 23.98Q0 35.42 -20 23.98L-42 11.44Q-62 0 -42 -11.44Z" fill="url(#mini)" stroke="url(#whiteEdge)" stroke-width="1.35"/>
+    <path d="M-20 -21.78Q0 -33.22 20 -21.78L38 -11.44Q58 0 38 11.44L20 21.78Q0 33.22 -20 21.78L-38 11.44Q-58 0 -38 -11.44Z" fill="none" stroke="#daccff" opacity=".13"/>
+    </g><g transform="matrix(.90 -.52 .95 .56 0 0)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"><g stroke="#d7c6ff"><path d="M-10 -14H10Q17 -14 17 -7V5Q17 12 10 12H-4L-15 18V11Q-17 10 -17 5V-7Q-17-14 -10-14Z"/><path d="M-8 -5H8M-8 3H3" stroke-width="2.8"/></g></g>
+    </g></g><g transform="translate(100 414)">
+    <ellipse cx="0" cy="22" rx="82" ry="44" opacity="0.55" fill="url(#purpleHalo)"/>
+    <g class="float" style="animation-delay:-0.5s">
+    <g transform="scale(1.015 1.05)"><path d="M-52 0V9Q-52 14.719999999999999 -42 20.439999999999998L-20 32.980000000000004Q0 44.42 20 32.980000000000004L42 20.439999999999998Q52 14.719999999999999 52 9V0Z" fill="url(#rim)" stroke="url(#rimLight)"/><path d="M-52 0V6Q-52 11.719999999999999 -42 17.439999999999998L-20 29.980000000000004Q0 41.42 20 29.980000000000004L42 17.439999999999998Q52 11.719999999999999 52 6V0Z" fill="url(#metal)"/>
+    <path d="M-20 -23.98Q0 -35.42 20 -23.98L42 -11.44Q62 0 42 11.44L20 23.98Q0 35.42 -20 23.98L-42 11.44Q-62 0 -42 -11.44Z" fill="url(#mini)" stroke="url(#whiteEdge)" stroke-width="1.35"/>
+    <path d="M-20 -21.78Q0 -33.22 20 -21.78L38 -11.44Q58 0 38 11.44L20 21.78Q0 33.22 -20 21.78L-38 11.44Q-58 0 -38 -11.44Z" fill="none" stroke="#daccff" opacity=".13"/>
+    </g><g transform="matrix(.90 -.52 .95 .56 0 0)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"><g stroke="#c3a9ff"><circle cx="-11" cy="-13" r="4.3"/><circle cx="-11" cy="13" r="4.3"/><circle cx="11" cy="13" r="4.3"/><path d="M-11 -8v16M11 8V-6Q11-13 4-13H0M5 -18L0 -13L5-8"/></g></g>
+    </g></g><g transform="translate(510 468)">
+    <ellipse cx="0" cy="22" rx="82" ry="44" opacity="0.55" fill="url(#purpleHalo)"/>
+    <g class="float" style="animation-delay:-2s">
+    <g transform="scale(1.015 1.05)"><path d="M-52 0V9Q-52 14.719999999999999 -42 20.439999999999998L-20 32.980000000000004Q0 44.42 20 32.980000000000004L42 20.439999999999998Q52 14.719999999999999 52 9V0Z" fill="url(#rim)" stroke="url(#rimLight)"/><path d="M-52 0V6Q-52 11.719999999999999 -42 17.439999999999998L-20 29.980000000000004Q0 41.42 20 29.980000000000004L42 17.439999999999998Q52 11.719999999999999 52 6V0Z" fill="url(#metal)"/>
+    <path d="M-20 -23.98Q0 -35.42 20 -23.98L42 -11.44Q62 0 42 11.44L20 23.98Q0 35.42 -20 23.98L-42 11.44Q-62 0 -42 -11.44Z" fill="url(#mini)" stroke="url(#whiteEdge)" stroke-width="1.35"/>
+    <path d="M-20 -21.78Q0 -33.22 20 -21.78L38 -11.44Q58 0 38 11.44L20 21.78Q0 33.22 -20 21.78L-38 11.44Q-58 0 -38 -11.44Z" fill="none" stroke="#daccff" opacity=".13"/>
+    </g><g transform="matrix(.90 -.52 .95 .56 0 0)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"><path d="M-13 0L-4 9L14 -10" stroke="#7cf7c8" stroke-width="6"/></g>
+    </g></g></svg>
+					</div>
+				</section>
+				<section class="works row" aria-label="Supported integrations">
+					<span class="partners-label">Works with</span>
+					<div class="logos">
+						<span class="git"
+							><svg aria-hidden="true" class="ico"><use href="#i-Git"></use></svg>git</span
+						>
+						<span class="github"
+							><svg aria-hidden="true" class="ico"><use href="#i-GitHub"></use></svg>GitHub</span
+						>
+						<span class="openai"
+							><svg aria-hidden="true" class="ico"><use href="#i-OpenAI"></use></svg>OpenAI</span
+						>
+						<span class="anthropic"
+							><svg aria-hidden="true" class="ico"><use href="#i-Anthropic"></use></svg>Anthropic</span
+						>
+						<span class="gemini"
+							><svg aria-hidden="true" class="ico"><use href="#i-Gemini"></use></svg>Gemini</span
+						>
+						<span class="ollama"
+							><svg aria-hidden="true" class="ico"><use href="#i-Ollama"></use></svg>Ollama</span
+						>
+					</div>
+				</section>
+				<section class="demo row needs-js" id="how" aria-labelledby="how-title">
+					<h2 id="how-title">Try a code review<span>.</span></h2>
+					<p class="sub">Pick a file and click a line number to leave a comment.</p>
+					<div class="sample">
+						<div class="sample-bar">
+							<div class="pr-name">
+								<svg aria-hidden="true" class="ico"><use href="#i-GitPullRequest"></use></svg><b>Update cart totals</b> <span>#42</span>
+							</div>
+							<div class="example">Sample PR</div>
+							<button class="reset" id="reset">
+								<svg aria-hidden="true" class="ico"><use href="#i-RotateCcw"></use></svg>Reset
+							</button>
+						</div>
+						<div class="sample-body">
+							<aside class="files">
+								<div class="files-head">
+									<svg aria-hidden="true" class="ico"><use href="#i-Folder"></use></svg>Changed files <span>3</span>
+								</div>
+								<div id="files" role="group" aria-label="Example files"></div>
+								<div class="branch">
+									<svg aria-hidden="true" class="ico"><use href="#i-GitBranch"></use></svg>feat/cart
+								</div>
+							</aside>
+							<div class="diff">
+								<div class="diff-head"><strong id="filepath"></strong><span class="counts" id="counts"></span></div>
+								<div class="code" id="code"></div>
+							</div>
+							<aside class="feedback">
+								<div class="panel-tabs" role="group" aria-label="Discussion">
+									<button id="comments" aria-pressed="true">Comments <span></span></button>
+									<button id="findings" aria-pressed="false">
+										<svg aria-hidden="true" class="ico"><use href="#i-Sparkles"></use></svg>AI finding
+									</button>
+								</div>
+								<div id="threads"></div>
+							</aside>
+						</div>
+						<div class="sample-bottom">
+							<svg aria-hidden="true" class="ico"><use href="#i-LockKeyhole"></use></svg><span>Demo only. Comments stay in this tab.</span
+							><button class="btn" id="preview">Preview comments</button>
+						</div>
+					</div>
+				</section>
+				<section class="features row" id="features" aria-label="Features">
+					<article>
+						<svg aria-hidden="true" class="ico"><use href="#i-GitBranch"></use></svg>
+						<h3>Review a fixed diff</h3>
+						<p>Compare a branch or pull request from its merge base. A new push won’t change the code you’re reading.</p>
+					</article>
+					<article>
+						<svg aria-hidden="true" class="ico"><use href="#i-MessageSquareText"></use></svg>
+						<h3>Keep drafts local</h3>
+						<p>Write comments as you go. Send them to a pending GitHub review when you’re ready to share.</p>
+					</article>
+					<article>
+						<svg aria-hidden="true" class="ico"><use href="#i-Sparkles"></use></svg>
+						<h3>Choose your reviewer</h3>
+						<p>Connect your preferred AI provider, run a local model with Ollama or LM Studio, or review on your own.</p>
+					</article>
+				</section>
+				<section id="download" class="download row" aria-labelledby="download-title">
+					<div>
+						<h2 id="download-title">Get Review<span>.</span></h2>
+						<p class="sub">Free and MIT licensed. Requires Git.</p>
+					</div>
+					<!-- The installer links live here and in "Intel Mac" below; main.js builds the download dialog from them. -->
+					<div class="pickers">
+						<a
+							class="btn"
+							data-os="mac"
+							data-platform="mac-arm64"
+							data-label="Apple silicon · .dmg"
+							href="https://github.com/hamedghaderi/review/releases/latest/download/Review-mac-arm64.dmg"
+							><svg aria-hidden="true" class="ico"><use href="#i-Apple"></use></svg>macOS</a
+						>
+						<a
+							class="btn"
+							data-os="windows"
+							data-platform="windows"
+							data-label="Windows 10 and 11 · .exe"
+							href="https://github.com/hamedghaderi/review/releases/latest/download/Review-windows-setup.exe"
+							><svg aria-hidden="true" class="ico"><use href="#i-Windows"></use></svg>Windows</a
+						>
+						<a
+							class="btn"
+							data-os="linux"
+							data-platform="linux"
+							data-label="Linux x64 · AppImage"
+							href="https://github.com/hamedghaderi/review/releases/latest/download/Review-linux-x86_64.AppImage"
+							><svg aria-hidden="true" class="ico"><use href="#i-Terminal"></use></svg>Linux</a
+						>
+					</div>
+					<div class="more">
+						<details id="first-launch">
+							<summary>
+								First launch <svg aria-hidden="true" class="ico"><use href="#i-ChevronDown"></use></svg>
+							</summary>
+							<div>
+								<p>The installers aren't signed with an Apple or Microsoft certificate yet, so your system asks once:</p>
+								<ul>
+									<li><strong>macOS:</strong> open Review, then go to System Settings → Privacy &amp; Security and click Open Anyway.</li>
+									<li><strong>Windows:</strong> on the SmartScreen warning, click More info, then Run anyway.</li>
+									<li><strong>Linux:</strong> run <code>chmod +x Review-*.AppImage</code>, then open the file.</li>
+								</ul>
+								<p>Review needs Git installed. It lets you know when a new version is out and installs it for you.</p>
+							</div>
+						</details>
+						<details>
+							<summary>
+								Intel Mac <svg aria-hidden="true" class="ico"><use href="#i-ChevronDown"></use></svg>
+							</summary>
+							<div>
+								<p>
+									The macOS button is for Apple silicon. On an Intel Mac, get the
+									<a
+										data-platform="mac-x64"
+										data-label="Intel · .dmg"
+										href="https://github.com/hamedghaderi/review/releases/latest/download/Review-mac-x64.dmg"
+										>Intel installer (.dmg)</a
+									>. Homebrew picks the right one for you.
+								</p>
+							</div>
+						</details>
+						<details>
+							<summary>
+								Build from source <svg aria-hidden="true" class="ico"><use href="#i-ChevronDown"></use></svg>
+							</summary>
+							<div>
+								<p>Prefer to build it yourself? Node 22.12+ and Git.</p>
+								<pre><code>git clone https://github.com/hamedghaderi/review.git
 cd review &amp;&amp; npm install &amp;&amp; npm run dev</code></pre>
+							</div>
+						</details>
+					</div>
+				</section>
+			</main>
+			<footer class="row">
+				<div>
+					<a href="#home" class="brand"><img src="assets/review.svg" width="22" height="24" alt="" />Review</a><span>By Hamed Ghaderi</span>
 				</div>
-			</section>
-		</main>
-
-		<footer class="footer">
-			<p class="footer__line">Your code, your machine, your call.</p>
-			<div class="footer__meta">
-				<span>Review · MIT licensed</span>
-				<a href="https://github.com/hamedghaderi/review">Source</a>
-				<a href="https://github.com/hamedghaderi/review/releases">Releases</a>
-				<a href="https://github.com/hamedghaderi/review/issues">Issues</a>
-				<a href="https://github.com/sponsors/hamedghaderi">Sponsor</a>
-				<a href="privacy.html">Privacy</a>
-				<span>Made by Hamed Ghaderi</span>
-				<a
-					class="ph-badge"
-					href="https://www.producthunt.com/products/review-2/reviews/new?utm_source=badge-product_review&amp;utm_medium=badge&amp;utm_source=badge-review-2"
-					target="_blank"
-					rel="noopener"
-					><img
-						src="https://api.producthunt.com/widgets/embed-image/v1/product_review.svg?product_id=1336268&amp;theme=dark"
-						alt="Review on Product Hunt"
-						width="200"
-						height="43"
-						loading="lazy"
-				/></a>
+				<div>
+					<a href="https://github.com/hamedghaderi/review">Source</a>
+					<a href="https://github.com/hamedghaderi/review/releases">Releases</a>
+					<a href="https://github.com/hamedghaderi/review/issues">Issues</a>
+					<a href="https://github.com/sponsors/hamedghaderi">Sponsor</a>
+					<a
+						href="https://www.producthunt.com/products/review-2/reviews/new?utm_source=badge-product_review&amp;utm_medium=badge&amp;utm_source=badge-review-2"
+						target="_blank"
+						rel="noopener"
+						>Product Hunt</a
+					>
+					<a href="privacy.html">Privacy</a>
+				</div>
+			</footer>
+		</div>
+		<dialog id="modal" aria-labelledby="modal-title">
+			<div class="dialog-head">
+				<h2 id="modal-title"></h2>
+				<button class="icon" id="close" aria-label="Close dialog">
+					<svg aria-hidden="true" class="ico"><use href="#i-X"></use></svg>
+				</button>
 			</div>
-		</footer>
+			<div id="modal-content"></div>
+		</dialog>
 
 		<script src="main.js" defer></script>
 	</body>

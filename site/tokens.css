@@ -1,69 +1,64 @@
-/* Night room: a near-black void lit by one violet source. Thin display type, small mono readouts in the corners,
- * square frames with crop marks instead of glass cards. Accent = Review's app violet (kept).
+/* Review: a charcoal frame with fine borders and small intersection marks, lit by violet. Dark by default;
+ * [data-theme="light"] on <html> switches to the light palette.
  */
 :root {
 	color-scheme: dark;
-
-	--color-paper: oklch(12% 0.008 285);
-	--color-paper-2: oklch(15.5% 0.01 285);
-	--color-paper-3: oklch(19% 0.012 285);
-	--color-rule: oklch(100% 0 0 / 0.09);
-	--color-rule-2: oklch(100% 0 0 / 0.18);
-	--color-ink: oklch(94% 0.006 285);
-	--color-ink-2: oklch(76% 0.01 285);
-	--color-muted: oklch(62% 0.012 285);
-	--color-accent: oklch(72% 0.17 288);
-	--color-accent-hover: oklch(78% 0.15 288);
-	--color-accent-ink: oklch(15% 0.02 285);
-	--color-accent-soft: oklch(30% 0.08 288);
-	--color-focus: oklch(78% 0.15 288);
-	--color-shadow: oklch(5% 0.01 285 / 0.7);
-	--color-nav: oklch(12% 0.008 285 / 0.72);
-	--color-heart: oklch(68% 0.2 350);
-	/* The story's diff, badges and notes */
-	--color-pink: oklch(72% 0.19 350);
-	--color-amber: oklch(82% 0.15 70);
-	--color-green: oklch(78% 0.15 155);
-	--color-red: oklch(70% 0.18 25);
-	--color-add-bg: oklch(78% 0.15 155 / 0.1);
-	--color-del-bg: oklch(70% 0.18 25 / 0.1);
-
-	--font-display: 'Geist', ui-sans-serif, system-ui, sans-serif;
-	--font-body: 'Geist', ui-sans-serif, system-ui, sans-serif;
-	--font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-	/* Only for the few moments meant to feel good (issue #310); everything else stays Geist */
-	--font-moment: 'Fraunces', ui-serif, Georgia, serif;
-
-	--text-label: 0.6875rem;
-	--text-xs: 0.8125rem;
-	--text-sm: 0.9375rem;
-	--text-md: 1.0625rem;
-	--text-lg: 1.25rem;
-	--text-xl: 1.5rem;
-	--text-2xl: clamp(2rem, 3vw + 1rem, 3.5rem);
-	--text-display: clamp(3.25rem, 8.5vw, 8.5rem);
-
-	--space-2xs: 0.25rem;
-	--space-xs: 0.5rem;
-	--space-sm: 0.75rem;
-	--space-md: 1rem;
-	--space-lg: 1.5rem;
-	--space-xl: 2rem;
-	--space-2xl: 3rem;
-	--space-3xl: 5rem;
-	--space-4xl: 8rem;
-	--gutter: clamp(1rem, 3vw, 2.5rem);
-
-	--radius-sm: 4px;
-	--radius-md: 6px;
-	--radius-lg: 8px;
-	--radius-pill: 999px;
-	--rule-w: 1px;
-
-	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-	--ease-in: cubic-bezier(0.7, 0, 0.84, 0);
-	--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-	--dur-fast: 140ms;
-	--dur-base: 220ms;
-	--dur-slow: 700ms;
+	--page: #101013;
+	--surface: #121216;
+	--ink: #f7f7fa;
+	--text: #b7b7c3;
+	--muted: #9c9cae;
+	--line: #2c2c34;
+	--line2: #3a3a45;
+	--hover: #21212a;
+	--accent: #b099ff;
+	--wash: #a883ff17;
+	--title: linear-gradient(104deg, #c7b5ff 1%, #ae8bff 44%, #9261ff 92%);
+	--key: #b092ff;
+	--key-text: #1c0c3f;
+	--box: #0c0c10;
+	--editor: #14141b;
+	--chrome: #191921;
+	--subtle: #22222d;
+	--green: #81d8ab;
+	--red: #ff96a1;
+	--art: #111116;
+	--wire: #3b305a;
+	--trace: #695098;
+	--pulse: #9266ff;
+	--point: #d2bbff;
+	--star: #605284;
+	--brand: #aaaab6;
+	--pad: clamp(34px, 4.35vw, 76px);
+	--mono: 'DM Mono', ui-monospace, monospace;
+	--ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-theme='light'] {
+	color-scheme: light;
+	--page: #f9f9fc;
+	--surface: #fff;
+	--ink: #161424;
+	--text: #57556b;
+	--muted: #66647b;
+	--line: #e1e0e9;
+	--line2: #cfccdb;
+	--hover: #f1effb;
+	--accent: #6e43dd;
+	--wash: #7449ea12;
+	--title: linear-gradient(100deg, #7750f9, #7537dc);
+	--key: #6942dc;
+	--key-text: #fff;
+	--box: #f8f7fc;
+	--editor: #fefeff;
+	--chrome: #f5f4fb;
+	--subtle: #eae8f1;
+	--green: #087647;
+	--red: #b72b51;
+	--art: #faf9ff;
+	--wire: #d9d0f0;
+	--trace: #bba2ed;
+	--pulse: #996aff;
+	--point: #9159db;
+	--star: #c9b5e9;
+	--brand: #595768;
 }
