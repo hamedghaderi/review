@@ -99,6 +99,8 @@ Under the **Changed files** title, one line splits the change's added and remove
 
 The file open in the code pane has keys of its own: **V** marks it as viewed (press again to unmark it), and **Shift+J** and **Shift+K** open the next and previous file in the list. **Space** marks the open file too while nothing has focus or you are in the changed files list; once you click into the code it scrolls as usual. They don't fire while you type in a box or read a single commit. The **Viewed** box in the file header shows its key when you hover it, **⌘/** (Ctrl+/ on Windows and Linux) lists every shortcut, and you can change them in **Settings → Keymap**.
 
+The arrow keys, **Page Up**, **Page Down**, **Home** and **End** scroll the code once you click in it, or when nothing has focus. After **F6** they scroll the pane you moved to.
+
 ## Following code: go to definition and find uses
 
 To follow a path through a change (which function calls which, who else uses the one that changed) without leaving the app:

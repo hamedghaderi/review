@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { speaker } from '../src/renderer/src/announce.ts'
-import { nextPane } from '../src/renderer/src/panes.ts'
+import { nextPane, scrollKeyTarget } from '../src/renderer/src/panes.ts'
 import { keyConflicts, matchesBinding, resolveKeymap } from '../src/shared/keymap.ts'
 
 test('panes: left to right and back, wrapping at the ends; from outside any pane, the first or the last', () => {
@@ -16,6 +16,17 @@ test('panes: left to right and back, wrapping at the ends; from outside any pane
 	assert.equal(nextPane(4, -1, 1), 0)
 	assert.equal(nextPane(4, -1, -1), 3)
 	assert.equal(nextPane(0, -1, 1), -1, 'no panes, nowhere to go')
+})
+
+test('scroll keys (issue #455): a focused pane scrolls its own content, nothing focused scrolls the code', () => {
+	for (const key of ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']) {
+		assert.equal(scrollKeyTarget(key, 'pane'), 'pane', key)
+		assert.equal(scrollKeyTarget(key, 'none'), 'code', key)
+		assert.equal(scrollKeyTarget(key, 'other'), null, 'a focused box, button or list keeps its own keys')
+	}
+	assert.equal(scrollKeyTarget(' ', 'pane'), 'pane')
+	assert.equal(scrollKeyTarget(' ', 'none'), null, 'Space with nothing focused marks the file as viewed')
+	assert.equal(scrollKeyTarget('j', 'pane'), null, 'not a scroll key')
 })
 
 test('pane keys: F6 and Shift+F6 everywhere, Ctrl+` too on a Mac, clashing with nothing', () => {

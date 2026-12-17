@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { cyclePane, pane } from './panes.ts'
+import { cyclePane, focusScroller, pane } from './panes.ts'
 import { blockingSummary, findingRoots, lateUnread, preparedLine, reviewName, takeBackFinding } from '../../shared/findings.ts'
 import { maskLeaks } from '../../shared/leaks.ts'
 import { agentShareDetail, type AgentShare } from '../../shared/agentCommits.ts'
@@ -1009,6 +1009,7 @@ export function App() {
 			}
 			const dir = isKey(e, 'paneNext') ? 1 : isKey(e, 'panePrev') ? -1 : 0
 			if (dir && cyclePane(dir)) return e.preventDefault()
+			if (!e.defaultPrevented) focusScroller(e)
 			if (!e.metaKey && !e.ctrlKey && !e.altKey && isTyping(document.activeElement)) return
 			const run = (f: () => void): void => {
 				e.preventDefault()
