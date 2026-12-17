@@ -63,5 +63,11 @@ test('keymap: your changes replace an action’s defaults, unknown actions and b
 	assert.deepEqual(map.settings, ['Mod+,'], 'unchanged: the default')
 	assert.deepEqual(resolveKeymap({}, false).back, ['Alt+ArrowLeft'], 'per-platform defaults')
 	assert.equal(keyConflicts(resolveKeymap({}, true)).size, 0, 'the defaults never clash')
+	assert.equal(keyConflicts(resolveKeymap({}, false)).size, 0, 'nor outside macOS')
+	// Issue #453: Ctrl+/ and Ctrl+? (the same key with Shift) both show the shortcuts.
+	const shortcuts = resolveKeymap({}, false).shortcuts
+	assert.ok(shortcuts.some((b) => matchesBinding(press('/', 'Slash', { ctrlKey: true }), b, false)))
+	assert.ok(shortcuts.some((b) => matchesBinding(press('?', 'Slash', { ctrlKey: true, shiftKey: true }), b, false)))
+	assert.ok(matchesBinding(press('/', 'Slash', { metaKey: true }), resolveKeymap({}, true).shortcuts[0], true))
 	assert.deepEqual([...keyConflicts(resolveKeymap({ outcomes: ['Mod+p'] }, true))], [['Mod+p', ['quickOpen', 'outcomes']]])
 })

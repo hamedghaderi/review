@@ -1015,6 +1015,7 @@ export function App() {
 				f()
 			}
 			if (isKey(e, 'settings')) return run(() => openSettings())
+			if (isKey(e, 'shortcuts')) return run(() => openSettings('keymap'))
 			if (isKey(e, 'home')) return run(() => setHome(true))
 			if (isKey(e, 'outcomes')) return run(() => setPage('outcomes'))
 			if (!sessionRef.current) return

@@ -22,6 +22,14 @@ const same = (...keys: Array<string>) => ({ mac: keys, other: keys })
 
 export const KEY_ACTIONS: ReadonlyArray<KeyAction> = [
 	{ id: 'settings', label: 'Open settings', group: 'General', defaults: same('Mod+,') },
+	{
+		id: 'shortcuts',
+		label: 'Show keyboard shortcuts',
+		group: 'General',
+		// macOS keeps ⇧⌘/ (⌘?) for searching the Help menu, so only ⌘/ there.
+		defaults: { mac: ['Mod+/'], other: ['Mod+/', 'Mod+Shift+/'] },
+		note: 'Opens this page.',
+	},
 	{ id: 'quickOpen', label: 'Quick open', group: 'General', defaults: same('Mod+p'), note: 'Go to a pull request, branch or command.' },
 	{ id: 'search', label: 'Focus search', group: 'General', defaults: same('/'), note: 'The search box on screen.' },
 	{
