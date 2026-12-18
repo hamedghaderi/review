@@ -3706,6 +3706,104 @@ input.search.big {
 	background: var(--bg);
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
+/*
+ * A review that is opening (ReviewLoading.tsx): the review screen in outline, its panels where the real ones will be.
+ * It fades in after a moment, so a review that opens at once shows no outline at all. One light crosses every bone
+ * together: their gradient is fixed to the window, so each bone shows its own slice of the same sweep.
+ */
+.review-loading {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	animation: rl-in 0.2s ease-out 0.12s backwards;
+}
+@keyframes rl-in {
+	from {
+		opacity: 0;
+	}
+}
+.rl-bar {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 10px;
+	min-height: 62px;
+	padding: 4px 12px 8px;
+	flex-shrink: 0;
+}
+.rl-cols {
+	flex: 1;
+	display: flex;
+	min-height: 0;
+}
+.rl-cols > .side {
+	gap: 12px;
+	padding: 12px;
+	overflow: hidden;
+}
+.rl-cols > .center {
+	position: relative;
+}
+.rl-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+.rl-code {
+	flex: 1;
+	padding: 12px 0;
+	overflow: hidden;
+	mask-image: linear-gradient(#000 40%, transparent 95%);
+}
+.rl-line {
+	display: flex;
+	align-items: center;
+	height: 20px;
+}
+.rl-line.add {
+	background: var(--add-bg);
+}
+.rl-line.del {
+	background: var(--del-bg);
+}
+.rl-bone {
+	display: block;
+	flex-shrink: 0;
+	height: 8px;
+	border-radius: 4px;
+	background: linear-gradient(100deg, var(--pill) 40%, color-mix(in srgb, var(--text) 22%, transparent) 50%, var(--pill) 60%) fixed;
+	background-size: 200vw 100vh;
+	animation: rl-sweep 1.8s linear infinite;
+}
+.rl-cols > .side > .rl-bone {
+	border-radius: 8px;
+}
+@keyframes rl-sweep {
+	from {
+		background-position: -200vw 0;
+	}
+	to {
+		background-position: 0 0;
+	}
+}
+.rl-status {
+	position: absolute;
+	top: 38%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	border: 1px solid var(--control-border);
+	border-radius: 999px;
+	background: var(--panel);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+	white-space: nowrap;
+}
 /* A banner at the top of a side panel: the panel is narrow, so its buttons wrap under the text. */
 .panel-banner {
 	flex-wrap: wrap;
