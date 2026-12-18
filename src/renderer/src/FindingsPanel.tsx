@@ -779,30 +779,6 @@ function RunSummary({
 				{run.rejected.length ? ` · ${run.rejected.length} rejected by validation` : ''}
 			</div>
 			{since && run.history && <SinceLine since={since} history={run.history} />}
-			{(run.rechecked ?? []).length > 0 && (
-				<div className="small">
-					<b>Reviewed again, diff unchanged:</b>{' '}
-					{run.rechecked!.map((r, i) => (
-						<span key={r.fileKey}>
-							{i ? '; ' : ''}
-							<span className="mono">{r.fileKey}</span>
-							{r.names.length > 0 && (
-								<>
-									{' '}
-									uses {r.names.map((n) => `\`${n}\``).join(', ')}, changed in <span className="mono">{r.changedIn.join(', ')}</span>
-								</>
-							)}
-							{r.names.length > 0 && r.cited?.length ? ',' : ''}
-							{r.cited?.length ? (
-								<>
-									{' '}
-									has a finding citing <span className="mono">{r.cited.join(', ')}</span>, which changed
-								</>
-							) : null}
-						</span>
-					))}
-				</div>
-			)}
 			<TeamStatus run={run} />
 			<Checked run={run} onRetry={onRetryRules} />
 			{(run.ciUncovered ?? []).length > 0 && (
