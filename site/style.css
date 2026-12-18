@@ -630,6 +630,13 @@ h2 {
 .features article + article {
 	border-left: 1px solid var(--line);
 }
+/* Two rows of three: no rule left of a row's first card, one above the second row. */
+.features article:nth-child(3n + 1) {
+	border-left: none;
+}
+.features article:nth-child(n + 4) {
+	border-top: 1px solid var(--line);
+}
 .features article > .ico {
 	width: 28px;
 	height: 28px;

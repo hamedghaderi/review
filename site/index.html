@@ -6,10 +6,13 @@
 		<title>Review — code review on your own machine</title>
 		<meta
 			name="description"
-			content="A desktop app for reviewing Git branches and GitHub pull requests on your own machine, with optional AI review using your own model."
+			content="A desktop app for reviewing Git branches and GitHub pull requests on your own machine, with an optional AI reviewer that reads the repository, checks its own findings and learns from your decisions."
 		/>
 		<meta property="og:title" content="Review — code review on your own machine" />
-		<meta property="og:description" content="Review Git branches and GitHub pull requests locally. Bring your own AI model, or none." />
+		<meta
+			property="og:description"
+			content="Review Git branches and GitHub pull requests locally, with an AI reviewer that reads past the diff and checks its own findings. Your model, or none."
+		/>
 		<meta property="og:image" content="https://review-code.dev/img/review.webp" />
 		<meta name="theme-color" content="#101013" />
 		<link rel="icon" type="image/png" href="img/favicon.png" />
@@ -118,7 +121,8 @@
 						</div>
 						<h1 id="hero-title">Code review on<br /><span>your machine.</span></h1>
 						<p class="lead">
-							Review Git branches and GitHub pull requests on your desktop. Comment inline and bring your own AI model for a second opinion.
+							Review Git branches and GitHub pull requests on your desktop, with an AI reviewer that reads the repository, checks its own
+							findings and learns from your decisions.
 						</p>
 						<div class="actions">
 							<a class="btn primary" href="#download" data-pick
@@ -250,21 +254,51 @@
 				</section>
 				<section class="features row" id="features" aria-label="Features">
 					<article>
-						<svg aria-hidden="true" class="ico"><use href="#i-GitBranch"></use></svg>
-						<h3>Review a fixed diff</h3>
-						<p>Compare a branch or pull request from its merge base. A new push won’t change the code you’re reading.</p>
+						<svg aria-hidden="true" class="ico"><use href="#i-Folder"></use></svg>
+						<h3>Reads past the diff</h3>
+						<p>
+							Review finds the code that calls or imports what a change touches, and other code that writes the same table. The reviewer can
+							open any file in the repository to check a claim.
+						</p>
 					</article>
 					<article>
-						<svg aria-hidden="true" class="ico"><use href="#i-MessageSquareText"></use></svg>
-						<h3>Keep drafts local</h3>
-						<p>Write comments as you go. Send them to a pending GitHub review when you’re ready to share.</p>
+						<svg aria-hidden="true" class="ico"><use href="#i-Check"></use></svg>
+						<h3>Checks its own findings</h3>
+						<p>
+							A second pass tries to prove each blocking finding wrong, on another model when you have one. A quote has to match the lines
+							it cites, and CI results are read as evidence.
+						</p>
+					</article>
+					<article>
+						<svg aria-hidden="true" class="ico"><use href="#i-BookOpen"></use></svg>
+						<h3>Remembers your decisions</h3>
+						<p>
+							Dismiss the same kind of finding a few times and Review drafts a note for later reviews. Commit a .review/ folder and every
+							review of the repository reads it.
+						</p>
+					</article>
+					<article>
+						<svg aria-hidden="true" class="ico"><use href="#i-GitPullRequest"></use></svg>
+						<h3>Fits how you work</h3>
+						<p>
+							Open a pull request from GitHub with a shortcut. A push won’t change the code you’re reading, comments stay local until you
+							send them, and your coding agent can read the findings.
+						</p>
+					</article>
+					<article>
+						<svg aria-hidden="true" class="ico"><use href="#i-CircleDot"></use></svg>
+						<h3>Rates risk and keeps score</h3>
+						<p>
+							Auth, money and migrations are read first. After a merge, Review follows the change for 30 days and shows how earlier ones
+							with the same score did.
+						</p>
 					</article>
 					<article>
 						<svg aria-hidden="true" class="ico"><use href="#i-Sparkles"></use></svg>
-						<h3>Choose your reviewer</h3>
+						<h3>Spends where it counts</h3>
 						<p>
-							Connect your preferred AI provider, run a local model with Ollama or LM Studio, or review on your own. Serious findings are
-							checked a second time, and nothing is posted until you publish.
+							Use your own model, a local one, or none. A cheaper helper does the reading, new commits re-review only what changed, and a
+							budget applies when you set one.
 						</p>
 					</article>
 				</section>
