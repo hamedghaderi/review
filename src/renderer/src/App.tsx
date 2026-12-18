@@ -117,6 +117,7 @@ import { Conclusion } from './Conclusion.tsx'
 import { MergeScore } from './MergeScore.tsx'
 import { ExplainChange } from './ExplainChange.tsx'
 import { EmptyFigure } from './EmptyFigure.tsx'
+import { ReviewLoading } from './ReviewLoading.tsx'
 import { WhatsNew } from './WhatsNew.tsx'
 import { Merge } from './Merge.tsx'
 import { Cells } from './Cells.tsx'
@@ -204,6 +205,9 @@ export function App() {
 	const [probe, setProbe] = useState<TargetProbe | null>(null)
 	const [browser, setBrowser] = useState<BrowserState | null>(null)
 	const [opening, setOpening] = useState<ReviewTarget | null>(null)
+	// A review is opening: the one on screen is hidden meanwhile (its state stays, and comes back if the open fails).
+	const [switching, setSwitching] = useState(false)
+	const openSeq = useRef(0)
 	const [openError, setOpenError] = useState<{ error: AppError; url: string | null } | null>(null)
 	const [notice, setNotice] = useState<string | null>(null)
 	const [github, setGithub] = useState<GitHubStatus | null>(null)
@@ -276,7 +280,8 @@ export function App() {
 	const dirtyRef = useRef(false)
 	const saveChain = useRef<Promise<unknown>>(Promise.resolve())
 
-	const comparison = loaded?.comparison ?? null
+	// Null while another review opens, so nothing can act on the old one (start a run on it, comment on it) by mistake.
+	const comparison = switching ? null : (loaded?.comparison ?? null)
 	const files = useMemo(() => (comparison ? flatten(buildTree(comparison.files)) : []), [comparison])
 
 	const persist = useCallback((): Promise<void> => {
@@ -484,15 +489,20 @@ export function App() {
 	/** Opens a review for a target or a stored snapshot. On failure the browser stays put and explains why. */
 	const openReview = useCallback(
 		async (repoId: string, target: CompareTarget, prUrl: string | null = null) => {
-			await persist()
+			const seq = ++openSeq.current
+			setSwitching(true)
 			setOpenError(null)
 			setOpening(target.kind === 'target' ? target.target : null)
 			setBusy(
 				target.kind === 'target' && target.target.kind === 'pr' ? `Fetching pull request #${target.target.number}…` : 'Loading changes…',
 			)
+			await persist()
 			const r = await window.review.loadComparison(repoId, target)
+			// A newer open superseded this one (the main process cancelled it): the loading state is the newer one's to clear.
+			if (seq !== openSeq.current) return false
 			setBusy(null)
 			setOpening(null)
+			setSwitching(false)
 			if (!r.ok) {
 				if (r.error.code !== 'cancelled')
 					setOpenError({
@@ -2418,7 +2428,7 @@ export function App() {
 											onWide={layout.wide}
 										/>
 									)}
-									{view === 'review' && review && (
+									{view === 'review' && comparison && review && (
 										<>
 											<button
 												className={`btn ghost small save-status ${save.kind === 'error' ? 'error' : 'muted'}`}
@@ -2873,7 +2883,14 @@ export function App() {
 									)}
 								</div>
 							)}
-							{session && view === 'browse' ? null : busy && !comparison ? (
+							{session && view === 'browse' ? null : switching ? (
+								<ReviewLoading
+									label={busy ?? 'Loading…'}
+									files={filesShown === 'open' ? left.width : null}
+									side={sideShown === 'open' ? right.width : null}
+									onCancel={opening ? () => void window.review.cancelOpen() : undefined}
+								/>
+							) : busy && !comparison ? (
 								<div className="empty">{busy}</div>
 							) : repoError && !session ? (
 								<ErrorState error={repoError} onOpen={() => void openRepo()} />
