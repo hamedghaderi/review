@@ -1,6 +1,6 @@
 # Review
 
-> Review is a free, open-source (MIT) desktop app for reviewing Git branches and GitHub pull requests on your own machine, for macOS, Windows and Linux. You comment on any line, comments stay on your computer until you publish them to GitHub, and you can add an AI reviewer that uses your own model, or use no AI at all.
+> Review is a free, open-source (MIT) desktop app for reviewing Git branches and GitHub pull requests on your own machine, for macOS, Windows and Linux. You comment on any line, comments stay on your computer until you publish them to GitHub, and you can add an AI reviewer that uses your own model, reads the repository beyond the diff, checks its own findings and learns from your decisions, or use no AI at all.
 
 Key facts:
 
@@ -8,6 +8,12 @@ Key facts:
 - Comments save locally as you type. Publishing puts them in your pending review on GitHub; nothing is submitted until you choose to.
 - AI review is optional and off until you use it. Providers: OpenAI, Anthropic, Google Gemini, OpenRouter, any OpenAI-compatible endpoint, and local models in Ollama or LM Studio. API keys are encrypted with the system keychain.
 - AI reviewers can call your MCP servers for context the repository doesn't have, like the ticket behind a change.
+- Each AI run finds the code that calls or imports what a change touches, and the reviewer can open any file in the repository to check a claim.
+- A second pass tries to prove each blocking finding wrong, on another model when there is one. A finding's quote must match the lines it cites, and CI results are read as evidence.
+- Repeated dismissals of the same kind of finding become a suggested note for later reviews. A `.review/` folder in the repository is read by every review of it.
+- Files that touch auth, money or migrations are reviewed first. Merged pull requests are followed for 30 days, and the merge score shows how earlier changes with the same score did.
+- A cheaper helper model can do the reading, new commits re-review only what changed, and spending limits apply only when you set them.
+- A coding agent can read Review's findings for the repository it works in through a read-only local MCP server.
 - Go to definition and find uses work inside the diff (⌘/Ctrl-click, Shift-click).
 - Needs Git installed. Installers are not code-signed yet, so macOS and Windows ask once on first open.
 - Install on macOS with Homebrew: `brew install hamedghaderi/tap/review`

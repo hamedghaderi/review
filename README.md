@@ -2,7 +2,7 @@
   <img src="build/icons/256x256.png" alt="Review app icon" width="112" height="112" />
   <h1>Review</h1>
   <p><strong>Code review on your own machine.</strong></p>
-  <p>A desktop app for Git branches and GitHub pull requests: comment on any line, publish when you're ready,<br />and add an AI reviewer with your own model, or none.</p>
+  <p>A desktop app for Git branches and GitHub pull requests: comment on any line, publish when you're ready,<br />and add an AI reviewer that reads the repository, checks its own findings and learns from your decisions.</p>
   <p>
     <a href="https://github.com/hamedghaderi/review/actions/workflows/ci.yml"><img src="https://github.com/hamedghaderi/review/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/hamedghaderi/review/releases/latest"><img src="https://img.shields.io/github/v/release/hamedghaderi/review?color=6d4aff" alt="Latest release" /></a>
@@ -33,10 +33,17 @@
 - **Branches and pull requests in one place.** Browse local branches, remotes and GitHub PRs, and press `⌘P` to jump anywhere.
 - **Reviews pinned to exact commits.** Each review compares from the merge base, so the diff doesn't move when someone pushes.
 - **Comments that stay local.** Nothing goes to GitHub until you publish. Comments land in your pending review, and you submit it.
-- **Bring your own AI, or none.** OpenAI, Anthropic, Gemini, OpenRouter, any OpenAI-compatible endpoint, or a local model in Ollama or LM Studio. Keys are encrypted with your system keychain.
-- **MCP tools.** AI reviewers can call your MCP servers for context the repository doesn't have, like the ticket behind a change.
-- **Findings that are checked, then summed up.** A second pass double-checks blocking findings, and the Conclusion steps back to judge the change as a whole.
-- **What's around the PR.** Stacked PRs, commits that landed on the base since it branched, and other open PRs changing the same files.
+
+### The AI reviewer
+
+Optional, and off until you use it. Sending a diff to a model is the easy part; this is what Review does around it.
+
+- **Reads past the diff.** Each run finds the code that calls or imports what a change touches, other code that writes the same table, stacked PRs, commits that landed on the base and other open PRs changing the same files. The reviewer can open any file to check a claim, and call your MCP servers for what the repository doesn't have, like the ticket behind a change.
+- **Checks its own findings.** A second pass tries to prove each blocking finding wrong, on another model when you have one. A quote has to match the lines it cites, CI results are read as evidence, and the Conclusion steps back to judge the change as a whole.
+- **Remembers your decisions.** Dismiss the same kind of finding a few times and Review drafts a note for later reviews. A `.review/` folder in the repository tells every review what a diff never shows.
+- **Fits how you work.** Open a PR from GitHub with a shortcut, publish to your pending review, open the PR in your editor, and let your coding agent read the findings through a read-only MCP server.
+- **Rates risk and keeps score.** Files that touch auth, money or migrations are read first. Outcomes shows what became of each model's findings, and merged PRs are followed for 30 days, so a merge score comes with how earlier changes like it did.
+- **Spends where it counts.** OpenAI, Anthropic, Gemini, OpenRouter, any OpenAI-compatible endpoint, or a local model in Ollama or LM Studio, with keys encrypted by your system keychain. A cheaper helper model does the reading, new commits re-review only what changed, and a budget applies when you set one.
 
 <table>
   <tr>
