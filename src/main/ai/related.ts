@@ -30,7 +30,7 @@ export interface RelatedResult {
 
 const MAX_USED = 60
 const MAX_DEFINED = 40
-const TOO_COMMON = 80 // matches across the repository; beyond this a name tells the reviewer nothing
+export const TOO_COMMON = 80 // matches across the repository; beyond this a name tells the reviewer nothing
 const DEFS_PER_NAME = 2
 const USES_PER_NAME = 6
 const DEF_LINES = 50
@@ -281,7 +281,7 @@ interface Written {
 }
 
 /** The tables and state fields the change's added lines write, keyed by what they are. */
-export function writtenTargets(sources: Array<FileSource>): Map<string, Written> {
+export function writtenTargets(sources: Array<FileSource>, max = MAX_WRITTEN): Map<string, Written> {
 	const out = new Map<string, Written>()
 	const add = (key: string, label: string, patterns: () => Array<string>, file: FileSource['file']): void => {
 		const w = out.get(key) ?? { label, patterns: patterns(), fileKeys: new Set(), dirs: [] }
@@ -308,7 +308,7 @@ export function writtenTargets(sources: Array<FileSource>): Map<string, Written>
 			}
 		}
 	}
-	return new Map([...out].slice(0, MAX_WRITTEN))
+	return new Map([...out].slice(0, max))
 }
 
 function fieldPatterns(f: string, t: string): Array<string> {
@@ -351,31 +351,14 @@ async function otherWriters(
 	notes: Array<string>,
 	signal?: AbortSignal,
 ): Promise<Array<RelatedSnippet>> {
-	const targets = writtenTargets(sources)
-	if (!targets.size) return []
-	const r = await grepCommit(
-		root,
-		headSha,
-		[...targets.values()].flatMap((w) => w.patterns),
-		{ maxBytes: GREP_LIMIT, timeoutMs: 30_000, signal },
-	)
+	const r = await findWriters(root, headSha, sources, MAX_WRITTEN, signal)
 	if (r.failed) {
 		notes.push(`Other writers of what the change writes could not be searched: ${r.failed}`)
 		return []
 	}
-	const changed = new Set(sources.flatMap((s) => [s.file.newPath, s.file.oldPath].filter((p): p is string => !!p)))
 	const out: Array<RelatedSnippet> = []
-	for (const w of targets.values()) {
-		const byFile = new Map<string, GrepHit>()
-		for (const h of r.hits) {
-			if (changed.has(h.path) || skipPath(h.path) || fileKind(h.path) !== 'code' || byFile.has(h.path)) continue
-			if (w.patterns.some((p) => h.text.includes(p))) byFile.set(h.path, h)
-		}
-		const near = (path: string): number => Math.max(...w.dirs.map((d) => sharedDirs(d, path)))
-		const picked = [...byFile.values()]
-			.sort((a, b) => near(b.path) - near(a.path) || a.path.localeCompare(b.path))
-			.slice(0, WRITERS_PER_TARGET)
-		for (const h of picked) {
+	for (const { written: w, hits } of r.writers) {
+		for (const h of hits.slice(0, WRITERS_PER_TARGET)) {
 			const lines = await read(h.path)
 			if (!lines) continue
 			const [start, end] = [Math.max(1, h.line - WRITE_CONTEXT), Math.min(lines.length, h.line + WRITE_CONTEXT)]
@@ -392,6 +375,36 @@ async function otherWriters(
 		}
 	}
 	return out
+}
+
+/** The search behind `otherWriters`: every other file that writes each target, one line per file, nearest folder first. */
+export async function findWriters(
+	root: string,
+	headSha: string,
+	sources: Array<FileSource>,
+	max: number,
+	signal?: AbortSignal,
+): Promise<{ writers: Array<{ written: Written; hits: Array<GrepHit> }>; truncated: boolean; failed: string | null }> {
+	const targets = writtenTargets(sources, max)
+	if (!targets.size) return { writers: [], truncated: false, failed: null }
+	const r = await grepCommit(
+		root,
+		headSha,
+		[...targets.values()].flatMap((w) => w.patterns),
+		{ maxBytes: GREP_LIMIT, timeoutMs: 30_000, signal },
+	)
+	const changed = new Set(sources.flatMap((s) => [s.file.newPath, s.file.oldPath].filter((p): p is string => !!p)))
+	const writers = [...targets.values()].map((w) => {
+		const byFile = new Map<string, GrepHit>()
+		for (const h of r.hits) {
+			if (changed.has(h.path) || skipPath(h.path) || fileKind(h.path) !== 'code' || byFile.has(h.path)) continue
+			if (w.patterns.some((p) => h.text.includes(p))) byFile.set(h.path, h)
+		}
+		const near = (path: string): number => Math.max(...w.dirs.map((d) => sharedDirs(d, path)))
+		const hits = [...byFile.values()].sort((a, b) => near(b.path) - near(a.path) || a.path.localeCompare(b.path))
+		return { written: w, hits }
+	})
+	return { writers, truncated: r.truncated, failed: r.failed }
 }
 
 /** How many leading folders a file shares with a folder ("app/Jobs/" and "app/Jobs/Sync/A.php" share 2). */

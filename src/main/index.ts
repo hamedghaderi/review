@@ -558,6 +558,7 @@ function registerIpc(): void {
 	handle(IPC.lookupImport, (cid: unknown, side: unknown, from: unknown, ref: unknown) =>
 		service.lookupImport(comparisonId(cid), side === 'old' ? 'old' : 'new', from === null ? null : repoPath(from), pyImportRef(ref)),
 	)
+	handle(IPC.loadReach, (cid: unknown) => service.loadReach(comparisonId(cid)))
 	handle(IPC.saveReview, (review: unknown) => service.saveReview(review))
 	handle(IPC.aiStart, (reviewId: unknown, scope: unknown, reviewer: unknown, overBudget: unknown) => {
 		const choice = reviewerChoice(reviewer)

@@ -31,7 +31,7 @@ const DEFINITIONS: Array<RegExp> = [
 ]
 
 // A line that is a comment: `// the function foo` or ` * class Foo` names a thing without defining it.
-const COMMENT = /^\s*(?:\/\/|\/\*|\*|#(?!include|define|if|else|endif|pragma)|--|<!--|"""|''')/
+export const COMMENT = /^\s*(?:\/\/|\/\*|\*|#(?!include|define|if|else|endif|pragma)|--|<!--|"""|''')/
 
 export const NOT_NAMES = new Set(
 	`if else for while do switch case catch try finally return throw new delete typeof instanceof in of with yield await async

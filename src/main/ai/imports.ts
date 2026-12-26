@@ -1,5 +1,5 @@
 import { posix } from 'node:path'
-import { grepCommit } from '../git.ts'
+import { grepCommit, type GrepHit } from '../git.ts'
 import { SKIP_DIRS, TEST_PATH } from '../../shared/changeSize.ts'
 import type { ContextFact, FileSource } from './context.ts'
 
@@ -39,12 +39,23 @@ interface Target {
 	old: boolean // a path the change removes (deleted, or renamed away)
 }
 
+export interface ImportTrace {
+	files: Array<FileImporters>
+	lines: Map<string, Map<string, GrepHit>> // changed file → each file that imports it → that import line
+	truncated: boolean
+}
+
 export async function findImporters(
 	root: string,
 	headSha: string,
 	sources: Array<FileSource>,
 	signal?: AbortSignal,
 ): Promise<Array<FileImporters>> {
+	return (await traceImports(root, headSha, sources, signal)).files
+}
+
+/** `findImporters`, with the line each import is on. */
+export async function traceImports(root: string, headSha: string, sources: Array<FileSource>, signal?: AbortSignal): Promise<ImportTrace> {
 	const targets: Array<Target> = []
 	for (const { file } of sources.slice(0, MAX_FILES)) {
 		if (file.newPath && CODE.test(file.newPath)) targets.push({ fileKey: file.key, path: file.newPath, old: false })
@@ -52,33 +63,40 @@ export async function findImporters(
 			targets.push({ fileKey: file.key, path: file.oldPath, old: true })
 	}
 	const words = [...new Set(targets.map((t) => moduleWord(t.path)).filter((w) => w.length >= 3))]
-	if (!words.length) return []
+	if (!words.length) return { files: [], lines: new Map(), truncated: false }
 	const r = await grepCommit(root, headSha, words, { word: true, maxBytes: GREP_LIMIT, timeoutMs: 30_000, signal })
 	if (r.failed) throw new Error(`git grep failed: ${r.failed}`)
-	const found = new Map<Target, Set<string>>(targets.map((t) => [t, new Set()]))
-	for (const { path: importer, text } of r.hits) {
+	const found = new Map<Target, Map<string, GrepHit>>(targets.map((t) => [t, new Map()]))
+	for (const hit of r.hits) {
+		const { path: importer, text } = hit
 		if (text.length > 400 || !IMPORT_LINE.test(text)) continue
 		if (SKIP_DIRS.test(importer)) continue
 		const specs = importSpecs(text)
 		if (!specs.length) continue
 		for (const t of targets) {
 			if (importer === t.path) continue
-			if (specs.some((s) => resolves(importer, s, t.path))) found.get(t)!.add(importer)
+			if (!found.get(t)!.has(importer) && specs.some((s) => resolves(importer, s, t.path))) found.get(t)!.set(importer, hit)
 		}
 	}
 	const out: Array<FileImporters> = []
 	for (const t of targets) {
 		if (t.old) continue
-		const all = [...found.get(t)!].sort()
-		const stale = targets.filter((x) => x.old && x.fileKey === t.fileKey).flatMap((x) => [...found.get(x)!].filter((p) => !all.includes(p)))
+		const all = [...found.get(t)!.keys()].sort()
+		const stale = targets
+			.filter((x) => x.old && x.fileKey === t.fileKey)
+			.flatMap((x) => [...found.get(x)!.keys()].filter((p) => !all.includes(p)))
 		out.push(entry(t.fileKey, t.path, all, stale))
 	}
 	// Deleted files: only the importers of the path that is gone.
 	for (const t of targets) {
 		if (!t.old || out.some((o) => o.fileKey === t.fileKey)) continue
-		out.push(entry(t.fileKey, t.path, [], [...found.get(t)!].sort()))
+		out.push(entry(t.fileKey, t.path, [], [...found.get(t)!.keys()].sort()))
 	}
-	return out.filter((o) => o.importers.length || o.tests.length || o.stale.length)
+	const lines: ImportTrace['lines'] = new Map()
+	// Old paths first, so a file that imports both shows its import of the current one.
+	for (const t of [...targets].sort((a, b) => Number(b.old) - Number(a.old)))
+		lines.set(t.fileKey, new Map([...(lines.get(t.fileKey) ?? []), ...found.get(t)!]))
+	return { files: out.filter((o) => o.importers.length || o.tests.length || o.stale.length), lines, truncated: r.truncated }
 }
 
 function entry(fileKey: string, path: string, all: Array<string>, stale: Array<string>): FileImporters {

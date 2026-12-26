@@ -80,6 +80,11 @@ export function isManagedClone(path: string): boolean {
 	return false
 }
 
+/** Whether a clone downloads file contents when they are first read: the app's own, or one you made with `--filter`. */
+export async function isPartialClone(root: string): Promise<boolean> {
+	return (await git(root, ['config', '--get-regexp', '^remote\\..*\\.(promisor|partialclonefilter)$'])).code === 0
+}
+
 function envFor(cwd: string, appClone: boolean): NodeJS.ProcessEnv {
 	const header = appClone || isManagedClone(cwd) ? (managed?.header() ?? null) : null
 	if (!header) return env

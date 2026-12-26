@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Disagreement } from './Disagreement.tsx'
 import type {
+	FileReach,
 	Anchor,
 	BotThreadCheck,
 	ChangedFile,
@@ -19,7 +20,7 @@ import { CommentCard, Composer, DraftStub, QuestionCard, type PostedState } from
 import { FindingAskSection } from './FindingAsk.tsx'
 import { ThreadCard, type DraftFn, type ReplyFn } from './Discussion.tsx'
 import type { SuggestHandlers } from './suggestions.ts'
-import { useSymbolLinks, isMod, type SymbolRequest } from './SymbolNav.tsx'
+import { reachFact, useSymbolLinks, isMod, type SymbolRequest } from './SymbolNav.tsx'
 import { describeHiddenChars, hiddenInHunks } from '../../shared/hiddenChars.ts'
 import { CodeText } from './CodeText.tsx'
 import { scrollBehavior } from './motion.ts'
@@ -110,6 +111,10 @@ interface Props {
 	mine?: MyLastReview | null // your last review on the PR, to mark the replies since
 	botChecks?: ReadonlyMap<string, BotThreadCheck> // the newest run's checks of bot threads, by thread id
 	onLookup(r: SymbolRequest): void // ⌘/Ctrl-click on a name
+	// What the file reaches outside itself: null while searching and when it reaches nothing; absent in a commit's view.
+	reach?: FileReach | null
+	reachOpen?: boolean
+	onReach?(at: { x: number; y: number } | null): void // opens the list there, or closes it
 	placeRef: React.RefObject<(() => number) | null> // reads the scroll position, for back and forward
 }
 
@@ -909,6 +914,7 @@ export function DiffView(p: Props) {
 			<div className="state">Loading file…</div>
 		)
 
+	const reach = p.reach && reachFact(p.reach)
 	const pathLabel =
 		file.oldPath && file.newPath && file.oldPath !== file.newPath ? `${file.oldPath} → ${file.newPath}` : (file.newPath ?? file.oldPath)
 	const shownPath = (file.newPath ?? file.oldPath) as string
@@ -1072,6 +1078,23 @@ export function DiffView(p: Props) {
 								↓
 							</button>
 						</span>
+					)}
+					{reach && (
+						<button
+							className={`fh-reach${reach.warn ? ' warn' : ''}`}
+							aria-haspopup="dialog"
+							aria-expanded={!!p.reachOpen}
+							title="What this file reaches: who uses it, imports it or writes the same data"
+							onMouseDown={(e) => {
+								if (p.reachOpen) e.stopPropagation() // else the list closes on this press and the click opens it again
+							}}
+							onClick={(e) => {
+								const box = e.currentTarget.getBoundingClientRect()
+								p.onReach?.(p.reachOpen ? null : { x: box.left, y: box.bottom - 8 })
+							}}
+						>
+							{reach.text}
+						</button>
 					)}
 					<span className="spacer" />
 					{p.place && (

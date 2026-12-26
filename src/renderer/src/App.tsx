@@ -14,6 +14,7 @@ import { announce, runAnnouncement } from './announce.ts'
 import { leftReview, withRun, type RunElsewhere } from './runsElsewhere.ts'
 import { ago } from './branches.ts'
 import type {
+	FileReach,
 	AiRun,
 	AutoReviewRecord,
 	AutoRound,
@@ -99,7 +100,7 @@ import { DiffView, type RevealRequest } from './DiffView.tsx'
 import { FileTree } from './FileTree.tsx'
 import { FileView, type OutsideFile } from './FileView.tsx'
 import type { RefTarget } from './RefText.tsx'
-import { byProximity, SymbolPopover, type SymbolPop, type SymbolRequest } from './SymbolNav.tsx'
+import { ReachPopover, byProximity, SymbolPopover, type SymbolPop, type SymbolRequest } from './SymbolNav.tsx'
 import * as ops from './reviewOps.ts'
 import { Splitter, usePanelWidth } from './Splitter.tsx'
 import { buildTree, displayPath, flatten } from './tree.ts'
@@ -1714,9 +1715,26 @@ export function App() {
 	const placeRef = useRef<(() => number) | null>(null)
 	const history = useRef<{ back: Array<Place>; forward: Array<Place> }>({ back: [], forward: [] })
 	const lookupGen = useRef(0)
+	// What each changed file reaches (issue #466), once per snapshot. A partial clone answers null until a run on this
+	// commit has read every file, so it is asked again after one.
+	const [reach, setReach] = useState<{ reviewId: string; value: Record<string, FileReach> } | null>(null)
+	const [reachAt, setReachAt] = useState<{ fileKey: string; x: number; y: number } | null>(null)
+	const searched = aiRuns.some((r) => r.status !== 'running' && r.headSha === comparison?.headSha && r.coverage.related)
+	useEffect(() => {
+		if (!comparison) return
+		const id = comparison.id
+		void window.review.loadReach(id).then((r) => {
+			// Shown nowhere when it fails: an empty header doesn't claim the file reaches nothing.
+			if (!r.ok) return console.warn('What the change reaches could not be searched:', r.error.message)
+			if (r.value && comparisonIdRef.current === id) setReach({ reviewId: id, value: r.value })
+		})
+	}, [comparison?.id, searched]) // eslint-disable-line react-hooks/exhaustive-deps
+	const fileReach = (reach && reach.reviewId === comparison?.id && selected && reach.value[selected]) || null
+	const closeReach = useCallback(() => setReachAt(null), [])
 	useEffect(() => {
 		setOutside(null)
 		setSymbolPop(null)
+		setReachAt(null)
 		history.current = { back: [], forward: [] }
 	}, [comparison?.id])
 	const here = (): Place | null => {
@@ -1746,6 +1764,7 @@ export function App() {
 	const jumpTo = (hit: SymbolHit, side: Side, whole = false): void => {
 		if (!comparison) return
 		setSymbolPop(null)
+		setReachAt(null)
 		const cur = here()
 		if (cur) history.current = { back: [...history.current.back.slice(-99), cur], forward: [] }
 		if (!hit.fileKey) return setOutside({ path: hit.path, side, line: whole ? null : hit.line, scrollTop: null, nonce: Date.now() })
@@ -3051,6 +3070,9 @@ export function App() {
 														onReply={comparison.pr ? replyToThread : undefined}
 														suggest={suggest}
 														onLookup={(r) => void lookup(r)}
+														reach={fileReach}
+														reachOpen={reachAt?.fileKey === file.key}
+														onReach={(at) => setReachAt(at && { fileKey: file.key, ...at })}
 														placeRef={placeRef}
 													/>
 												) : (
@@ -3385,6 +3407,16 @@ export function App() {
 					/>
 				)}
 				{symbolPop && <SymbolPopover pop={symbolPop} onPick={jumpTo} onFindUses={(r) => void lookup(r)} onClose={closeSymbolPop} />}
+				{reachAt && fileReach && reachAt.fileKey === selected && !outside && (
+					<ReachPopover
+						name={selected.slice(selected.lastIndexOf('/') + 1)}
+						reach={fileReach}
+						x={reachAt.x}
+						y={reachAt.y}
+						onPick={jumpTo}
+						onClose={closeReach}
+					/>
+				)}
 				{paletteOpen && session && (
 					<QuickOpen
 						repo={repo ?? session.repo}

@@ -115,6 +115,22 @@ To follow a path through a change (which function calls which, who else uses the
 
 Limits: it is a text match, not a language server. A name can be a different thing with the same name, so a common name can list several definitions, and a use can be of another thing called the same. Definitions are recognised by the common forms of JS/TS, Python, Go, Rust, Java, Kotlin, C#, PHP and Ruby (functions, methods, classes, types, `const x = () =>`), the same patterns the AI reviewer's related code uses; anything else is not found. Only source files are searched, and vendored, built and generated folders (`node_modules`, `vendor`, `dist`, `build` and similar), lock files and lines over 400 characters are skipped. At most 50 definitions and 300 uses are listed.
 
+## What a changed file reaches
+
+The second row of the file header says what the open file reaches outside itself, such as **Reaches 12 files · 3 tests**. Click it for the list; a place opens the way a find uses result does, and `⌘[` brings you back. Nothing shows for a file that reaches nothing.
+
+The files counted are the ones that:
+
+- use a function, class or type whose definition line the change edits or removes, and import the changed file,
+- import the changed file, whatever it changed, or
+- write the same database table or status field. These are listed as **Other writers found**, because only common forms of a write are recognised.
+
+When the change removes a name or a path that is still used, the header says so instead, for example **2 files still use what this removes**. A name that moved to another file isn't reported. If only files with no import of this one use the name, it says **A removed name may still be used**.
+
+Uses in files that don't import the changed one are under **Same name, not linked** and aren't counted. A file that gets the name through an index file that re-exports it lands there too.
+
+The search runs once when a review opens, on the head commit, and needs no AI. It covers the first 200 changed files. In a clone that downloads file contents when they are read, which includes every clone the app made, it waits until an AI review with related code has run on the same commit.
+
 ## Existing discussion on GitHub
 
 PR reviews show what has already been said on the pull request, so you and the AI don't raise a point that was discussed or resolved already. It only reads from GitHub: nothing is posted, replied to or resolved from here, and existing comments never go into what **Publish** sends.
