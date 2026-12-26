@@ -242,6 +242,52 @@ test('merge score track record: the head that merged is followed 30 days on its 
 	assert.equal(asked.length, 2)
 })
 
+test('merge score track record: lines followed before GitHub lists the merge are unknown, then followed again', async () => {
+	const w = world()
+	const before = w.run('rev-parse', 'main~1')
+	const fix = w.commit({ 'f.txt': lines(10, { 5: 'fixed' }) }, 'Fix line 5')
+	let tip = before
+	const mergedAt = '2026-10-01T00:00:00Z'
+	const detail = { state: 'merged', mergedAt, mergeCommit: w.merge, baseRef: 'main', headSha: w.head, title: PR.title } as PrDetail
+	const gh = {
+		status: () => ({ state: 'connected', login: 'me' }),
+		detail: async () => detail,
+		branchTipAt: async () => tip,
+	} as unknown as GitHubService
+	const store = ReviewStore.in(mkdtempSync(join(tmpdir(), 'after-store-')))
+	await store.load()
+	const finding = { id: 'f5', anchor: { side: 'new', newPath: 'f.txt', startLine: 5, endLine: 5 }, title: 'f5', category: 'bug' }
+	await store.update((d) => {
+		d.repos.r = {
+			repoId: 'r',
+			root: w.dir,
+			selectedBase: null,
+			activeReviewId: null,
+			reviews: {
+				rev: {
+					id: 'rev',
+					repoId: 'r',
+					baseSha: before,
+					headSha: w.head,
+					updatedAt: mergedAt,
+					pr: { ...PR },
+					mergeSeen: { head: w.head, data: 82, final: null, at: mergedAt },
+				} as unknown as Review,
+			},
+			aiRuns: { rev: [{ id: 'run', fixture: false, findings: [finding] } as unknown as AiRun] },
+		}
+	})
+	const svc = new ReviewService(store, gh)
+	const states = async (now: string) => {
+		await svc.followMerged(null, new Date(now))
+		const m = store.read().repos.r.merged!['7']!
+		return [m.findings.f5.state, m.outcome!.lines['f.txt:5-5'].state]
+	}
+	assert.deepEqual(await states('2026-10-01T00:01:00Z'), ['unknown', 'unknown'])
+	tip = fix
+	assert.deepEqual(await states('2026-10-02T00:00:00Z'), ['changed', 'changed'])
+})
+
 test('merge score track record: a score seen on an earlier head is not held against what merged', async () => {
 	const w = world()
 	const detail = {

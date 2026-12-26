@@ -229,9 +229,20 @@ export function recordText(r: TrackRecord): string {
 	return `Of ${r.followed} merged pull requests ${where} that scored ${band}, ${needed} needed a fix within 30 days (${pct(needed / r.followed)}, likely ${pct(r.range[0])}–${pct(r.range[1])})${kinds ? `: ${kinds}` : ''}.${minor}`
 }
 
-/** Every merged pull request's outcome kept in these repositories. */
-export function mergeOutcomes(repos: Array<{ merged?: Record<string, { outcome?: MergeOutcome | null } | null> }>): Array<MergeOutcome> {
-	return repos.flatMap((r) => Object.values(r.merged ?? {}).flatMap((m) => (m?.outcome ? [m.outcome] : [])))
+/**
+ * The merged pull requests' outcomes that say something about the score. Left out: a score saved after the merge
+ * (it may already know what happened), and one none of whose lines could be followed, which isn't the same as no fixes.
+ */
+export function mergeOutcomes(
+	repos: Array<{ merged?: Record<string, { mergedAt: string; outcome?: MergeOutcome | null } | null> }>,
+): Array<MergeOutcome> {
+	return repos.flatMap((r) =>
+		Object.values(r.merged ?? {}).flatMap((m) => {
+			const o = m?.outcome
+			if (!o || Date.parse(o.score.at) > Date.parse(m.mergedAt)) return []
+			return Object.values(o.lines).some((l) => l.state !== 'unknown') ? [o] : []
+		}),
+	)
 }
 
 /** Settled pull requests, with their deductions, before the starting guesses are tuned; and how many must have needed a fix. */
