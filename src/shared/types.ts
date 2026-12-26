@@ -606,6 +606,24 @@ export interface SymbolLookup {
 	truncated: boolean // more matches than are listed
 }
 
+/**
+ * What a changed file reaches outside itself, by text search at the head commit (issue #466). Counts are of files and
+ * cover everything found; the lists stop at a limit.
+ */
+export interface FileReach {
+	files: number // code files that use what it redefines, import it, or write what it writes
+	tests: number // test files that do
+	broken: number // of all those, files that use a name or import a path the change removes
+	maybeBroken: boolean // a removed name is still used, but no import links those uses to this file
+	groups: Record<ReachGroup, Array<SymbolHit>>
+	writes: Array<string> // what the other writers write, e.g. "the orders table"
+	truncated: boolean // the search stopped early, so there may be more
+	cut: boolean // more places than are listed
+	skipped: Array<string> // names used in too many places to list
+}
+
+export type ReachGroup = 'broken' | 'uses' | 'importers' | 'tests' | 'writers' | 'sameName'
+
 /** A module a Python import names, up to the clicked part: `from ..a.b import c` is level 2, parts a, b (and c). */
 export interface PyImportRef {
 	level: number // leading dots: 0 is absolute, 1 the clicked file's package, 2 its parent…
@@ -2839,6 +2857,7 @@ export const IPC = {
 	filesAtHead: 'diff:files-at-head',
 	lookupSymbol: 'diff:lookup-symbol',
 	lookupImport: 'diff:lookup-import',
+	loadReach: 'diff:reach',
 	saveReview: 'review:save',
 	aiSettings: 'ai:settings',
 	aiSettingsChanged: 'ai:settings-changed',
@@ -3112,6 +3131,8 @@ export interface ReviewApi {
 		line: number | null,
 	): Promise<Result<SymbolLookup>>
 	lookupImport(comparisonId: string, side: Side, from: string | null, ref: PyImportRef): Promise<Result<SymbolLookup>>
+	/** What each changed file reaches, by file key; files that reach nothing are absent. Null: not searched yet (a partial clone before its first run). */
+	loadReach(comparisonId: string): Promise<Result<Record<string, FileReach> | null>>
 	saveReview(review: Review): Promise<Result<{ savedAt: string }>>
 	getAiSettings(): Promise<Result<AiSettingsView>>
 	onAiSettingsChanged(handler: (view: AiSettingsView) => void): () => void

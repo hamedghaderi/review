@@ -121,6 +121,7 @@ const api: ReviewApi = {
 	lookupSymbol: (comparisonId, name, side, kind, from, line) =>
 		ipcRenderer.invoke(IPC.lookupSymbol, comparisonId, name, side, kind, from, line),
 	lookupImport: (comparisonId, side, from, ref) => ipcRenderer.invoke(IPC.lookupImport, comparisonId, side, from, ref),
+	loadReach: (comparisonId) => ipcRenderer.invoke(IPC.loadReach, comparisonId),
 	saveReview: (review) => ipcRenderer.invoke(IPC.saveReview, review),
 	getAiSettings: () => ipcRenderer.invoke(IPC.aiSettings),
 	onAiSettingsChanged: (handler) => {

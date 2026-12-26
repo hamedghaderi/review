@@ -1116,6 +1116,42 @@ input[type='checkbox']:disabled {
 	padding-left: 0;
 	border-left: 0;
 }
+/* What the file reaches: a plain fact that opens the list, marked when something it removes is still used. */
+.fh-reach {
+	flex: 0 100 auto; /* gives way before the counters do */
+	min-width: 0;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--text-2);
+	font: inherit;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+.fh-reach:hover,
+.fh-reach[aria-expanded='true'] {
+	background: var(--hover);
+	color: var(--text);
+}
+.fh-reach.warn {
+	background: var(--warn-bg);
+	color: var(--warn-fg);
+}
+.reach-group + .reach-group {
+	margin-top: 6px;
+	border-top: 1px solid var(--border);
+}
+.reach-group > h3 {
+	margin: 0;
+	padding: 8px 12px 0;
+	font-weight: 600;
+}
+.reach-group > h3.warn {
+	color: var(--warn-fg);
+}
 /* A narrow pane keeps the buttons as icons. */
 @container (max-width: 620px) {
 	.fh-label {

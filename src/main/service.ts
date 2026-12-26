@@ -70,6 +70,8 @@ import type {
 	ReviewTarget,
 	SearchSlot,
 	Side,
+	FileReach,
+	SymbolHit,
 	SymbolKind,
 	StackedBase,
 	SymbolLookup,
@@ -122,6 +124,7 @@ import {
 	findRoot,
 	isAncestor,
 	isManagedClone,
+	isPartialClone,
 	setAppCloneRoots,
 	mergeBase,
 	ObjectUnavailable,
@@ -156,6 +159,7 @@ import { parsePatch, pickSection } from './patch.ts'
 import { Publisher } from './publish.ts'
 import { carryComments } from './carry.ts'
 import { discussionOf, placeThreads } from './discussion.ts'
+import { findReach } from './ai/reach.ts'
 import { findRelated } from './ai/related.ts'
 import { findImporters } from './ai/imports.ts'
 import { MAX_EXAMPLE_CHARS } from './ai/reproduce.ts'
@@ -2323,16 +2327,22 @@ export class ReviewService {
 		const data = this.loaded(comparisonId)
 		const c = data.comparison
 		const found = await findSymbol(data.root, side === 'old' ? c.baseSha : c.headSha, name, side, kind, from)
+		await this.markChanged(c, side, [...found.hits, ...(found.others ?? [])])
+		return found
+	}
+
+	/** Fills in which hits are in changed files, and on lines the change added (head) or removed (base). */
+	private async markChanged(c: Comparison, side: Side, hits: Array<SymbolHit>): Promise<void> {
 		const byPath = new Map(
 			c.files.flatMap((f) => ((side === 'old' ? f.oldPath : f.newPath) ? [[(side === 'old' ? f.oldPath : f.newPath)!, f]] : [])),
 		)
 		const changed = new Map<string, Set<number>>() // file key → the lines it added (head) or removed (base)
-		for (const h of [...found.hits, ...(found.others ?? [])]) {
+		for (const h of hits) {
 			const f = byPath.get(h.path)
 			if (!f) continue
 			h.fileKey = f.key
 			if (!changed.has(f.key)) {
-				const p = await this.loadPatch(comparisonId, f.key, false).catch(() => null)
+				const p = await this.loadPatch(c.id, f.key, false).catch(() => null)
 				const lines = p?.kind === 'text' ? p.hunks.flatMap((x) => x.lines) : []
 				changed.set(
 					f.key,
@@ -2341,7 +2351,41 @@ export class ReviewService {
 			}
 			h.inDiff = changed.get(f.key)!.has(h.line)
 		}
-		return found
+	}
+
+	private reach = new WeakMap<ComparisonData, Promise<Record<string, FileReach>>>()
+
+	/** What each changed file reaches (issue #466), searched once per loaded comparison. */
+	async loadReach(comparisonId: string): Promise<Record<string, FileReach> | null> {
+		const data = this.loaded(comparisonId)
+		const c = data.comparison
+		// A partial clone (every app clone is one) downloads file contents as they are read, and this search reads every
+		// file. A run on this commit has already done that, so wait for one.
+		if (await isPartialClone(data.root)) {
+			const runs = this.store.read().repos[c.repoId]?.aiRuns[comparisonId] ?? []
+			if (!runs.some((r) => r.headSha === c.headSha && r.coverage.related)) return null
+		}
+		let p = this.reach.get(data)
+		if (!p) {
+			p = this.searchReach(data)
+			p.catch(() => this.reach.delete(data))
+			this.reach.set(data, p)
+		}
+		return p
+	}
+
+	private async searchReach(data: ComparisonData): Promise<Record<string, FileReach>> {
+		const c = data.comparison
+		const sources: Array<FileSource> = []
+		// shortcut: only the first 200 changed files, as the import trace; raise both if larger changes need it.
+		for (const file of c.files.slice(0, 200)) sources.push({ file, patch: await this.loadPatch(c.id, file.key, false), fullText: null })
+		const out = await findReach(data.root, c.headSha, sources)
+		await this.markChanged(
+			c,
+			'new',
+			Object.values(out).flatMap((r) => Object.values(r.groups).flat()),
+		)
+		return out
 	}
 
 	/**
