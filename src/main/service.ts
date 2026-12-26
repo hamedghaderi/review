@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstat, readdir, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type {
+	AfterMergeResult,
 	NoteCheck,
 	NoteSuggestion,
 	NoteSuggestionAction,
@@ -1989,8 +1990,9 @@ export class ReviewService {
 						reviews.find((r) => r.headSha === d.headSha) ?? [...reviews].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
 					const info = this.repos.get(s.repoId) ?? (await readRepo(s.root))
 					await ensureCommits(s.root, fetchRemote(info, [repo]), [review.headSha, d.mergeCommit, tip])
-					// Reverted, changed and unknown are settled; untouched lines are followed again.
-					const settled = Object.fromEntries(Object.entries(known?.findings ?? {}).filter(([, r]) => r.state !== 'untouched'))
+					// Reverted and changed are settled. Untouched lines are followed again, and so are unknown ones: right after a
+					// merge, GitHub may not list its commit yet.
+					const settled = settledLines(known?.findings)
 					const targets: Array<FollowTarget> = []
 					for (const run of s.aiRuns[review.id] ?? []) {
 						if (run.fixture) continue
@@ -2069,8 +2071,8 @@ export class ReviewService {
 
 	/**
 	 * A merged pull request's own lines over the 30 days after it merged, against the merge score seen for the head that
-	 * merged (issue #328). Null when no score was seen for that head. Lines that changed are settled; untouched ones are
-	 * followed again until the window passes. Each new commit that changed them is judged; unjudged ones are asked again.
+	 * merged (issue #328). Null when no score was seen for that head. Lines that changed are settled; untouched and unknown
+	 * ones are followed again until the window passes. Each new commit that changed them is judged; unjudged ones are asked again.
 	 */
 	private async followOutcome(
 		root: string,
@@ -2092,7 +2094,7 @@ export class ReviewService {
 			if (!tip) throw new AppFail('github-failed', `GitHub lists no commit on ${baseRef} by ${until}.`)
 			const info = this.repos.get(review.repoId) ?? (await readRepo(root))
 			await ensureCommits(root, fetchRemote(info, [pr.repo]), [review.baseSha, tip])
-			const settled = Object.fromEntries(Object.entries(outcome.lines).filter(([, r]) => r.state !== 'untouched'))
+			const settled = settledLines(outcome.lines)
 			const targets = (await addedRanges(root, review.baseSha, review.headSha)).filter((t) => !settled[t.id])
 			const lines = { ...settled, ...Object.fromEntries(await followAfterMerge(root, review.headSha, pr, tip, targets)) }
 			const fixes = [...outcome.fixes]
@@ -3638,6 +3640,11 @@ export function mapping(repo: RepoInfo, chosen: string | null): GitHubMapping {
 		selected: valid || pick('upstream') || pick('origin') || candidates[0]?.repo || null,
 		chosen: !!valid,
 	}
+}
+
+/** What later commits settled for good; untouched and unknown lines are followed again. */
+function settledLines(lines: Record<string, AfterMergeResult> = {}): Record<string, AfterMergeResult> {
+	return Object.fromEntries(Object.entries(lines).filter(([, r]) => r.state === 'changed' || r.state === 'reverted'))
 }
 
 /** Fetches from a configured remote for this GitHub repository (so the user's own Git credentials apply), else from its HTTPS URL. */

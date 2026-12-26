@@ -4,6 +4,7 @@ import {
 	bandOf,
 	dataScore,
 	finalScore,
+	mergeOutcomes,
 	mergeScoreOutcomes,
 	ranksRight,
 	recordText,
@@ -113,6 +114,23 @@ test('the worst fix decides; nothing that was a fix is "none"; unfinished or unj
 	assert.equal(worstFix(outcome(80, ['revert'])), 'blocking')
 	assert.equal(worstFix(outcome(80, ['minor', null])), null, 'a change not judged yet')
 	assert.equal(worstFix(outcome(80, [], false)), null, 'the 30 days have not passed')
+})
+
+test('only outcomes that say something count: not a score saved after the merge, nor one with no line followed', () => {
+	const line = (state: 'untouched' | 'unknown') => ({ state, commit: null, reason: null })
+	const kept = { ...outcome(90, []), lines: { a: line('untouched') } } // its score is from 2026-11-01T00:00:00Z
+	const partly = { ...outcome(80, []), lines: { a: line('unknown'), b: line('untouched') } }
+	const lost = { ...outcome(20, []), lines: { a: line('unknown') } }
+	const at = (mergedAt: string, o: MergeOutcome | null) => ({ mergedAt, outcome: o })
+	const merged = {
+		1: at('2026-11-02T00:00:00Z', kept),
+		2: at('2026-11-02T00:00:00Z', partly),
+		3: at('2026-11-02T00:00:00Z', lost),
+		4: at('2026-10-31T00:00:00Z', kept),
+		5: at('2026-11-02T00:00:00Z', null),
+		6: null,
+	}
+	assert.deepEqual(mergeOutcomes([{ merged }, {}]), [kept, partly])
 })
 
 test('bands are tens, with 100 in the top one', () => {
