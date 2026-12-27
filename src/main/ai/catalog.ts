@@ -1,12 +1,13 @@
 import type { EndpointPreset, ModelPrice, ProviderDescriptor, ProviderKind } from '../../shared/types.ts'
 
 /**
- * Maintained list of models offered before discovery succeeds, or where discovery is unavailable. Entries are
+ * Maintained list of models offered before discovery succeeds, or where discovery is unavailable. Claude Code and Codex
+ * are not in it: their models are always the ones the installed CLI lists for the login. Entries are
  * suggestions only: they are labelled "Catalog" in the UI until the provider's model list confirms account access.
  * Prices are list prices in US dollars per million tokens at the standard tier, for prompts under the long-context
  * threshold, as published on CATALOG_UPDATED; they are shown as estimates. Update CATALOG_UPDATED when this list changes.
  */
-export const CATALOG_UPDATED = '2026-11-18'
+export const CATALOG_UPDATED = '2026-12-27'
 
 export interface CatalogModel {
 	id: string
@@ -14,7 +15,6 @@ export interface CatalogModel {
 	contextWindow: number
 	maxOutputTokens: number
 	price: ModelPrice | null
-	efforts?: Array<string> // a CLI model that takes fewer effort levels than its CLI does; absent: all of them
 }
 
 const price = (input: number, cachedInput: number, output: number, cacheWrite: number | null = null): ModelPrice => ({
@@ -26,6 +26,10 @@ const price = (input: number, cachedInput: number, output: number, cacheWrite: n
 
 export const MODEL_CATALOG: Partial<Record<ProviderKind, Array<CatalogModel>>> = {
 	openai: [
+		{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, price: price(2, 0.1, 10, 2.5) },
+		{ id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', contextWindow: 1_050_000, maxOutputTokens: 128_000, price: price(8, 0.4, 40, 10) },
+		{ id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', contextWindow: 1_050_000, maxOutputTokens: 128_000, price: price(8, 0.4, 40, 10) },
+		{ id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', contextWindow: 1_050_000, maxOutputTokens: 128_000, price: price(1, 0.05, 5, 1.25) },
 		{ id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, price: price(2, 0.1, 10, 2.5) },
 		{ id: 'gpt-6-astra', label: 'GPT-6 Astra', contextWindow: 1_050_000, maxOutputTokens: 128_000, price: price(10, 1, 50, 12.5) },
 		{ id: 'gpt-6-luna', label: 'GPT-6 Luna', contextWindow: 400_000, maxOutputTokens: 128_000, price: price(0.1, 0.01, 0.5, 0.125) },
@@ -45,7 +49,15 @@ export const MODEL_CATALOG: Partial<Record<ProviderKind, Array<CatalogModel>>> =
 			maxOutputTokens: 128_000,
 			price: price(10, 0.25, 50, 12.5),
 		},
+		{ id: 'claude-opus-5-6', label: 'Claude Opus 5.6', contextWindow: 1_000_000, maxOutputTokens: 128_000, price: price(4, 0.2, 20, 5) },
 		{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5', contextWindow: 1_000_000, maxOutputTokens: 128_000, price: price(4, 0.2, 20, 5) },
+		{
+			id: 'claude-sonnet-5-6',
+			label: 'Claude Sonnet 5.6',
+			contextWindow: 1_000_000,
+			maxOutputTokens: 128_000,
+			price: price(2, 0.1, 10, 2.5),
+		},
 		{
 			id: 'claude-sonnet-5-5',
 			label: 'Claude Sonnet 5.5',
@@ -83,32 +95,6 @@ export const MODEL_CATALOG: Partial<Record<ProviderKind, Array<CatalogModel>>> =
 			contextWindow: 1_048_576,
 			maxOutputTokens: 65_536,
 			price: price(0.3, 0.03, 2.5),
-		},
-	],
-	// The models Claude Code offers on a Claude plan. No price: it counts against the plan's limits, not per token.
-	'claude-code': [
-		{ id: 'claude-fable-5-2', label: 'Claude Fable 5.2', contextWindow: 1_000_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'claude-fable-5-1', label: 'Claude Fable 5.1', contextWindow: 1_000_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5', contextWindow: 1_000_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', contextWindow: 1_000_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', contextWindow: 1_000_000, maxOutputTokens: 128_000, price: null },
-	],
-	// The models Codex offers with a ChatGPT login, from its own model list (2026-11-18, Codex 0.170.0). No price, as for Claude Code.
-	codex: [
-		{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', contextWindow: 500_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', contextWindow: 272_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', contextWindow: 500_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', contextWindow: 500_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'gpt-6-sol', label: 'GPT-6 Sol', contextWindow: 272_000, maxOutputTokens: 128_000, price: null },
-		{ id: 'gpt-6-astra', label: 'GPT-6 Astra', contextWindow: 272_000, maxOutputTokens: 128_000, price: null },
-		// No "ultra": Codex accepts it for Luna without a word and runs some other effort.
-		{
-			id: 'gpt-6-luna',
-			label: 'GPT-6 Luna',
-			contextWindow: 272_000,
-			maxOutputTokens: 128_000,
-			price: null,
-			efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
 		},
 	],
 	fixture: [{ id: 'fixture-v1', label: 'Fixture v1', contextWindow: 200_000, maxOutputTokens: 32_000, price: price(0, 0, 0) }],

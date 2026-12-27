@@ -63,6 +63,7 @@ interface StoredModel {
 	probe: ModelProbe | null
 	price?: ModelPrice | null // reported by the provider's model list
 	root?: string | null // the model a gateway routes it to
+	efforts?: Array<string> // the effort levels a CLI says it takes; absent: all of the CLI's
 }
 
 interface StoredConnection {
@@ -428,7 +429,7 @@ export class ConnectionService {
 		if (conn.models.some((m) => m.id === modelId)) return
 		// A CLI model at another effort ("gpt-6-sol-high") is named after the model it runs: "GPT-6 Sol · high".
 		const variant = cliVariant(conn.kind, modelId)
-		const base = variant.effort ? MODEL_CATALOG[conn.kind]?.find((m) => m.id === variant.model) : undefined
+		const base = variant.effort ? conn.models.find((m) => m.id === variant.model) : undefined
 		if (variant.effort && base?.efforts && !base.efforts.includes(variant.effort))
 			throw new AppFail(
 				'invalid-input',
@@ -687,8 +688,8 @@ export class ConnectionService {
 	private modelLimits(conn: StoredConnection, modelId: string): ModelLimits {
 		const stored = conn.models.find((m) => m.id === modelId)
 		// A CLI model at another effort has the limits of the model it runs.
-		const catalogId = cliVariant(conn.kind, modelId).model
-		const cat = MODEL_CATALOG[conn.kind]?.find((m) => m.id === catalogId)
+		const baseId = cliVariant(conn.kind, modelId).model
+		const cat = conn.models.find((m) => m.id === baseId) ?? MODEL_CATALOG[conn.kind]?.find((m) => m.id === baseId)
 		const contextWindow = conn.contextWindow ?? stored?.contextWindow ?? cat?.contextWindow ?? FALLBACK_LIMITS.contextWindow
 		const maxOutputTokens =
 			stored?.maxOutputTokens ?? cat?.maxOutputTokens ?? Math.min(FALLBACK_LIMITS.maxOutputTokens, Math.floor(contextWindow / 4))
@@ -745,30 +746,24 @@ export class ConnectionService {
 
 	/** Discovered and manual models, plus catalog entries not confirmed by discovery. */
 	private models(c: StoredConnection, verified: boolean): Array<ModelView> {
-		const cli = descriptor(c.kind).cli
-		const catalog = MODEL_CATALOG[c.kind] ?? []
-		// A CLI's "discovered" list is the catalog as it stood at the last test, so a stored copy hides every later catalog
-		// change. Its discovered models are read from the catalog as it is now; manual ones are kept.
-		const stored = cli ? c.models.filter((m) => m.source !== 'discovered') : c.models
-		const out: Array<ModelView> = stored.map((m) => ({ ...m, price: modelPrice(c, m.id) }))
+		const out: Array<ModelView> = c.models.map((m) => ({ ...m, price: modelPrice(c, m.id) }))
 		const discovered = c.models.some((m) => m.source === 'discovered')
-		for (const cat of catalog) {
+		for (const cat of MODEL_CATALOG[c.kind] ?? []) {
 			if (out.some((m) => m.id === cat.id)) continue
 			// Once discovery has run, catalog entries missing from the account's list are not offered.
-			if (discovered && verified && !cli) continue
-			const confirmed = cli && verified
+			if (discovered && verified) continue
 			out.push({
 				id: cat.id,
 				label: cat.label,
-				source: confirmed ? 'discovered' : 'catalog',
+				source: 'catalog',
 				contextWindow: cat.contextWindow,
 				maxOutputTokens: cat.maxOutputTokens,
-				structuredOutput: confirmed ? 'yes' : 'unknown',
-				probe: (confirmed && c.models.find((m) => m.id === cat.id)?.probe) || null,
+				structuredOutput: 'unknown',
+				probe: null,
 				price: modelPrice(c, cat.id),
 			})
 		}
-		return cli ? withVariants(c, out) : out
+		return descriptor(c.kind).cli ? withVariants(c, out) : out
 	}
 
 	private validSelection(sel: ModelSelection | null, connections: Array<ConnectionView>): ModelSelection | null {
@@ -848,8 +843,9 @@ function withVariants(c: StoredConnection, models: Array<ModelView>): Array<Mode
 		return v.effort && models.some((b) => b.id === v.model) ? { ...m, variantOf: v.model, effort: v.effort } : m
 	})
 	for (const base of out.filter((m) => !m.variantOf)) {
-		const levels = MODEL_CATALOG[c.kind]?.find((x) => x.id === base.id)?.efforts ?? descriptor(c.kind).efforts
-		for (const effort of levels) {
+		const takes = c.models.find((x) => x.id === base.id)?.efforts
+		for (const effort of descriptor(c.kind).efforts) {
+			if (takes && !takes.includes(effort)) continue
 			const id = `${base.id}-${effort}`
 			if (out.some((m) => m.id === id)) continue
 			out.push({ ...base, id, label: `${base.label} · ${effort}`, probe: null, price: modelPrice(c, id), variantOf: base.id, effort })
