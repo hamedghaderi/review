@@ -37,6 +37,7 @@ export interface DiscoveredModel {
 	structuredOutput: 'yes' | 'no' | 'unknown'
 	price?: ModelPrice | null // what the provider's listing says the model costs (OpenRouter)
 	root?: string | null // the model a gateway routes this one to, when its listing says (OmniRoute)
+	efforts?: Array<string> // the effort levels a CLI says the model takes; absent: all of the CLI's
 }
 
 /** What a provider can tell us about its limits for one model, used to size review batches. */

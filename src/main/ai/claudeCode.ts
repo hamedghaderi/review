@@ -28,7 +28,7 @@ const LABEL = 'Claude Code'
 // Not --safe-mode, which does the same but also drops the --mcp-config server the lookups come from.
 const ISOLATION = ['--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence']
 
-/** Checks Claude Code is installed and signed in with a Claude plan, then offers the models a plan includes. */
+/** Checks Claude Code is installed and signed in with a Claude plan, then offers the models Claude Code lists for that login. */
 export function createClaudeCodeAccount(o: ClaudeCodeOptions): ProviderAccount {
 	return {
 		async listModels(signal): Promise<Array<DiscoveredModel>> {
@@ -47,15 +47,40 @@ export function createClaudeCodeAccount(o: ClaudeCodeOptions): ProviderAccount {
 					'auth',
 					`${LABEL} is signed in with an API key or a cloud provider, not a Claude plan. Use the Anthropic connection for API keys, or run “claude auth login” with your Claude account.`,
 				)
-			return (MODEL_CATALOG['claude-code'] ?? []).map((m) => ({
-				id: m.id,
-				label: m.label,
-				contextWindow: m.contextWindow,
-				maxOutputTokens: m.maxOutputTokens,
-				structuredOutput: 'yes',
-			}))
+			// Starting a session lists the models; no message is sent, so no inference runs.
+			const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', ...ISOLATION]
+			const init = { type: 'control_request', request_id: 'models', request: { subtype: 'initialize' } }
+			return interpretModels((await run(o, args, `${JSON.stringify(init)}\n`, signal)).stdout)
 		},
 	}
+}
+
+/** Reads the reply to `initialize`: the entries of Claude Code's model picker, where "default" and "opus" name the same model. */
+function interpretModels(stdout: string): Array<DiscoveredModel> {
+	let models: Array<{ value: string; resolvedModel?: string; displayName?: string; supportedEffortLevels?: Array<string> }> = []
+	for (const line of stdout.split('\n')) {
+		try {
+			models = JSON.parse(line).response?.response?.models ?? models
+		} catch {
+			// not an event
+		}
+	}
+	const out: Array<DiscoveredModel> = []
+	for (const m of models) {
+		const id = m.resolvedModel ?? m.value
+		if (m.value === 'default' || out.some((x) => x.id === id)) continue
+		out.push({
+			id,
+			label: m.displayName ? `Claude ${m.displayName}` : id,
+			// Claude Code doesn't list the window. shortcut: 200k for a model the catalog lacks, until the catalog gets it.
+			contextWindow: MODEL_CATALOG.anthropic?.find((x) => x.id === id)?.contextWindow ?? 200_000,
+			maxOutputTokens: 128_000,
+			structuredOutput: 'yes',
+			efforts: m.supportedEffortLevels ?? [],
+		})
+	}
+	if (!out.length) throw new ProviderError('unsupported', `${LABEL} did not list its models. Update Claude Code, then test again.`)
+	return out
 }
 
 export function createClaudeCodeProvider(o: ClaudeCodeOptions & { model: string; limits: ModelLimits }): ReviewProvider {

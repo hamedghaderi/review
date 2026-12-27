@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { sdkAdapters } from '../src/main/ai/adapters.ts'
 import { createClaudeCodeAccount, createClaudeCodeProvider, interpretResult, planLimit } from '../src/main/ai/claudeCode.ts'
-import { MODEL_CATALOG } from '../src/main/ai/catalog.ts'
 import { ConnectionService, normaliseCommand } from '../src/main/ai/connections.ts'
 import { baseModel, effortsFor, listed, withEffort } from '../src/renderer/src/efforts.ts'
 import { CredentialService, type SecretCipher } from '../src/main/ai/credentials.ts'
@@ -28,6 +27,14 @@ const BATCH = { index: 0, references: [], facts: [], fileKeys: [], overview: '',
 
 const SDK = resolve('node_modules/@modelcontextprotocol/sdk/dist/cjs/client')
 
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const MODELS = [
+	{ value: 'default', resolvedModel: 'claude-opus-5-5', displayName: 'Default (recommended)', supportedEffortLevels: EFFORTS },
+	{ value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus 5.5', supportedEffortLevels: EFFORTS },
+	{ value: 'claude-sonnet-5-5', resolvedModel: 'claude-sonnet-5-5', displayName: 'Sonnet 5.5', supportedEffortLevels: EFFORTS },
+	{ value: 'haiku', resolvedModel: 'claude-haiku-4-5', displayName: 'Haiku 4.5' },
+]
+
 /**
  * A stand-in for the claude program: records its arguments, stdin, working directory and environment, then prints what
  * the test asked for. `auth status` answers with `status`. With `lookup`, it first acts as Claude Code's MCP client: it
@@ -38,6 +45,7 @@ function fakeClaude(reply: {
 	stderr?: string
 	code?: number
 	status?: unknown
+	models?: Array<unknown>
 	lookup?: { name: string; arguments: Record<string, unknown> }
 }): { command: string; seen(): any } {
 	const dir = mkdtempSync(join(tmpdir(), 'review-claude-'))
@@ -57,6 +65,7 @@ const seen = { args, input, cwd: process.cwd(), env: Object.keys(process.env), t
 const r = ${JSON.stringify(reply)}
 ;(async () => {
 	if (args[0] === 'auth') return process.stdout.write(JSON.stringify(r.status ?? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' }))
+	if (args.includes('--input-format')) return process.stdout.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { models: r.models ?? ${JSON.stringify(MODELS)} } } }) + '\\n')
 	if (r.lookup) {
 		const server = JSON.parse(fs.readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.review
 		seen.withoutToken = (await fetch(server.url, { method: 'POST', body: '{}' })).status
@@ -247,8 +256,9 @@ test('a Claude Code connection: a program not a URL, priced as the plan, never a
 	assert.deepEqual([high.variantOf, high.effort, high.label], ['claude-opus-5-5', 'high', 'Claude Opus 5.5 · high'])
 	assert.deepEqual(
 		offered.models.filter(listed).map((m) => m.id),
-		MODEL_CATALOG['claude-code']!.map((m) => m.id),
+		['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5'],
 	)
+	assert.deepEqual(effortsFor(offered, 'claude-haiku-4-5'), [], 'takes no effort')
 	assert.deepEqual(effortsFor(offered, 'claude-opus-5-5'), ['low', 'medium', 'high', 'xhigh', 'max'])
 	assert.equal(withEffort(offered, 'claude-opus-5-5', 'xhigh'), 'claude-opus-5-5-xhigh')
 	assert.equal(withEffort(offered, 'claude-opus-5-5', null), 'claude-opus-5-5')
@@ -267,24 +277,23 @@ test('a Claude Code connection: a program not a URL, priced as the plan, never a
 	assert.equal(max.price?.source, 'subscription')
 	assert.equal(connections.modelInfo({ connectionId: cc.id, modelId: max.id })?.limits.contextWindow, 1_000_000)
 
-	// The list follows the catalog as it is now, not as it was at the test: a model added since is offered, one removed
-	// is not, and models added by hand stay.
-	const catalog = MODEL_CATALOG['claude-code']!
-	const saved = [...catalog]
-	try {
-		catalog.unshift({ id: 'claude-new-9', label: 'Claude New 9', contextWindow: 1_000_000, maxOutputTokens: 128_000, price: null })
-		catalog.splice(
-			catalog.findIndex((m) => m.id === 'claude-sonnet-5-5'),
-			1,
-		)
-		const now = connections.view().connections[0].models
-		const added = now.find((m) => m.id === 'claude-new-9')!
-		assert.deepEqual([added.source, added.structuredOutput, added.price?.source], ['discovered', 'yes', 'subscription'])
-		assert.ok(!now.some((m) => m.id === 'claude-sonnet-5-5'))
-		assert.ok(now.some((m) => m.id === 'claude-opus-5-5-max' && m.source === 'manual'))
-	} finally {
-		catalog.splice(0, catalog.length, ...saved)
-	}
+	// The list follows what Claude Code offers: after a refresh a new model is there, one it dropped is not, and models
+	// added by hand stay.
+	const { command } = fakeClaude({ models: [{ value: 'claude-new-9', displayName: 'New 9', supportedEffortLevels: ['low'] }] })
+	writeFileSync(fake.command, readFileSync(command))
+	await connections.refreshModels(0)
+	const now = connections.view().connections[0].models
+	const added = now.find((m) => m.id === 'claude-new-9')!
+	assert.deepEqual([added.label, added.source, added.price?.source], ['Claude New 9', 'discovered', 'subscription'])
+	assert.equal(added.contextWindow, 200_000, 'a model the catalog lacks gets the smaller window')
+	assert.deepEqual(effortsFor(connections.view().connections[0], 'claude-new-9'), ['low'])
+	assert.ok(!now.some((m) => m.id === 'claude-sonnet-5-5'))
+	assert.ok(now.some((m) => m.id === 'claude-opus-5-5-max' && m.source === 'manual'))
+
+	// A version that can't list them fails the test and says why.
+	writeFileSync(fake.command, readFileSync(fakeClaude({ models: [] }).command))
+	await connections.test(cc.id)
+	assert.match(connections.view().connections[0].statusDetail ?? '', /did not list its models/)
 })
 
 test('a Claude Code model named with an effort runs the model at that effort; other names run as they are', async () => {
@@ -332,6 +341,7 @@ const args = process.argv.slice(2)
 if (args[0] === 'auth') { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' })); process.exit(0) }
 const input = fs.readFileSync(0, 'utf8')
 const log = ${JSON.stringify(join(runs, 'log'))}
+if (process.argv.includes('--input-format')) { process.stdout.write(${JSON.stringify(JSON.stringify({ response: { response: { models: MODELS } } }))}); process.exit(0) }
 fs.appendFileSync(log, 'start ' + Date.now() + '\\n')
 setTimeout(() => {
 	fs.appendFileSync(log, 'end ' + Date.now() + '\\n')

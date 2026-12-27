@@ -409,7 +409,9 @@ export function ConnectionDetail({
 			<div className="muted small">
 				{c.modelsFetchedAt
 					? `Listed by the provider ${new Date(c.modelsFetchedAt).toLocaleString()}.`
-					: `Catalog entries (updated ${settings.catalogUpdated}) are suggestions until the connection is tested.`}{' '}
+					: provider.cli
+						? 'Testing the connection lists the models your plan offers.'
+						: `Catalog entries (updated ${settings.catalogUpdated}) are suggestions until the connection is tested.`}{' '}
 				“Test model” sends one small synthetic request (no repository content) to confirm structured output.
 			</div>
 			{c.models.length > 8 && (

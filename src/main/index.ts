@@ -737,8 +737,19 @@ function registerIpc(): void {
 		return connections.view()
 	}
 	handle(IPC.aiSettings, async () => connections.view())
-	handle(IPC.aiCreateConnection, (input: unknown) => view(() => connections.create(newConnection(input))))
-	handle(IPC.aiUpdateConnection, (id: unknown, patch: unknown) => view(() => connections.update(connectionId(id), connectionPatch(patch))))
+	// Not awaited: a new or changed CLI connection shows as testing while its CLI is asked for its models.
+	handle(IPC.aiCreateConnection, (input: unknown) =>
+		view(async () => {
+			await connections.create(newConnection(input))
+			void connections.refreshModels(MODELS_MAX_AGE_MS)
+		}),
+	)
+	handle(IPC.aiUpdateConnection, (id: unknown, patch: unknown) =>
+		view(async () => {
+			await connections.update(connectionId(id), connectionPatch(patch))
+			void connections.refreshModels(MODELS_MAX_AGE_MS)
+		}),
+	)
 	handle(IPC.aiRemoveConnection, (id: unknown) => view(() => connections.remove(connectionId(id))))
 	handle(IPC.aiSetCredential, (id: unknown, key: unknown, persist: unknown) =>
 		view(() => connections.setCredential(connectionId(id), apiKey(key), bool(persist, 'persist'))),

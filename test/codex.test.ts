@@ -25,6 +25,31 @@ const SDK = resolve('node_modules/@modelcontextprotocol/sdk/dist/cjs/client')
 
 const FEATURES = ['shell_tool', 'unified_exec', 'apps', 'browser_use', 'computer_use', 'multi_agent', 'plugins', 'hooks', 'code_mode_host']
 
+const levels = (...efforts: Array<string>) => efforts.map((effort) => ({ effort, description: '' }))
+const MODELS = [
+	{
+		slug: 'gpt-6-sol',
+		display_name: 'GPT-6 Sol',
+		visibility: 'list',
+		context_window: 272_000,
+		supported_reasoning_levels: levels('low', 'high', 'ultra', 'persistent'),
+	},
+	{
+		slug: 'gpt-6-luna',
+		display_name: 'GPT-6 Luna',
+		visibility: 'list',
+		context_window: 100_000,
+		supported_reasoning_levels: levels('low', 'max'),
+	},
+	{
+		slug: 'gpt-reserve',
+		display_name: 'GPT-Reserve',
+		visibility: 'hide',
+		context_window: 272_000,
+		supported_reasoning_levels: levels('low'),
+	},
+]
+
 /**
  * A stand-in for the codex program. `--version`, `features list` and `login status` answer from `reply`; `exec` records
  * its arguments, stdin, environment and the instruction and schema files it was given, then prints `events` as JSONL.
@@ -35,6 +60,7 @@ function fakeCodex(reply: {
 	version?: string
 	features?: Array<string>
 	login?: string
+	models?: string
 	events?: Array<unknown>
 	stderr?: string
 	lookup?: { name: string; arguments: Record<string, unknown> }
@@ -54,6 +80,7 @@ const r = ${JSON.stringify(reply)}
 const out = (s) => process.stdout.write(s)
 if (args[0] === '--version') { out('codex-cli ' + (r.version ?? '0.163.0') + '\\n'); process.exit(0) }
 if (args[0] === 'features') { out((r.features ?? ${JSON.stringify(FEATURES)}).map((f) => f.padEnd(40) + 'stable  true').join('\\n') + '\\nold_thing   removed  false\\n'); process.exit(0) }
+if (args[0] === 'debug') { out(r.models ?? ${JSON.stringify(JSON.stringify({ models: MODELS }))}); process.exit(0) }
 if (args[0] === 'login') { out(r.login ?? 'Logged in using ChatGPT\\n'); process.exit(0) }
 const input = fs.readFileSync(0, 'utf8')
 const config = Object.fromEntries(args.flatMap((a, i) => (args[i - 1] === '-c' ? [a.split(/=(.*)/s).slice(0, 2)] : [])))
@@ -109,10 +136,15 @@ test('a Codex model can’t be added at an effort it doesn’t take, which Codex
 	const connections = new ConnectionService(dir, credentials, sdkAdapters, { showDevelopment: true })
 	await connections.load()
 	const cx = await connections.create({ kind: 'codex', baseUrl: fakeCodex({}).command })
+	assert.equal(connections.view().connections[0].models.length, 0)
+	await connections.refreshModels(60_000) // what adding a connection does: no “Test connection” needed
+	assert.equal(connections.view().connections[0].status, 'connected')
 	await connections.addModel(cx.id, 'gpt-6-sol-ultra')
 	const offered = connections.view().connections[0]
 	assert.ok(!offered.models.some((m) => m.id === 'gpt-6-luna-ultra'), 'not offered either')
 	assert.ok(offered.models.some((m) => m.id === 'gpt-6-sol-ultra'))
+	assert.ok(!offered.models.some((m) => m.id === 'gpt-6-sol-persistent'), 'not a level Review runs')
+	assert.equal(connections.modelInfo({ connectionId: cx.id, modelId: 'gpt-6-luna-max' })?.limits.contextWindow, 100_000)
 	await assert.rejects(connections.addModel(cx.id, 'gpt-6-luna-ultra'), /GPT-6 Luna doesn’t take the effort “ultra”/)
 	await connections.addModel(cx.id, 'gpt-6-luna-max')
 	assert.deepEqual(
@@ -207,7 +239,12 @@ test('Test connection needs a recent Codex that can switch its shell off, signed
 	const models = (reply: Parameters<typeof fakeCodex>[0]) =>
 		createCodexAccount({ command: fakeCodex(reply).command, timeoutMs: TIMEOUT }).listModels(new AbortController().signal)
 	const listed = await models({})
-	assert.ok(listed.length > 0 && listed.every((m) => m.structuredOutput === 'yes'))
+	assert.deepEqual(
+		listed.map((m) => m.id),
+		['gpt-6-sol', 'gpt-6-luna'],
+		'what Codex lists, without the hidden ones',
+	)
+	await assert.rejects(models({ models: 'error: unrecognized subcommand' }), /did not list its models/)
 	await assert.rejects(
 		models({ version: '0.131.0' }),
 		(e: ProviderError) => e.kind === 'unsupported' && /too old.*0\.163\.0/.test(e.message),

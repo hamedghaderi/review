@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import semver from 'semver'
 import type { AiUsage } from '../../shared/types.ts'
-import { cliVariant, MODEL_CATALOG } from './catalog.ts'
+import { cliVariant } from './catalog.ts'
 import { runCli, type CliOutput } from './cliProcess.ts'
 import {
 	clip,
@@ -80,7 +80,7 @@ const ISOLATION = [
 	'web_search="disabled"',
 ]
 
-/** Checks Codex is new enough and signed in with ChatGPT, then offers the models a ChatGPT plan includes. */
+/** Checks Codex is new enough and signed in with ChatGPT, then offers the models Codex lists for that login. */
 export function createCodexAccount(o: CodexOptions): ProviderAccount {
 	return {
 		async listModels(signal): Promise<Array<DiscoveredModel>> {
@@ -102,15 +102,36 @@ export function createCodexAccount(o: CodexOptions): ProviderAccount {
 					)
 				throw new ProviderError('auth', `${LABEL} is not signed in. Run “codex login” in a terminal, then test again.`)
 			}
-			return (MODEL_CATALOG.codex ?? []).map((m) => ({
-				id: m.id,
-				label: m.label,
-				contextWindow: m.contextWindow,
-				maxOutputTokens: m.maxOutputTokens,
-				structuredOutput: 'yes',
-			}))
+			return interpretModels((await run(o, ['debug', 'models'], '', signal)).stdout)
 		},
 	}
+}
+
+/** Reads `codex debug models`: the models of this login, some of them marked as not to be offered. */
+function interpretModels(stdout: string): Array<DiscoveredModel> {
+	let models: Array<{
+		slug: string
+		display_name?: string
+		visibility?: string
+		context_window?: number
+		supported_reasoning_levels?: Array<{ effort: string }>
+	}> = []
+	try {
+		models = JSON.parse(stdout).models ?? []
+	} catch {
+		// reported below
+	}
+	if (!models.length) throw new ProviderError('unsupported', `${LABEL} did not list its models. Update Codex, then test again.`)
+	return models
+		.filter((m) => m.visibility === 'list')
+		.map((m) => ({
+			id: m.slug,
+			label: m.display_name ?? m.slug,
+			contextWindow: m.context_window ?? null,
+			maxOutputTokens: 128_000, // not listed; the same for every current model
+			structuredOutput: 'yes',
+			efforts: m.supported_reasoning_levels?.map((l) => l.effort),
+		}))
 }
 
 export function createCodexProvider(o: CodexOptions & { model: string; limits: ModelLimits }): ReviewProvider {
