@@ -152,6 +152,8 @@ export interface ComparisonAccess {
 	testExamples?(fileKey: string): Promise<Array<{ path: string; text: string }>>
 	/** Findings the reviewer dismissed on earlier runs of this pull request or branch, newest first. */
 	pastDecisions?(): Array<PastDecision>
+	/** Per path, the findings on this repository's other changes that held up (issue #467). */
+	fileRecords?(): Map<string, number>
 	/** Your reviewer notes for this repository that are on (issue #278). */
 	reviewerNotes?(): Array<ReviewerNote>
 	/** What the newest finished run of this pull request or branch could not settle. */
@@ -309,7 +311,7 @@ export class AiController {
 		}
 		const keys =
 			scope.kind === 'file' ? [scope.fileKey] : scope.kind === 'files' ? scope.fileKeys : access.comparison.files.map((f) => f.key)
-		const estimate = estimateRun(access.comparison, await loadSources(access, keys), limits, reviewers, carried)
+		const estimate = estimateRun(access.comparison, await loadSources(access, keys), limits, reviewers, carried, access.fileRecords?.())
 		const connections = [...new Map(members.map((m) => [m.selection.connectionId, m.selection])).keys()].map((id) => ({
 			id,
 			label: this.models!.label(id),
@@ -1798,6 +1800,7 @@ export class AiController {
 				external,
 				automatic: background !== null,
 				decisions: access.pastDecisions?.() ?? [],
+				fileRecords: access.fileRecords?.(),
 				notes: access.reviewerNotes?.() ?? [],
 				earlier: input.retry ? (input.retry.run.earlier ?? null) : (access.earlierLimitations?.() ?? null),
 				circling,

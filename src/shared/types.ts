@@ -1897,7 +1897,7 @@ export function changeRisk(files: Array<{ risk?: FileRisk | null }>): RiskLevel 
 	return level
 }
 
-/** How risky a changed file is, estimated from its path and the kind of change before any model runs. */
+/** How risky a changed file is, estimated from its path, the kind of change and earlier findings there before any model runs. */
 export interface FileRisk {
 	fileKey: string
 	level: RiskLevel

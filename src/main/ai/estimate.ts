@@ -34,6 +34,7 @@ export function estimateRun(
 	limits: ReviewLimits,
 	reviewers: Array<EstimateReviewer>,
 	carried: ReadonlySet<string> = new Set(),
+	record?: ReadonlyMap<string, number>,
 ): RunEstimate {
 	const lookups = limits.lookups !== false
 	const toolChars = lookups ? JSON.stringify(TOOL_DEFINITIONS).length : 0
@@ -48,7 +49,7 @@ export function estimateRun(
 	// As in the run: excerpts are cut once to fit the smallest reviewer, then each packs its own requests.
 	const tight = fits.reduce((a, b) => (b.limits.maxBatchChars < a.limits.maxBatchChars ? b : a))
 	const prepared = prepareChange(sources, tight.limits, [])
-	const risk = classifyRisk(sources, null)
+	const risk = classifyRisk(sources, null, record)
 	const factor = lookups ? INPUT_FACTOR.lookups : INPUT_FACTOR.plain
 	const perRequest = lookups ? OUTPUT_PER_REQUEST.lookups : OUTPUT_PER_REQUEST.plain
 	const total = {

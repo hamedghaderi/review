@@ -1024,7 +1024,7 @@ test('policy: the run records what every rule found, near misses, unexplained fi
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the code, not claims about it'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never cite an R block as "excerpt_id"'))
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Never hand the reader an investigation'))
-	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-15.1')
+	assert.equal(PROMPT_VERSION, 'reviewer-2026-12-27.1')
 	// An answer is judged by its reason: a loosely worded sentence does not reopen a point whose reason still holds.
 	assert.ok(REVIEWER_INSTRUCTIONS.includes('Judge the reason they gave, not its exact wording'))
 	// An answer is weighed by whether its claims hold in the code, likelihood and impact included; yours decides a choice (issue #403).
@@ -1801,7 +1801,7 @@ test('team run: a failing member marks its rules and files as not checked, other
 	assert.ok(run.errors.some((e) => e.startsWith('Security: Request 1: rejected the key')))
 })
 
-function teamWithFailingSecurity() {
+function teamWithFailingSecurity(extra: Partial<RunInput> = {}, limits = LIMITS) {
 	const s = sources()
 	const ok = createFakeProvider({
 		model: 'ok',
@@ -1825,8 +1825,8 @@ function teamWithFailingSecurity() {
 		{ id: 'b', role: 'Security', provider: broken, rules: ['security' as const] },
 	].map((m) => ({ ...m, provenance: { connectionId: `c-${m.id}`, connectionLabel: m.role, endpoint: '' } }))
 	const handle = startRun(
-		{ reviewId: s.comp.id, comparison: s.comp, scope: { kind: 'all' }, loadSources: async () => s.srcs, previousFindings: [] },
-		{ ...options(ok, { maxAttempts: 1 }), team: { id: 't', name: 'T', members } },
+		{ reviewId: s.comp.id, comparison: s.comp, scope: { kind: 'all' }, loadSources: async () => s.srcs, previousFindings: [], ...extra },
+		{ ...options(ok, { maxAttempts: 1, limits }), team: { id: 't', name: 'T', members } },
 		() => {},
 	)
 	return { s, handle }
@@ -2105,6 +2105,41 @@ test('a stopped run keeps its answers and resumes with only the requests that we
 	assert.equal(resumed.status, 'completed', resumed.errors.join('; '))
 	assert.ok(resumed.evaluation!.every((e) => e.requests === 1))
 	assert.ok(resumed.coverage.files.filter((f) => f.state !== 'not-reviewable').every((f) => f.state === 'reviewed'))
+})
+
+test('retrying a rule keeps the ratings its run used when the files’ records have changed since', async () => {
+	// Two requests, so the order the ratings give the files decides which excerpt goes in which.
+	const { s, handle } = teamWithFailingSecurity({ fileRecords: new Map([['src/app.ts', 5]]) }, { ...LIMITS, maxBatchChars: 900 })
+	const failed = await handle.done
+	assert.equal(failed.coverage.batchesTotal, 4)
+	const risk = failed.coverage.files.map((f) => f.risk)
+	assert.equal(risk[0]!.level, 'high')
+	const security = createFakeProvider({
+		script: () => ({
+			findings: [],
+			evaluation: emptyEvaluation().filter((e) => e.rule === 'security'),
+			unexplained_files: [],
+			limitations: [],
+		}),
+	})
+	const run = await startRun(
+		{
+			reviewId: s.comp.id,
+			comparison: s.comp,
+			scope: failed.scope,
+			loadSources: async () => s.srcs,
+			previousFindings: [],
+			fileRecords: new Map(),
+			retry: { run: failed, rules: ['security'], providers: new Map([['b', security]]) },
+		},
+		options(security),
+		() => {},
+	).done
+	assert.equal(run.status, 'completed', run.errors.join('; '))
+	assert.deepEqual(
+		run.coverage.files.map((f) => f.risk),
+		risk,
+	)
 })
 
 test('Retry all skips rules with nothing left to ask; a single such rule says why', async () => {

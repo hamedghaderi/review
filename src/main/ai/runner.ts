@@ -213,6 +213,8 @@ export interface RunInput {
 	previousFindings: Array<Finding> // from earlier runs of the same review, used to mark repeats
 	/** Findings the reviewer dismissed on earlier runs of the same pull request or branch, told to this run. */
 	decisions?: Array<PastDecision>
+	/** Per path, the findings on this repository's other changes that held up (issue #467); raises those files' risk. */
+	fileRecords?: ReadonlyMap<string, number>
 	/** Your reviewer notes for this repository that are on (issue #278), sent with the files they cover. */
 	notes?: Array<ReviewerNote>
 	/** What the newest finished run of the same pull request or branch could not settle; a retry passes its run's own. */
@@ -691,7 +693,7 @@ export function startRun(
 				...leads,
 				...circling,
 			]
-			const risk = classifyRisk(sources, related)
+			const risk = classifyRisk(sources, related, input.fileRecords)
 			evidence = buildEvidence(sources, facts?.annotations ?? [], related ? related.importers : null)
 			const prepared = prepareChange(sources, tight.limits, allFacts)
 			const keyOf = (x: FileSource): string => x.file.key
@@ -841,7 +843,9 @@ export function startRun(
 			...earlierFacts(input.earlier ?? null, sources),
 			...circlingFacts(input.circling ?? [], sources),
 		]
-		const risk = classifyRisk(sources, related)
+		// The rating the run used: a decision made since could rate a file differently and reorder the requests.
+		const rated = new Map(run.coverage.files.map((f) => [f.fileKey, f.risk]))
+		const risk = classifyRisk(sources, related).map((r) => rated.get(r.fileKey) ?? r)
 		evidence = buildEvidence(sources, facts?.annotations ?? [], related ? related.importers : null)
 		// Team runs recorded before members got their own requests shared one set, sized for the smallest member.
 		const shared = !run.team || legacySupplied(run)

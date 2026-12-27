@@ -179,3 +179,18 @@ test('risk: background jobs, status writes and locks raise a file, wherever it i
 	assert.equal(got['src/ui/Badge.tsx'], 'medium: source code')
 	assert.equal(got['src/ui/Toggle.tsx'], 'medium: source code', 'comparing a status is not writing it')
 })
+
+test('risk: earlier findings that held up raise a file by one from 2 and by two from 5, never a test file', () => {
+	const rate = (count: number, s = edit('src/ui/Button.tsx')) => {
+		const [r] = classifyRisk([s], null, new Map([[s.file.key, count]]))
+		return `${r.level}: ${r.reasons.join('; ')}`
+	}
+	const why = (n: number) => `${n} earlier findings here were accepted, then fixed or reverted`
+	assert.equal(rate(1), 'medium: source code')
+	assert.equal(rate(2), `medium: ${why(2)}`)
+	assert.equal(rate(4), `medium: ${why(4)}`)
+	assert.equal(rate(5), `high: ${why(5)}`)
+	const sizeable = source('src/report.ts', [['add', 'const x = 1']], 'modified', [100, 20])
+	assert.equal(rate(2, sizeable), `high: 120 changed lines; ${why(2)}`)
+	assert.equal(rate(9, edit('src/ui/Button.test.tsx')), 'low: test file')
+})

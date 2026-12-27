@@ -87,7 +87,7 @@ function defaultResponse(r: Seen): { status?: number; body: unknown } {
 				object: 'response',
 				status: 'completed',
 				output: [{ type: 'message', content: [{ type: 'output_text', text: EMPTY }] }],
-				usage: { input_tokens: 5000, output_tokens: 20, total_tokens: 5020 },
+				usage: { input_tokens: 6000, output_tokens: 20, total_tokens: 6020 },
 			},
 		}
 	if (p.includes('/chat/completions'))
@@ -95,7 +95,7 @@ function defaultResponse(r: Seen): { status?: number; body: unknown } {
 			body: {
 				id: 'c',
 				choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: EMPTY } }],
-				usage: { prompt_tokens: 5000, completion_tokens: 20, total_tokens: 5020 },
+				usage: { prompt_tokens: 6000, completion_tokens: 20, total_tokens: 6020 },
 			},
 		}
 	if (p.includes('/v1/messages'))
@@ -107,14 +107,14 @@ function defaultResponse(r: Seen): { status?: number; body: unknown } {
 				model: 'x',
 				stop_reason: 'end_turn',
 				content: [{ type: 'text', text: EMPTY }],
-				usage: { input_tokens: 5000, output_tokens: 20 },
+				usage: { input_tokens: 6000, output_tokens: 20 },
 			},
 		}
 	if (p.includes(':generateContent'))
 		return {
 			body: {
 				candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: EMPTY }] } }],
-				usageMetadata: { promptTokenCount: 5000, candidatesTokenCount: 20, totalTokenCount: 5020 },
+				usageMetadata: { promptTokenCount: 6000, candidatesTokenCount: 20, totalTokenCount: 6020 },
 			},
 		}
 	if (p.startsWith('/v1beta/models'))
