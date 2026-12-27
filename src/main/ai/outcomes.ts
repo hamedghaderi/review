@@ -542,6 +542,41 @@ export function summarizeOutcomes(
 	}
 }
 
+const RECORD_DAYS = 180 // older problems no longer count: a file that has been quiet this long starts clean
+
+/**
+ * Per path, the earlier defects that held up there (issue #467): you accepted the finding, and it was then fixed or its
+ * lines were reverted after merge. `key` a repository's notes key, so every clone of it counts. Problems on a review
+ * `except` picks (the change now under review) are left out.
+ */
+export function fileRecords(
+	repos: Array<RepoState>,
+	key: string,
+	except: (review: Review) => boolean,
+	now = new Date(),
+): Map<string, number> {
+	const from = now.getTime() - RECORD_DAYS * 86_400_000
+	const out = new Map<string, number>()
+	for (const s of repos) {
+		if (notesKeyOf(s) !== key) continue
+		const roots = new Map<string, Map<string, string>>()
+		const byId = new Map<string, Map<string, Finding>>()
+		for (const [reviewId, rs] of Object.entries(s.aiRuns)) {
+			roots.set(reviewId, findingRoots(rs))
+			byId.set(reviewId, new Map(rs.flatMap((r) => r.findings.map((f) => [f.id, f] as const))))
+		}
+		for (const p of problemsOf(s)) {
+			if (!p.fixed && p.after?.result.state !== 'reverted') continue
+			if (p.occurrences.some((o) => except(o.review)) || !p.occurrences.some((o) => Date.parse(o.run.startedAt) >= from)) continue
+			const lead = p.occurrences.find((o) => o.raisers.length && !o.finding.mergedInto) ?? p.occurrences.find((o) => o.raisers.length)
+			if (!lead || outcomeGroup(lead.finding.category) !== 'defect' || decided(p, roots, byId) !== 'accepted') continue
+			const path = lead.finding.anchor.newPath ?? lead.finding.anchor.oldPath ?? lead.finding.anchor.fileKey
+			out.set(path, (out.get(path) ?? 0) + 1)
+		}
+	}
+	return out
+}
+
 const judgeTotal = (j: JudgeRow): number => Object.values(j.cells).reduce((n, c) => n + c.real + c.wrong, 0)
 
 /**

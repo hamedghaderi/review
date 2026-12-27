@@ -170,7 +170,7 @@ import { issueRefs } from './ai/background.ts'
 import { ContextImages, isImageType } from './contextImages.ts'
 import { loadFacts, readMachineFiles } from './ai/facts.ts'
 import type { MachineFile } from '../shared/machineFiles.ts'
-import { noteChecks, summarizeOutcomes } from './ai/outcomes.ts'
+import { fileRecords, noteChecks, summarizeOutcomes } from './ai/outcomes.ts'
 import { addedRanges, AFTER_MERGE_DAYS, followAfterMerge, revertOf, type FollowTarget, type MergedRef } from './afterMerge.ts'
 import { cleanRunOutcome, isCleanRun } from './cleanRuns.ts'
 import type { MergeFixInput } from './ai/mergeFix.ts'
@@ -3117,6 +3117,12 @@ export class ReviewService {
 				findRelated: (sources, signal) => findRelated(data.root, data.comparison.headSha, sources, signal),
 				testExamples: (fileKey) => this.testExamples(data, fileKey),
 				pastDecisions: () => this.pastDecisions(repoId, data.comparison),
+				fileRecords: () => {
+					const { repos } = this.store.read()
+					const c = data.comparison
+					const key = targetKey(targetOf(c))
+					return fileRecords(Object.values(repos), notesKeyOf(repos[repoId]), (r) => r.id === c.id || targetKey(targetOf(r)) === key)
+				},
 				reviewerNotes: () => {
 					const repo = this.store.read().repos[repoId]
 					// Its own notes first, then its owner's and the ones for every repository (issue #448), each saying so.

@@ -5,8 +5,8 @@ import { wantedNames, type RelatedResult } from './related.ts'
 /**
  * How risky each changed file is, decided by the app before any model runs, from its path and the kind of change:
  * the area it is in (auth, money, database schema, deployment), names it removes or redefines, callers of those in
- * other files, and size. It orders the review (riskiest first, so a run limit drops low-risk files) and tells the
- * reviewer where to look hardest. It is an estimate from text patterns, never evidence of a problem.
+ * other files, size, and earlier findings there that held up. It orders the review (riskiest first, so a run limit drops low-risk files) and tells the
+ * reviewer where to look hardest. It is an estimate, never evidence of a problem.
  */
 
 // Areas where a mistake costs most. Matched against whole path segments and words in file names.
@@ -89,10 +89,17 @@ export function fileKind(path: string): FileKind {
 const WIDELY_USED = 5 // importers (tests not counted) that make a module shared
 const LARGE = 300
 const SIZEABLE = 100
+const RECORD = 2 // earlier problems in the file that held up (see fileRecords)
+const BAD_RECORD = 5
 
 export { RISK_ORDER }
 
-export function classifyRisk(sources: Array<FileSource>, related: RelatedResult | null): Array<FileRisk> {
+/** `record`: per path, the earlier findings there that held up; it only ever raises a file. */
+export function classifyRisk(
+	sources: Array<FileSource>,
+	related: RelatedResult | null,
+	record: ReadonlyMap<string, number> = new Map(),
+): Array<FileRisk> {
 	const names = wantedNames(sources)
 	// Callers in other files, from the related-code search: uses of names the change removes or redefines.
 	const callers = new Map<string, Set<string>>()
@@ -171,6 +178,11 @@ export function classifyRisk(sources: Array<FileSource>, related: RelatedResult 
 		} else if (churn > SIZEABLE) {
 			score += 1
 			reasons.push(`${churn} changed lines`)
+		}
+		const held = record.get(path) ?? 0
+		if (held >= RECORD) {
+			score += held >= BAD_RECORD ? 2 : 1
+			reasons.push(`${held} earlier findings here were accepted, then fixed or reverted`)
 		}
 		const level: RiskLevel = score >= 3 ? 'high' : score >= 1 ? 'medium' : 'low'
 		if (!reasons.length) reasons.push(level === 'low' ? 'not source code' : 'source code')

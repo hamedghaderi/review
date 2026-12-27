@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { summarizeOutcomes } from '../src/main/ai/outcomes.ts'
+import { fileRecords, summarizeOutcomes } from '../src/main/ai/outcomes.ts'
 import type { RepoState } from '../src/main/store.ts'
 import type { AiRun, Finding, OutcomeFilter, Review, RunMember } from '../src/shared/types.ts'
 
@@ -522,4 +522,84 @@ test('outcomes: clean runs on merged pull requests, one per pull request, by the
 		['Trio'],
 	)
 	assert.equal(summarizeOutcomes([s], { ...ALL, promptVersion: 'v1' }, NOW).clean.rows.length, 0)
+})
+
+test('file records: only defects you accepted that were then fixed or reverted, on other changes, in the last 180 days', () => {
+	const KEY = 'owner/shop'
+	const at = (path: string) => ({ anchor: { ...anchor, fileKey: path, newPath: path } })
+	const gone = (f: Finding) => ({ finding: f, state: 'fixed', why: '', decision: null, comment: null, at: null, check: null })
+	// One pull request: a run that raised `findings`, all accepted unless in `open`, then one where `fixed` were gone.
+	const change = (id: string, findings: Array<Finding>, fixed: Array<Finding>, more: Partial<AiRun> = {}, open: Array<string> = []) => ({
+		review: review(id, { comments: findings.filter((f) => !open.includes(f.id)).map((f) => comment(f.id)) }),
+		runs: [
+			run(`${id}-1`, findings, { reviewId: id, ...more }),
+			run(`${id}-2`, [], {
+				reviewId: id,
+				...more,
+				history: { from: { runId: `${id}-1`, reviewId: id, headSha: 'h' }, baseMoved: false, rewritten: false, gone: fixed.map(gone) },
+			} as Partial<AiRun>),
+		],
+	})
+	const state = (changes: Array<ReturnType<typeof change>>, more: Partial<RepoState> = {}): RepoState => ({
+		...repo(
+			changes.map((c) => c.review),
+			Object.fromEntries(changes.map((c) => [c.review.id, c.runs])),
+		),
+		...more,
+	})
+	const never = () => false
+	const f = (id: string, path: string, more: Partial<Finding> = {}) => finding(id, { ...at(path), ...more })
+
+	const fixed = f('fixed', 'a.ts')
+	const again = f('again', 'a.ts', { repeatOf: 'fixed' })
+	const design = f('design', 'design.ts', { category: 'convention' })
+	const undecided = f('undecided', 'undecided.ts')
+	const wrong = f('wrong', 'wrong.ts')
+	const one = change(
+		'one',
+		[fixed, again, design, undecided, wrong, f('reverted', 'reverted.ts'), f('changed', 'changed.ts'), f('kept', 'kept.ts')],
+		[fixed, again, design, undecided, wrong],
+		{},
+		['undecided', 'wrong'],
+	)
+	one.review.findingDecisions = { wrong: dismissed('wrong') }
+	const auto = f('auto', 'auto.ts')
+	const old = f('old', 'old.ts')
+	const commit = { sha: 'c', subject: 's', at: '2026-10-10T00:00:00Z' }
+	const shop = state(
+		[one, change('auto', [auto], [auto], { auto: true }), change('old', [old], [old], { startedAt: '2026-04-01T10:00:00Z' })],
+		{
+			merged: {
+				'7': {
+					repo: 'owner/shop',
+					title: '',
+					mergeCommit: 'm',
+					mergedAt: '2026-10-01T00:00:00Z',
+					baseRef: 'main',
+					until: '2026-10-22T00:00:00Z',
+					done: false,
+					findings: {
+						reverted: { state: 'reverted', commit, reason: null },
+						changed: { state: 'changed', commit, reason: null },
+					},
+				},
+			},
+		},
+	)
+	assert.deepEqual(
+		[...fileRecords([shop], KEY, never, NOW)],
+		[
+			['a.ts', 1],
+			['reverted.ts', 1],
+		],
+	)
+
+	// Another clone of the same GitHub repository adds to it, whatever the case of its name; another repository doesn't.
+	const two = f('two', 'a.ts')
+	const clone = state([change('two', [two], [two])], { repoId: 'r2', githubRepo: 'Owner/Shop' })
+	const other = state([change('two', [two], [two])], { repoId: 'r3', githubRepo: 'owner/other' })
+	assert.equal(fileRecords([shop, clone, other], KEY, never, NOW).get('a.ts'), 2)
+
+	// The change under review doesn't count towards its own files.
+	assert.deepEqual([...fileRecords([shop, clone], KEY, (r) => r.id === 'one', NOW)], [['a.ts', 1]])
 })

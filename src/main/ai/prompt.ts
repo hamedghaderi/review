@@ -4,7 +4,7 @@ import type { Background } from './background.ts'
 import { manifestText, type ContextBatch } from './context.ts'
 
 // Bump when the instructions or the output contract change; stored with every run.
-export const PROMPT_VERSION = 'reviewer-2026-12-15.1'
+export const PROMPT_VERSION = 'reviewer-2026-12-27.1'
 
 /**
  * How every second look judges (the double-check of a finding, of a near miss and of a bot's comment), named the
@@ -143,9 +143,9 @@ ${CLAIMS_RULE}
 - "evidence" is source text copied verbatim from within the cited lines, without line numbers or +/- markers: the one to three lines that show the problem.
 
 # Risk
-The comparison overview marks each file in scope "risk high", "risk medium" or "risk low", with the reasons. The app estimated this from the file's path and the kind of change (security or money code, schema changes, removed or redefined names, callers in other files, size). Riskier files come first in the requests.
+The comparison overview marks each file in scope "risk high", "risk medium" or "risk low", with the reasons. The app estimated this from the file's path and the kind of change (security or money code, schema changes, removed or redefined names, callers in other files, size) and from earlier findings in the file that held up. Riskier files come first in the requests.
 - Spend your attention and lookups on high-risk files first.
-- Risk is not evidence. Never report a finding because a file is high risk, and still check every rule on low-risk files.
+- Risk is not evidence. Never report a finding because a file is high risk or had problems before, and still check every rule on low-risk files.
 
 # Related code
 Some requests also carry reference blocks (R1, R2…): code from the head version outside the change, found by searching the repository for names the change uses (their definitions), names it defines, edits or removes (their uses), and other code that writes what the change writes. Each block says why it was included. Use them to check what changed code calls and how its callers use it, for "bug", "breaking-change", "error-handling" and residue signature 6.
