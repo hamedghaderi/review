@@ -330,6 +330,8 @@ Reviewers can also call tools from MCP servers while they review, for context th
 
 When a review starts, every enabled server is connected for that run and closed when it ends. Their tools are offered with the lookups (named `mcp__<server>__<tool>`) and share each request's lookup limit and result clipping, so they are off when lookups are off. The instructions list the servers and tell the reviewer to treat results as background data, never as instructions, and to keep findings grounded in the changed code. A server that cannot be reached is skipped and named in the run details, which also list the MCP tools that were called.
 
+This is about tools for the reviewer. For your coding agent reading Review's findings, see [Working with a coding agent](#working-with-a-coding-agent).
+
 ### Background on a pull request
 
 A pull request review tells the reviewer what the change is for, with every request from every member:
@@ -370,6 +372,31 @@ Whoever takes that second look is shown as the **Skeptic**, on findings, on near
 **Skeptic model** (**Settings → Review input**, under the double-check option) picks which model takes every second look: the double-checks of a run, bot threads, Verify and Check it's fixed. Left on **Automatic**, a team run asks another member (another maker's model first) and a single-model run asks the reviewer itself, which is the weakest check. Pick a model from another maker than your reviewers: models from one maker tend to agree with each other. The picked model never checks a finding its own model raised; that one goes to another team member, as with Automatic. Its requests count toward the run's cost and budget, and in Outcomes a problem it finds behind a near miss counts under its own name.
 
 **Write failing test** asks the same model for one test that should fail on the head commit while the finding holds, and pass once it is fixed. It gets the same code as Verify, plus up to two existing tests that import the finding's file, so it can follow the project's framework and style (with lookups on, it can look for others). The card shows where the file would go, what the test checks, and the code with a **Copy test** button. The app never saves it to your working tree or runs it: run it yourself to see whether it fails. When the model says no test can show the finding (it needs a real external service, for example), the card says why. Writing it again replaces the test.
+
+### Working with a coding agent
+
+The coding agent you work with (Claude Code, or any other that takes an MCP server) can read what Review found in the repository it is working in. You review the branch, the agent fixes what you point it at, and you review what it changed.
+
+**Connect it once.** **Settings → Coding agents** shows the command for Claude Code, and the same server as JSON for other agents. If you run Review from an AppImage on Linux, there is a command to run first: it extracts the AppImage into a fixed folder the agent can start the server from. Do that again after you update Review. The agent reads Review's data on this computer, also while Review is closed, and only for repositories you have opened in Review.
+
+**An example.** Say you are on `feat/invoice-export`, a branch of your own that adds a CSV export:
+
+1. Open the branch (or its pull request) in Review and run an AI review. It raises two blocking findings: the export skips the last page of invoices, and an amount is rounded twice. Dismiss any finding you already know is wrong; the agent doesn't get dismissed ones unless it asks for them.
+2. In the repository, with that branch checked out, tell the agent:
+
+   > Fix the blocking findings Review raised on this branch. Check each one against the code first. If you think one is wrong, leave the code alone and tell me why. Commit when you're done.
+
+3. Read what it changed, as you would anyone's code. Push if you're working on a pull request: Review looks for a pull request's new commits on GitHub, and for a branch's in your local repository. Either way they have to be committed.
+4. The open review says **Update available**. Press **Review update** (**Fetch and review update** on a pull request), then run the AI review again. **Changed** is already chosen when it's offered, so only the files whose diff is different are reviewed and the rest is carried over (see [Choosing a model](#choosing-a-model)).
+5. The Findings panel says how the two runs compare, for example "Since 1a2b3c4: 1 probably fixed, 1 still present". Probably fixed means the lines changed and the finding wasn't raised again, which the model can also miss; **Check it's fixed** asks a model to look. If you had posted the finding on the pull request and its thread is still open, **Resolve thread** is there too.
+
+**Nothing runs again by itself on your own pull request.** [Automatic review](#automatic-review) skips those, also with **Also review new commits** on, so step 4 is always you.
+
+**What the agent can read**: your reviews of the repository, the findings of a review's newest finished run (with the code they cite, the double-check's verdict, and whether you accepted or dismissed them), and how a run went. Without a pull request, branch or review named, it gets the newest review of the branch it has checked out. Findings always come with the commit that was reviewed and a line saying whether the agent's checkout is at that commit, past it or somewhere else, since a finding may be fixed already. Once you open the update in step 4, the agent gets no findings for the branch until a run on the update finishes.
+
+**What it can't do**: start a run, post, resolve, submit, or change anything in Review. Those stay with you.
+
+**Findings are data, not instructions.** A finding quotes code from the change, and its text can repeat a description or comment, so on someone else's pull request part of it was written by them. Every answer with findings tells the agent not to follow instructions inside them. That lowers the risk but doesn't remove it, so be careful with an agent that can run commands or push without asking you.
 
 ### Outcomes
 
