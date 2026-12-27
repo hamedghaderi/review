@@ -136,7 +136,9 @@ test('a Codex model can’t be added at an effort it doesn’t take, which Codex
 	const connections = new ConnectionService(dir, credentials, sdkAdapters, { showDevelopment: true })
 	await connections.load()
 	const cx = await connections.create({ kind: 'codex', baseUrl: fakeCodex({}).command })
-	await connections.test(cx.id)
+	assert.equal(connections.view().connections[0].models.length, 0)
+	await connections.refreshModels(60_000) // what adding a connection does: no “Test connection” needed
+	assert.equal(connections.view().connections[0].status, 'connected')
 	await connections.addModel(cx.id, 'gpt-6-sol-ultra')
 	const offered = connections.view().connections[0]
 	assert.ok(!offered.models.some((m) => m.id === 'gpt-6-luna-ultra'), 'not offered either')

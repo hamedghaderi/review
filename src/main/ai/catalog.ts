@@ -276,7 +276,7 @@ export const PROVIDERS: Array<ProviderDescriptor> = [
 		keyPlaceholder: '',
 		keyHelpUrl: 'https://docs.claude.com/en/docs/claude-code/setup',
 		testExplains:
-			'Test connection runs “claude auth status” to check Claude Code is installed and signed in with a Claude plan. It does not run inference; use “Test model” for that.',
+			'Test connection runs “claude auth status” to check Claude Code is installed and signed in with a Claude plan, then lists the models it offers. It does not run inference; use “Test model” for that.',
 		contextWindowEditable: false,
 		development: false,
 		cli: true,
@@ -296,7 +296,7 @@ export const PROVIDERS: Array<ProviderDescriptor> = [
 		keyPlaceholder: '',
 		keyHelpUrl: 'https://developers.openai.com/codex/cli',
 		testExplains:
-			'Test connection checks the Codex version and runs “codex login status” to check it is signed in with ChatGPT. It does not run inference; use “Test model” for that.',
+			'Test connection checks the Codex version and runs “codex login status” to check it is signed in with ChatGPT, then lists the models it offers. It does not run inference; use “Test model” for that.',
 		contextWindowEditable: false,
 		development: false,
 		cli: true,

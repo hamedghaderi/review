@@ -383,20 +383,21 @@ export class ConnectionService {
 	 * Quietly re-lists models for connections that last tested OK, when their list is older than `maxAgeMs`, so models
 	 * added on the provider (e.g. in a gateway's dashboard) appear without pressing "Test connection". A failed refresh
 	 * keeps the previous list and status: a gateway that is briefly down must not mark the connection as failed.
+	 * A CLI connection not tested yet is tested: it needs no key, and has no models until its CLI lists them.
 	 */
 	async refreshModels(maxAgeMs: number): Promise<void> {
 		const now = Date.now()
-		const due = this.file
-			.read()
-			.connections.filter(
-				(c) =>
-					c.lastTest?.ok === true &&
-					c.lastTest.revision === c.revision &&
-					!this.testing.has(c.id) &&
-					!this.refreshing.has(c.id) &&
-					(!c.modelsFetchedAt || now - Date.parse(c.modelsFetchedAt) >= maxAgeMs),
-			)
-		await Promise.all(due.map((c) => this.refreshOne(c)))
+		const { connections } = this.file.read()
+		const untested = connections.filter((c) => descriptor(c.kind).cli && c.lastTest?.revision !== c.revision)
+		const due = connections.filter(
+			(c) =>
+				c.lastTest?.ok === true &&
+				c.lastTest.revision === c.revision &&
+				!this.testing.has(c.id) &&
+				!this.refreshing.has(c.id) &&
+				(!c.modelsFetchedAt || now - Date.parse(c.modelsFetchedAt) >= maxAgeMs),
+		)
+		await Promise.all([...untested.map((c) => this.test(c.id)), ...due.map((c) => this.refreshOne(c))])
 	}
 
 	private async refreshOne(conn: StoredConnection): Promise<void> {
@@ -718,7 +719,7 @@ export class ConnectionService {
 			statusDetail = c.auth === 'api-key' ? 'No API key saved' : null
 		} else if (!test) {
 			status = 'not-connected'
-			statusDetail = 'Not tested yet. Saving a key does not verify it.'
+			statusDetail = desc.cli ? 'Not tested yet.' : 'Not tested yet. Saving a key does not verify it.'
 		} else if (test.ok) status = 'connected'
 		else {
 			status = 'failed'
