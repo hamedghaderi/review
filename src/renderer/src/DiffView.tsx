@@ -1050,7 +1050,7 @@ export function DiffView(p: Props) {
 							className="btn fh-btn fh-next"
 							disabled={!p.place.next}
 							aria-label="Next file"
-							title={p.place.next ? `Next file: ${p.place.next} (${keyLabel('fileNext')})` : 'This is the last file'}
+							title={p.place.next ? `Next file: ${p.place.next} (${keyLabel('fileNext')})` : 'This is the last file in the list'}
 							onClick={p.place.onNext}
 						>
 							<span className="fh-label">Next file</span>

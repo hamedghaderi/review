@@ -54,6 +54,19 @@ export function flatten(n: DirNode, out: Array<ChangedFile> = []): Array<Changed
 	return out
 }
 
+/** The next or previous listed file. When the open file isn't listed and none follows that way, the first listed one. */
+export function stepFile(
+	files: Array<ChangedFile>,
+	selected: string | null,
+	dir: 1 | -1,
+	shown: ReadonlySet<string> | null, // null: every file is listed
+): ChangedFile | undefined {
+	const listed = (f: ChangedFile): boolean => !shown || shown.has(f.key)
+	const at = files.findIndex((f) => f.key === selected)
+	const rest = dir === 1 ? files.slice(at + 1) : files.slice(0, Math.max(at, 0)).reverse()
+	return rest.find(listed) ?? (at >= 0 && listed(files[at]) ? undefined : files.find(listed))
+}
+
 export interface FolderPart {
 	name: string
 	differs: boolean // another listed file has the same name but no folder by this name, so this part tells them apart

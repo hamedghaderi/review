@@ -103,7 +103,7 @@ import type { RefTarget } from './RefText.tsx'
 import { ReachPopover, byProximity, SymbolPopover, type SymbolPop, type SymbolRequest } from './SymbolNav.tsx'
 import * as ops from './reviewOps.ts'
 import { Splitter, usePanelWidth } from './Splitter.tsx'
-import { buildTree, displayPath, flatten } from './tree.ts'
+import { buildTree, displayPath, flatten, stepFile } from './tree.ts'
 import { BlockMark } from './BlockMark.tsx'
 import { drawerUsed, rememberDrawerUsed, RunDrawer, RunDrawerHandle, type DrawerTab } from './RunDrawer.tsx'
 import { Console, type ConsoleActions } from './Console.tsx'
@@ -284,6 +284,7 @@ export function App() {
 	// Null while another review opens, so nothing can act on the old one (start a run on it, comment on it) by mistake.
 	const comparison = switching ? null : (loaded?.comparison ?? null)
 	const files = useMemo(() => (comparison ? flatten(buildTree(comparison.files)) : []), [comparison])
+	const [shownFiles, setShownFiles] = useState<ReadonlySet<string> | null>(null) // what the sidebar's search and tab leave
 
 	const persist = useCallback((): Promise<void> => {
 		const run = async (): Promise<void> => {
@@ -2111,7 +2112,8 @@ export function App() {
 		return () => window.removeEventListener('keydown', onKey)
 	}, [])
 	// v marks the open file as viewed, like its box; Shift+J and Shift+K open the next and previous file, in the
-	// sidebar's order (issue #369). Only on the whole change: a commit's own view has its own files and no viewed boxes.
+	// sidebar's order (issue #369), among the files it lists. Only on the whole change: a commit's own view has its own
+	// files and no viewed boxes.
 	const fileKeysRef = useRef<{ toggle: () => void; step: (dir: 1 | -1) => void } | null>(null)
 	fileKeysRef.current =
 		view === 'review' && !openCommit && files.length
@@ -2119,8 +2121,7 @@ export function App() {
 					toggle: () =>
 						selected && files.some((x) => x.key === selected) && change((r) => ops.setViewed(r, selected, !viewed.has(selected))),
 					step: (dir) => {
-						const at = files.findIndex((x) => x.key === selected)
-						const next = files[at < 0 ? 0 : at + dir]
+						const next = stepFile(files, selected, dir, shownFiles)
 						if (next) selectFile(next.key)
 					},
 				}
@@ -2129,7 +2130,7 @@ export function App() {
 	const filePlace = (key: string): { index: number; total: number; next: string | null; onNext(): void } | undefined => {
 		const at = files.findIndex((x) => x.key === key)
 		if (at < 0) return undefined
-		const next = files[at + 1]
+		const next = stepFile(files, key, 1, shownFiles)
 		return { index: at + 1, total: files.length, next: next ? displayPath(next) : null, onNext: () => next && selectFile(next.key) }
 	}
 	useEffect(() => {
@@ -2977,6 +2978,7 @@ export function App() {
 														onSelect={selectFile}
 														onToggleViewed={(k) => change((r) => ops.setViewed(r, k, !viewed.has(k)))}
 														onNextUnreviewed={nextUnreviewed}
+														onShown={setShownFiles}
 														onMinimise={onMinimise}
 													/>
 												)}

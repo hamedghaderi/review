@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { changeSize, SIZE_KINDS } from '../../shared/changeSize.ts'
 import type { ChangedFile } from '../../shared/types.ts'
 import { keyLabel } from './keymap.ts'
@@ -17,6 +17,7 @@ interface Props {
 	// Both absent: no viewed checkboxes, Unreviewed filter or progress (a commit's files, where viewed doesn't apply).
 	onToggleViewed?(key: string): void
 	onNextUnreviewed?(): void
+	onShown?(keys: ReadonlySet<string> | null): void // the files the search and tab leave; null once the list is gone
 	onMinimise?(): void // minimises the panel to a strip (issue #384)
 }
 
@@ -39,7 +40,7 @@ const STATUS_WORD: Record<ChangedFile['status'], string> = {
 	'type-changed': 'type changed',
 }
 
-export function FileTree({ files, selected, viewed, commented, onSelect, onToggleViewed, onNextUnreviewed, onMinimise }: Props) {
+export function FileTree({ files, selected, viewed, commented, onSelect, onToggleViewed, onNextUnreviewed, onShown, onMinimise }: Props) {
 	const [query, setQuery] = useState('')
 	const [filter, setFilter] = useState<Filter>('all')
 	const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
@@ -93,6 +94,12 @@ export function FileTree({ files, selected, viewed, commented, onSelect, onToggl
 		// The list keeps the tree's order, which Next unreviewed follows too.
 		return { root, list: flatten(root), parts: folderParts(shown), count: shown.length }
 	}, [files, filter, query, viewed, commented])
+
+	// Shift+J/K and Next file step through these only (issue #480). Before paint, so a key never acts on the previous list.
+	useLayoutEffect(() => {
+		onShown?.(new Set(tree.list.map((f) => f.key)))
+		return () => onShown?.(null)
+	}, [tree, onShown])
 
 	const searching = query.trim() !== ''
 	const toggle = (path: string): void =>
