@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { canMarkSeen, homeCount, INBOX_LABEL, type HomeInbox, type HomePr } from '../../shared/inbox.ts'
 import type { InboxStatus } from '../../shared/types.ts'
 import { ago } from './branches.ts'
+import { AiMark, type AiReviews } from './AiMarks.tsx'
 import { useStored } from './useStored.ts'
 
 /**
@@ -51,6 +52,7 @@ function sortHome(prs: ReadonlyArray<HomePr>): Array<HomePr> {
 export function Home(props: {
 	inbox: HomeInbox | null
 	notifications: boolean
+	aiReviews: AiReviews
 	onOpen(pr: HomePr): void
 	onMute(repo: string, muted: boolean): void
 	onMarkSeen(pr: HomePr): void
@@ -201,6 +203,7 @@ export function Home(props: {
 										)}
 										<span className="pr-title ellipsis">{pr.title}</span>
 										<span className="muted mono small">#{pr.number}</span>
+										<AiMark reviews={props.aiReviews} repo={pr.repo} number={pr.number} head={pr.head ?? null} />
 									</div>
 									<div className="pr-line2 small muted">
 										<span className="ellipsis">

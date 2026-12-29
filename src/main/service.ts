@@ -84,6 +84,7 @@ import type {
 	MergedPr,
 	FixLevel,
 	CirclingFile,
+	PrAiReview,
 } from '../shared/types.ts'
 import {
 	MAX_REVIEWER_NOTES,
@@ -2154,6 +2155,19 @@ export class ReviewService {
 					appClone: isManagedClone(d.repos[known.get(p.repo.toLowerCase()) ?? '']?.root ?? ''),
 				})),
 		}
+	}
+
+	/** The newest AI review of every pull request that has one, on whichever of its snapshots. */
+	prAiReviews(): Array<PrAiReview> {
+		const newest = new Map<string, PrAiReview>()
+		for (const repo of Object.values(this.store.read().repos))
+			for (const r of Object.values(repo.reviews)) {
+				const ai = r.pr && snapshotAi(repo.aiRuns?.[r.id] ?? [])
+				if (!r.pr || !ai) continue
+				const pr = watchKey(r.pr)
+				if (!newest.has(pr) || newest.get(pr)!.ai.at < ai.at) newest.set(pr, { pr, headSha: r.headSha, ai })
+			}
+		return [...newest.values()]
 	}
 
 	async setRepoMuted(repo: string, muted: boolean): Promise<HomeInbox> {

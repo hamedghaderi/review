@@ -21,6 +21,7 @@ import type {
 import { ago, baseOptions, branchRows, defaultBaseFor, matchBranches, revealBranch, treeScope, type BranchRow } from './branches.ts'
 import { BranchPrHint, useBranchPr } from './BranchPrHint.tsx'
 import { ReviewBadge, ReviewList } from './PrReview.tsx'
+import { AiMark, type AiReviews } from './AiMarks.tsx'
 import { useMyReviews, usePrGraph } from './prGraph.ts'
 import { aiReviewLabel } from './runsElsewhere.ts'
 import { isStackBase, isStackStart, mergeFirstTitle, mergeLabel, StackList, stackPosition } from './Stack.tsx'
@@ -41,6 +42,7 @@ interface Props {
 	github: GitHubStatus | null
 	mapping: GitHubMapping
 	reviews: Array<ReviewSummary>
+	aiReviews: AiReviews
 	opening: boolean
 	onState(next: BrowserState): void
 	onOpen(target: ReviewTarget): void
@@ -565,7 +567,15 @@ export const Browser = forwardRef<BrowserHandle, Props>(function Browser(p, ref)
 							onEndReached={isPrs ? loadMore : undefined}
 							renderRow={(i) =>
 								isPrs ? (
-									<PrRow row={prRows[i]} viewer={p.github?.login ?? null} seen={seen} guide={guides.get(prRows[i].pr.number) ?? null} />
+									<PrRow
+										row={prRows[i]}
+										viewer={p.github?.login ?? null}
+										seen={seen}
+										guide={guides.get(prRows[i].pr.number) ?? null}
+										ai={
+											ghRepo && <AiMark reviews={p.aiReviews} repo={ghRepo} number={prRows[i].pr.number} head={prRows[i].pr.head ?? null} />
+										}
+									/>
 								) : (
 									<BranchRowView row={branchList[i]} pinned={pinned} onPin={togglePin} searching={!!state.branchQuery.trim()} />
 								)
@@ -778,11 +788,13 @@ function PrRow({
 	viewer,
 	seen,
 	guide,
+	ai,
 }: {
 	row: StackRow
 	viewer: string | null
 	seen: ReadonlySet<number>
 	guide: StackGuide | null
+	ai: React.ReactNode // its AI review's mark
 }) {
 	const { pr, depth } = row
 	const inbox = pr.inbox === 'new' && seen.has(pr.number) ? 'waiting' : pr.inbox
@@ -824,6 +836,7 @@ function PrRow({
 					pr.reviewRequested === 'you' && <span className="pill small-pill">Review requested</span>
 				)}
 				<ReviewBadge review={pr.review} viewer={viewer} />
+				{ai}
 			</div>
 			<div className="pr-line2 small muted">
 				<span className="ellipsis">{pr.author ?? 'ghost'}</span>

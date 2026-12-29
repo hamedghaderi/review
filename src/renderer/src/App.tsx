@@ -10,8 +10,9 @@ import { SinceReviewLabel, SinceReviewList, SinceRewrittenBanner } from './Since
 import { BackportLabel, BackportList, backportTag } from './Backports.tsx'
 import { isBackport, type Backports } from '../../shared/backports.ts'
 import { announce, runAnnouncement } from './announce.ts'
+import { FinishedRuns, useAiReviews } from './AiMarks.tsx'
 import { AiReviewElsewhere } from './AiReviewElsewhere.tsx'
-import { aiReviewElsewhere, aiReviewLabel, leftReview, withRun, type RunElsewhere } from './runsElsewhere.ts'
+import { aiReviewElsewhere, aiReviewLabel, finishedElsewhere, leftReview, withRun, type RunElsewhere } from './runsElsewhere.ts'
 import { ago } from './branches.ts'
 import type {
 	FileReach,
@@ -373,6 +374,9 @@ export function App() {
 	// Runs on other reviews, for the sidebar.
 	const [elsewhere, setElsewhere] = useState<Array<RunElsewhere>>([])
 	const elsewhereRef = useRef<Array<RunElsewhere>>([])
+	const [endedDismissed, setEndedDismissed] = useState<ReadonlySet<string>>(new Set()) // run ids whose message you closed
+	// Browse, Home and Outcomes keep the review loaded, but you are not looking at it.
+	const awayRef = useRef(false)
 	const updateElsewhere = useCallback((f: (list: Array<RunElsewhere>) => Array<RunElsewhere>) => {
 		elsewhereRef.current = f(elsewhereRef.current)
 		setElsewhere(elsewhereRef.current)
@@ -381,7 +385,7 @@ export function App() {
 		() =>
 			window.review.onAiRunUpdate((run, name) => {
 				const was = elsewhereRef.current.find((e) => e.run.id === run.id)?.run.status
-				updateElsewhere((list) => withRun(list, run, name, comparisonIdRef.current))
+				updateElsewhere((list) => withRun(list, run, name, awayRef.current ? null : comparisonIdRef.current))
 				if (run.reviewId !== comparisonIdRef.current) {
 					if (!run.auto && (run.status === 'completed' || run.status === 'partial')) finishedAwayRef.current.add(run.id)
 					if (was === 'running' && !run.auto && run.status !== 'running' && run.status !== 'cancelled')
@@ -807,6 +811,8 @@ export function App() {
 	}
 
 	const view = browser?.view ?? 'browse'
+	const away = view !== 'review' || page !== null
+	awayRef.current = away
 	const leaveReviewRef = useRef<(() => void) | null>(null)
 	// In focus mode the same Escape leaves focus mode first, as Escape leaves a browser's full screen.
 	leaveReviewRef.current =
@@ -1243,6 +1249,7 @@ export function App() {
 	const comparisonKey = comparison?.id ?? null
 	const finishedRuns = aiRuns.filter((r) => r.status !== 'running').length
 	const [clearedAt, setClearedAt] = useState(0) // findings cleared: what a run can build on is asked again
+	const aiReviews = useAiReviews(`${clearedAt} ${activeRun?.id} ${away}`)
 	const loadOffer = useCallback(
 		async (choice: ReviewerChoice): Promise<IncrementalOffer | null> => {
 			if (!comparisonKey) return null
@@ -1900,10 +1907,10 @@ export function App() {
 	const shownRef = useRef<{ id: string | null; name: string; runs: Array<AiRun> }>({ id: null, name: '', runs: [] })
 	useEffect(() => {
 		const was = shownRef.current
-		const id = comparison?.id ?? null
+		const id = away ? null : (comparison?.id ?? null)
 		if (was.id !== id) updateElsewhere((list) => leftReview(list, was.runs, was.name).filter((e) => e.run.reviewId !== id))
 		shownRef.current = { id, name: reviewName(review ?? undefined), runs: aiRuns }
-	}, [comparison?.id, aiRuns, review, updateElsewhere])
+	}, [comparison?.id, away, aiRuns, review, updateElsewhere])
 	// Settings › Reviewing › Write the conclusion after each AI review: when a run finishes on the review on screen and no
 	// other run is still going, the conclusion is written and shown in place of the code. A run of yours that finished
 	// while another review was on screen gets it when you open its review; any other run that finished earlier gets none,
@@ -2305,6 +2312,13 @@ export function App() {
 					/>
 				)}
 				<div className="app-main">
+					{!focusing && (
+						<FinishedRuns
+							runs={finishedElsewhere(elsewhere, endedDismissed)}
+							onOpen={(run) => void openRunReview(run)}
+							onDismiss={() => setEndedDismissed(new Set(elsewhere.filter((e) => e.run.status !== 'running').map((e) => e.run.id)))}
+						/>
+					)}
 					{cloning && (
 						<div className="notice link-notice" role="status">
 							<span>
@@ -2874,6 +2888,7 @@ export function App() {
 							<Home
 								inbox={homeInbox}
 								notifications={!!github?.notifications.enabled}
+								aiReviews={aiReviews}
 								onOpen={(pr) => void openFromHome(pr)}
 								onMute={(repo, muted) => void muteRepo(repo, muted)}
 								onMarkSeen={(pr) => void markCommitsSeen(pr)}
@@ -2896,6 +2911,7 @@ export function App() {
 										github={github}
 										mapping={session.github}
 										reviews={session.reviews}
+										aiReviews={aiReviews}
 										opening={opening !== null}
 										onState={updateBrowser}
 										onOpen={(t) => void openReview(session.repo.id, { kind: 'target', target: t })}

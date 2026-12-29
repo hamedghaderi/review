@@ -5363,6 +5363,15 @@ button.stack-row:hover {
 	border: 1px solid var(--border-strong);
 	color: var(--text-2);
 }
+.ai-mark {
+	background: transparent;
+	border: 1px solid var(--border-strong);
+	color: var(--text-2);
+}
+.ai-mark.running {
+	border-color: var(--accent);
+	color: var(--accent);
+}
 .notify-box {
 	border: 1px solid var(--border-strong);
 	border-radius: 8px;

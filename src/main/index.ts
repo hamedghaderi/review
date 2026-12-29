@@ -440,6 +440,7 @@ function registerIpc(): void {
 		return true
 	})
 	handle(IPC.homeInbox, async () => service.homeInbox())
+	handle(IPC.prAiReviews, async () => service.prAiReviews())
 	handle(IPC.refreshHome, async () => {
 		await watcher.check()
 		return service.homeInbox()

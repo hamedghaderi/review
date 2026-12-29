@@ -2027,6 +2027,7 @@ function fromGql(n: GqlPr, viewer: string | null): PrSummary {
 		reviewRequested: reviewStatus(reviewers, viewer),
 		reviewers,
 		review: gqlReviewState(n, n.author?.login ?? null),
+		head: n.headRefOid ?? null,
 	}
 }
 

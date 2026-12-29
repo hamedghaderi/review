@@ -29,11 +29,18 @@ export function listedFindings(run: AiRun): number {
 	return run.findings.filter((f) => !f.mergedInto && !f.heldBack).length
 }
 
+/** How far a running run is: Queued, or its answered requests of all ("…" until those are known). */
+export function runProgress(run: AiRun): string {
+	if (run.queued) return 'Queued'
+	const c = run.coverage
+	return c.batchesTotal ? `${c.batchesDone + c.batchesFailed}/${c.batchesTotal}` : '…'
+}
+
 /** What the lists of snapshots show about a snapshot's AI reviews, from its stored runs. */
 export function snapshotAi(runs: ReadonlyArray<AiRun>): SnapshotAi | null {
 	for (const r of [...runs].reverse())
 		if (r.status === 'running' || r.status === 'completed' || r.status === 'partial')
-			return { status: r.status, at: r.startedAt, findings: listedFindings(r) }
+			return { status: r.status, at: r.startedAt, findings: listedFindings(r), progress: r.status === 'running' ? runProgress(r) : null }
 	return null
 }
 

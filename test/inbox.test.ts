@@ -516,3 +516,28 @@ test('the start page lists what waits for you in every repository, with its clon
 	login = 'someone-else'
 	assert.deepEqual(svc.homeInbox().prs, [], "another account's last look is not shown")
 })
+
+test('each pull request’s newest AI review, over all its snapshots; branches and failed runs are left out', async () => {
+	const store = ReviewStore.in(mkdtempSync(join(tmpdir(), 'inbox-')))
+	await store.load()
+	const run = (startedAt: string, status = 'completed') => ({ status, startedAt, findings: [], coverage: {} })
+	const pr = (number: number) => ({ repo: 'Octo/App', number })
+	await store.update((d) => {
+		d.repos.r = {
+			repoId: 'r',
+			root: '/x',
+			reviews: {
+				old: { id: 'old', headSha: 'h1', pr: pr(1) },
+				new: { id: 'new', headSha: 'h2', pr: pr(1) },
+				branch: { id: 'branch', headSha: 'h3', pr: null },
+				failed: { id: 'failed', headSha: 'h4', pr: pr(2) },
+			},
+			aiRuns: { new: [run('2026-12-02')], old: [run('2026-12-01')], branch: [run('2026-12-03')], failed: [run('2026-12-03', 'failed')] },
+		} as never
+	})
+	const all = new ReviewService(store, null as never).prAiReviews()
+	assert.deepEqual(
+		all.map((x) => [x.pr, x.headSha]),
+		[['octo/app#1', 'h2']],
+	)
+})

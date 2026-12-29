@@ -46,6 +46,7 @@ const api: ReviewApi = {
 	repoTabs: () => ipcRenderer.invoke(IPC.repoTabs),
 	homeInbox: () => ipcRenderer.invoke(IPC.homeInbox),
 	refreshHome: () => ipcRenderer.invoke(IPC.refreshHome),
+	prAiReviews: () => ipcRenderer.invoke(IPC.prAiReviews),
 	setRepoMuted: (repo, muted) => ipcRenderer.invoke(IPC.setRepoMuted, repo, muted),
 	markCommitsSeen: (repo, n, head) => ipcRenderer.invoke(IPC.markCommitsSeen, repo, n, head),
 	chooseCloneFolder: (repo) => ipcRenderer.invoke(IPC.chooseCloneFolder, repo),
