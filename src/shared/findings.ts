@@ -12,6 +12,7 @@ import type {
 	Review,
 	ReviewComment,
 	Severity,
+	SnapshotAi,
 	TakenBackComment,
 	TestPattern,
 } from './types.ts'
@@ -21,6 +22,19 @@ export type FindingState = 'open' | 'accepted' | 'dismissed'
 /** A review's short name, as notifications and the sidebar show it: "app#12", or the branch it reviews. */
 export function reviewName(r: Pick<Review, 'pr' | 'headRef'> | undefined): string {
 	return r?.pr ? `${r.pr.repo.split('/')[1]}#${r.pr.number}` : (r?.headRef ?? 'your branch')
+}
+
+/** How many findings a run lists: not those folded under another one or held back. */
+export function listedFindings(run: AiRun): number {
+	return run.findings.filter((f) => !f.mergedInto && !f.heldBack).length
+}
+
+/** What the lists of snapshots show about a snapshot's AI reviews, from its stored runs. */
+export function snapshotAi(runs: ReadonlyArray<AiRun>): SnapshotAi | null {
+	for (const r of [...runs].reverse())
+		if (r.status === 'running' || r.status === 'completed' || r.status === 'partial')
+			return { status: r.status, at: r.startedAt, findings: listedFindings(r) }
+	return null
 }
 
 /** Maps every finding id to the id of the earliest equivalent finding (following `repeatOf`). */

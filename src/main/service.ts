@@ -177,7 +177,7 @@ import type { McpService } from './ai/mcp.ts'
 import type { AiController, ComparisonAccess } from './ai/controller.ts'
 import { CI_FAILED, CI_PASSED, tallyChecks, type HeadChecks } from '../shared/ci.ts'
 import { readBaseChecks, type BaseChecks } from './baseCi.ts'
-import { autoAddFindings, autoMark, findingRoots, findingState, withoutFindings } from '../shared/findings.ts'
+import { autoAddFindings, autoMark, findingRoots, findingState, snapshotAi, withoutFindings } from '../shared/findings.ts'
 import {
 	dataScore,
 	finalScore,
@@ -3611,6 +3611,7 @@ export class ReviewService {
 					updatedAt: r.updatedAt,
 					comments: r.comments.length,
 					drafts: r.drafts.filter((d) => d.body.trim()).length,
+					ai: snapshotAi(s?.aiRuns?.[r.id] ?? []),
 				}))
 				.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
 		}

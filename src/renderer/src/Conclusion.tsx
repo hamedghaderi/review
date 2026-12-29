@@ -20,6 +20,7 @@ interface Props {
 	stale: boolean // a newer run finished after this conclusion was written
 	late: number // findings a member the run didn't wait for raised after this conclusion was written
 	modelPicker: ReactNode
+	elsewhere: ReactNode // where the AI review is, when another snapshot has it and this one has none
 	score: ReactNode // the merge score, under the conclusion's heading (issue #328)
 	paths: ReadonlySet<string> // the changed files' paths, which open from the text
 	onOpenPath(path: string): void
@@ -43,6 +44,7 @@ export function Conclusion({
 	stale,
 	late,
 	modelPicker,
+	elsewhere,
 	score,
 	paths,
 	onOpenPath,
@@ -157,19 +159,21 @@ export function Conclusion({
 							)}
 						</>
 					) : (
-						<div className="conclusion-empty">
-							<p>
-								<b>Step back and look at the whole change.</b>
-							</p>
-							<p className="muted">
-								The AI reads the change and the review’s findings, then says what the change does, whether the approach was a good one, what
-								the findings add up to, and what to follow up. You can keep asking about it.
-							</p>
-							<button className="btn primary" onClick={write} disabled={!!busy || !!disabled} title={disabled ?? undefined}>
-								Write the conclusion
-							</button>
-							{disabled && <p className="small muted">{disabled}</p>}
-						</div>
+						elsewhere || (
+							<div className="conclusion-empty">
+								<p>
+									<b>Step back and look at the whole change.</b>
+								</p>
+								<p className="muted">
+									The AI reads the change and the review’s findings, then says what the change does, whether the approach was a good one,
+									what the findings add up to, and what to follow up. You can keep asking about it.
+								</p>
+								<button className="btn primary" onClick={write} disabled={!!busy || !!disabled} title={disabled ?? undefined}>
+									Write the conclusion
+								</button>
+								{disabled && <p className="small muted">{disabled}</p>}
+							</div>
+						)
 					)}
 					{busy !== 'writing' &&
 						rest.map((m) =>

@@ -69,6 +69,7 @@ interface Props {
 	roots: Map<string, string>
 	files: Array<ChangedFile>
 	aiProblem: string | null
+	elsewhere: React.ReactNode // where the AI review is, when another snapshot has it and this one has none
 	threads: Array<DiscussionThread> // existing GitHub threads, to note findings that are already discussed
 	selectedFindingId: string | null
 	/** Null while any AI run is going (only one runs at a time). */
@@ -146,6 +147,7 @@ export function FindingsPanel({
 	roots,
 	files,
 	aiProblem,
+	elsewhere,
 	threads,
 	selectedFindingId,
 	onRetryRules,
@@ -323,10 +325,14 @@ export function FindingsPanel({
 	if (!run) {
 		return (
 			<div className="comments-list">
-				<div className="muted pad small">
-					No AI review has been run for this comparison. Use “Run AI review” in the header; nothing is sent until you start a run.
-					{aiProblem ? <p className="error-text">{aiProblem}</p> : null}
-				</div>
+				{elsewhere ? (
+					<div className="pad">{elsewhere}</div>
+				) : (
+					<div className="muted pad small">
+						No AI review has been run for this comparison. Use “Run AI review” in the header; nothing is sent until you start a run.
+					</div>
+				)}
+				{aiProblem ? <p className="error-text pad small">{aiProblem}</p> : null}
 			</div>
 		)
 	}

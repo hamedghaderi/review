@@ -1012,6 +1012,8 @@ test('comments an automatic review added survive a save from a window that has n
 	}
 	await store.update((d) => void (d.repos[s.repo.id].aiRuns[c.id] = [run as never]))
 	svc.attachAi({ cancelUnless() {}, runsFor: () => store.read().repos[s.repo.id].aiRuns[c.id] } as never)
+	const listed = async () => (await svc.refresh(s.repo.id)).reviews.find((r) => r.id === c.id)!.ai
+	assert.deepEqual([(await listed())?.status, (await listed())?.findings], ['completed', 1], 'the lists of snapshots show its AI review')
 	const [added] = await svc.addAutoFindings(s.repo.id, c.id, 'run1', ['blocking'])
 	assert.ok(added)
 	const posted = store.read().repos[s.repo.id].reviews[c.id].comments.find((x) => x.id === added)!

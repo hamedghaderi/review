@@ -5025,6 +5025,16 @@ input.member-role {
 .conclusion-body .md-body > :last-child {
 	margin-bottom: 0;
 }
+.ai-elsewhere {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+.ai-elsewhere p {
+	margin: 0;
+	line-height: 1.5;
+}
 .conclusion-empty {
 	display: flex;
 	flex-direction: column;

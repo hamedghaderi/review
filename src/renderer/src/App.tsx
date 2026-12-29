@@ -10,7 +10,8 @@ import { SinceReviewLabel, SinceReviewList, SinceRewrittenBanner } from './Since
 import { BackportLabel, BackportList, backportTag } from './Backports.tsx'
 import { isBackport, type Backports } from '../../shared/backports.ts'
 import { announce, runAnnouncement } from './announce.ts'
-import { leftReview, withRun, type RunElsewhere } from './runsElsewhere.ts'
+import { AiReviewElsewhere } from './AiReviewElsewhere.tsx'
+import { aiReviewElsewhere, aiReviewLabel, leftReview, withRun, type RunElsewhere } from './runsElsewhere.ts'
 import { ago } from './branches.ts'
 import type {
 	FileReach,
@@ -460,11 +461,20 @@ export function App() {
 
 	const refreshSession = useCallback(async (repoId: string) => {
 		const s = await window.review.refreshRepo(repoId)
-		if (s.ok) {
+		// Also asked for in the background: an answer for a repository you have left since must not bring it back.
+		if (s.ok && sessionRef.current?.repo.id === repoId) {
 			setSession(s.value)
 			setTabs(s.value.tabs)
 		}
 	}, [])
+	// A run ended, here or on another snapshot: the lists of snapshots say what it found.
+	useEffect(
+		() =>
+			window.review.onAiRunUpdate((run) => {
+				if (run.status !== 'running' && run.repoId === sessionRef.current?.repo.id) void refreshSession(run.repoId)
+			}),
+		[refreshSession],
+	)
 
 	// Review-request counts on the tabs follow the background check, and GitHub connecting or notifications turning off.
 	const reloadTabs = useCallback((): void => {
@@ -1277,6 +1287,7 @@ export function App() {
 		const r = await window.review.clearFindings(comparison.id)
 		if (!r.ok) return setAiError(r.error.message)
 		setClearedAt(Date.now())
+		void refreshSession(comparison.repoId) // the other snapshots' AI reviews went too
 		if (comparisonIdRef.current !== r.value.id) return
 		reviewRef.current = r.value
 		setReview(r.value)
@@ -2225,6 +2236,9 @@ export function App() {
 		return session.reviews.filter((r) => targetKey(targetOf(r)) === key)
 	}, [comparison, session])
 
+	const aiAt = comparison ? aiReviewElsewhere(snapshotsForTarget, comparison.id, aiRuns) : null
+	const aiElsewhere = aiAt && <AiReviewElsewhere at={aiAt} onOpen={(id) => void chooseSnapshot(id)} />
+
 	// Focus mode only acts on a review; Browse, Home and the other pages keep the sidebar.
 	const inReview = view === 'review' && !home && !page && !!comparison
 	const focusing = focus && inReview // only the code, full screen
@@ -2519,6 +2533,7 @@ export function App() {
 														<option key={s.id} value={s.id}>
 															{short(s.headSha)} · {new Date(s.updatedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
 															{s.comments ? ` · ${s.comments} comment${s.comments === 1 ? '' : 's'}` : ''}
+															{s.ai && s.id !== comparison.id ? ` · ${aiReviewLabel(s.ai)}` : ''}
 														</option>
 													))}
 												</select>
@@ -2579,7 +2594,7 @@ export function App() {
 												className={`btn small conclusion-toggle${conclusionOpen ? ' on' : ''}`}
 												aria-pressed={conclusionOpen}
 												onClick={toggleConclusion}
-												disabled={!conclusionOpen && !conclusion && !concludingHere && !!concludeDisabled}
+												disabled={!conclusionOpen && !conclusion && !concludingHere && !aiAt && !!concludeDisabled}
 												title={
 													conclusionOpen
 														? 'Hide the conclusion and go back to the code'
@@ -2587,8 +2602,10 @@ export function App() {
 															? 'A new conclusion is ready. Show it'
 															: conclusion || concludingHere
 																? 'Show the AI’s conclusion on the whole change'
-																: (concludeDisabled ??
-																	'The AI steps back and says what the change does, whether the approach was a good one, and what to follow up')
+																: aiAt
+																	? 'The AI review is on another snapshot. Show which one'
+																	: (concludeDisabled ??
+																		'The AI steps back and says what the change does, whether the approach was a good one, and what to follow up')
 												}
 											>
 												{concludingHere ? <BlockMark activity="reasoning" size={12} /> : ICONS.conclusion} Conclusion
@@ -3006,6 +3023,7 @@ export function App() {
 														stale={!!conclusion && !!lastFinished && conclusion.runId !== lastFinished.id}
 														late={unreadLate}
 														modelPicker={askModelPicker}
+														elsewhere={aiElsewhere}
 														score={<MergeScore repoId={comparison.repoId} reviewId={comparison.id} refresh={conclusion?.messages[0]?.id} />}
 														paths={changedPaths}
 														onOpenPath={openPath}
@@ -3250,6 +3268,7 @@ export function App() {
 																roots={roots}
 																files={files}
 																aiProblem={aiProblem}
+																elsewhere={aiElsewhere}
 																threads={threads}
 																selectedFindingId={selectedFinding?.id ?? null}
 																onRetryRules={activeRun ? null : (run, rules) => void retryRules(run, rules)}

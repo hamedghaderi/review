@@ -22,6 +22,7 @@ import { ago, baseOptions, branchRows, defaultBaseFor, matchBranches, revealBran
 import { BranchPrHint, useBranchPr } from './BranchPrHint.tsx'
 import { ReviewBadge, ReviewList } from './PrReview.tsx'
 import { useMyReviews, usePrGraph } from './prGraph.ts'
+import { aiReviewLabel } from './runsElsewhere.ts'
 import { isStackBase, isStackStart, mergeFirstTitle, mergeLabel, StackList, stackPosition } from './Stack.tsx'
 import { graphSummary, stackGuide, stackRows, type StackGuide, type StackRow } from '../../shared/prStack.ts'
 import { INBOX_LABEL } from '../../shared/inbox.ts'
@@ -383,12 +384,17 @@ export const Browser = forwardRef<BrowserHandle, Props>(function Browser(p, ref)
 						key={r.id}
 						className="side-item"
 						onClick={() => p.onOpenSnapshot(r.id)}
-						title={`${r.baseSha.slice(0, 7)}…${r.headSha.slice(0, 7)}`}
+						title={`${r.baseSha.slice(0, 7)}…${r.headSha.slice(0, 7)}${r.ai ? `\n${aiReviewLabel(r.ai)}` : ''}`}
 					>
 						<span className="side-icon" aria-hidden>
 							{r.pr ? '⇅' : '⎇'}
 						</span>
 						<span className="ellipsis">{r.pr ? `#${r.pr.number} ${r.pr.title}` : (r.headRef ?? r.headSha.slice(0, 7))}</span>
+						{r.ai && (
+							<span className="count" aria-label={aiReviewLabel(r.ai)}>
+								AI
+							</span>
+						)}
 						{r.comments > 0 && <span className="count">{r.comments}</span>}
 					</button>
 				))}
@@ -1032,6 +1038,7 @@ function PrPreview(props: {
 						>
 							{r.headSha.slice(0, 7)}
 							{r.comments ? ` · ${r.comments} comment${r.comments === 1 ? '' : 's'}` : ''}
+							{r.ai ? ` · ${aiReviewLabel(r.ai)}` : ''}
 						</button>
 					))}
 				</div>
