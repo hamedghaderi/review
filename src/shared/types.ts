@@ -154,6 +154,7 @@ export interface PrSummary {
 	reviewers: Array<string>
 	review: PrReviewState | null // null: not read (search without a token); the preview reads it
 	inbox?: InboxStatus | null // set by the Inbox filter
+	head?: string | null // head commit; absent when the provider did not include it (anonymous search)
 }
 
 /** One open pull request's branches, enough to connect stacks (a PR whose base is another PR's head). */
@@ -2748,6 +2749,14 @@ export interface SnapshotAi {
 	status: 'running' | 'completed' | 'partial'
 	at: string // when it started
 	findings: number
+	progress: string | null // while it runs: "Queued" or how far it is, "2/5"
+}
+
+/** A pull request's newest AI review, on whichever snapshot, for the lists of pull requests. */
+export interface PrAiReview {
+	pr: string // watchKey: "owner/name#number", lower case
+	headSha: string // the commit it read
+	ai: SnapshotAi
 }
 
 /** A repository tab: one per repository open in the app, in the order they were opened. */
@@ -2817,6 +2826,7 @@ export const IPC = {
 	inboxChanged: 'inbox:changed',
 	homeInbox: 'inbox:home',
 	refreshHome: 'inbox:home-refresh',
+	prAiReviews: 'ai:pr-reviews',
 	setRepoMuted: 'inbox:mute',
 	markCommitsSeen: 'inbox:commits-seen',
 	openGitHubClone: 'repo:open-github-clone',
@@ -3016,6 +3026,8 @@ export interface ReviewApi {
 	homeInbox(): Promise<Result<HomeInbox>>
 	/** Checks GitHub now, then returns the start page's pull requests. */
 	refreshHome(): Promise<Result<HomeInbox>>
+	/** The newest AI review of every pull request that has one, in every repository. */
+	prAiReviews(): Promise<Result<Array<PrAiReview>>>
 	/** Mutes a GitHub repository ("owner/name"): its pull requests stop notifying and counting, but stay listed. */
 	setRepoMuted(repo: string, muted: boolean): Promise<Result<HomeInbox>>
 	/** Marks the new commits on a pull request you reviewed as seen, up to `head`: it stops waiting for you until the next push. */

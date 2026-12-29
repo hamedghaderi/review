@@ -1,5 +1,5 @@
-import { listedFindings } from '../../shared/findings.ts'
-import type { AiRun, ReviewSummary, SnapshotAi } from '../../shared/types.ts'
+import { listedFindings, runProgress } from '../../shared/findings.ts'
+import type { AiRun, PrAiReview, ReviewSummary, SnapshotAi } from '../../shared/types.ts'
 
 /** A run on a review other than the one on screen, with its review's short name ("app#12"). */
 export interface RunElsewhere {
@@ -38,14 +38,30 @@ export function runState(run: AiRun): string {
 		const n = listedFindings(run)
 		return n ? `${n} found` : 'Done'
 	}
-	if (run.queued) return 'Queued'
-	const c = run.coverage
-	return c.batchesTotal ? `${c.batchesDone + c.batchesFailed}/${c.batchesTotal}` : '…'
+	return runProgress(run)
 }
 
 /** A snapshot's AI review in the lists of snapshots. */
 export function aiReviewLabel(ai: SnapshotAi): string {
 	return ai.status === 'running' ? 'AI review running' : `AI review: ${ai.findings} finding${ai.findings === 1 ? '' : 's'}`
+}
+
+/** "no findings", "1 finding", "3 findings". */
+export function findingsText(n: number): string {
+	return `${n || 'no'} finding${n === 1 ? '' : 's'}`
+}
+
+/** The mark on a pull request in the lists. `head`: its head commit now (null: not known, so newer commits can't be told). */
+export function aiMark({ ai, headSha }: PrAiReview, head: string | null): string {
+	const older = head && head !== headSha ? ' · older commit' : ''
+	if (ai.progress === 'Queued') return `AI queued${older}`
+	if (ai.status === 'running') return `AI reviewing ${ai.progress}${older}`
+	return `AI: ${findingsText(ai.findings)}${older}`
+}
+
+/** Runs of yours that ended while you were looking at something else, until you open their review or dismiss them. */
+export function finishedElsewhere(list: ReadonlyArray<RunElsewhere>, dismissed: ReadonlySet<string>): Array<RunElsewhere> {
+	return list.filter((e) => e.run.status !== 'running' && !dismissed.has(e.run.id))
 }
 
 export type SnapshotWithAi = ReviewSummary & { ai: SnapshotAi }
