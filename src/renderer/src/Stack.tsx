@@ -135,7 +135,7 @@ function StackItem({
 	)
 }
 
-/** The review header's stack control: "Stack 3/6" opening the ordered list, and a button to the PR to review next. */
+/** The review header's stack control: "Stack 3/6", opening the ordered list, where the PR to review next is marked. */
 export function StackControl({ guide, number, onOpen }: { guide: StackGuide; number: number; onOpen(n: number): void }) {
 	// Where the list opens: under the button, moved left only as far as needed to stay in the window.
 	const [pos, setPos] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null)
@@ -170,8 +170,6 @@ export function StackControl({ guide, number, onOpen }: { guide: StackGuide; num
 			window.removeEventListener('resize', reset)
 		}
 	}, [pos])
-	const next = guide.next && guide.next.node.number !== number ? guide.next : null
-	const below = next ? guide.members.indexOf(next) < guide.index : false
 	return (
 		<span className="stack-control" ref={ref}>
 			<button
@@ -183,20 +181,6 @@ export function StackControl({ guide, number, onOpen }: { guide: StackGuide; num
 			>
 				Stack {stackPosition(guide)} ▾
 			</button>
-			{isStackBase(guide, number) && (
-				<span className="pill small-pill stack-base nowrap" title={mergeFirstTitle(guide, number)}>
-					{mergeLabel(guide)}
-				</span>
-			)}
-			{next && (
-				<button
-					className={`btn small ${below ? 'stack-first' : ''}`}
-					onClick={() => onOpen(next.node.number)}
-					title={`${next.node.title}\n${below ? (guide.collects ? 'A PR that merges into this one still needs your review; it is easier to follow before this one.' : 'A PR below this one still needs your review; it is easier to follow from the bottom up.') : 'The next PR in this stack that needs your review.'}`}
-				>
-					{below ? `Review #${next.node.number} first ↓` : `Next: #${next.node.number} →`}
-				</button>
-			)}
 			{pos && (
 				<div ref={pop} className="stack-popover" role="dialog" aria-label="Stack" style={pos}>
 					<StackList
