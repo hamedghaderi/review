@@ -339,6 +339,11 @@ input[type='search'] {
 	padding: 0 6px;
 	min-width: 0;
 }
+/* Linux and Windows draw the open list in the page's colours; the select's see-through fill would leave it white (issue #479). */
+option,
+optgroup {
+	background-color: var(--bg);
+}
 /* A thin outlined box that fills with the accent when ticked: the native one is a heavy grey block in dark themes. */
 input[type='checkbox'] {
 	appearance: none;
