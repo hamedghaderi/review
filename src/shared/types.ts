@@ -2740,6 +2740,14 @@ export interface ReviewSummary {
 	updatedAt: string
 	comments: number
 	drafts: number
+	ai: SnapshotAi | null
+}
+
+/** A snapshot's newest AI review that is running or finished; failed and cancelled ones don't count. */
+export interface SnapshotAi {
+	status: 'running' | 'completed' | 'partial'
+	at: string // when it started
+	findings: number
 }
 
 /** A repository tab: one per repository open in the app, in the order they were opened. */

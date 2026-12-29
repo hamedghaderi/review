@@ -1,4 +1,5 @@
-import type { AiRun } from '../../shared/types.ts'
+import { listedFindings } from '../../shared/findings.ts'
+import type { AiRun, ReviewSummary, SnapshotAi } from '../../shared/types.ts'
 
 /** A run on a review other than the one on screen, with its review's short name ("app#12"). */
 export interface RunElsewhere {
@@ -34,10 +35,30 @@ export function leftReview(list: Array<RunElsewhere>, runs: Array<AiRun>, name: 
 export function runState(run: AiRun): string {
 	if (run.status === 'failed') return 'Failed'
 	if (run.status !== 'running') {
-		const n = run.findings.filter((f) => !f.mergedInto && !f.heldBack).length
+		const n = listedFindings(run)
 		return n ? `${n} found` : 'Done'
 	}
 	if (run.queued) return 'Queued'
 	const c = run.coverage
 	return c.batchesTotal ? `${c.batchesDone + c.batchesFailed}/${c.batchesTotal}` : '…'
+}
+
+/** A snapshot's AI review in the lists of snapshots. */
+export function aiReviewLabel(ai: SnapshotAi): string {
+	return ai.status === 'running' ? 'AI review running' : `AI review: ${ai.findings} finding${ai.findings === 1 ? '' : 's'}`
+}
+
+export type SnapshotWithAi = ReviewSummary & { ai: SnapshotAi }
+
+/**
+ * The other snapshot of the same pull request or branch with the newest AI review (issue #482), for a snapshot that has
+ * none itself: an update opens a new snapshot, and the review stays on the one it read.
+ */
+export function aiReviewElsewhere(
+	snapshots: ReadonlyArray<ReviewSummary>,
+	shownId: string,
+	runs: ReadonlyArray<AiRun>,
+): SnapshotWithAi | null {
+	if (runs.some((r) => r.status !== 'failed' && r.status !== 'cancelled')) return null
+	return snapshots.filter((s): s is SnapshotWithAi => s.id !== shownId && !!s.ai).sort((a, b) => b.ai.at.localeCompare(a.ai.at))[0] ?? null
 }
