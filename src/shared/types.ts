@@ -6,7 +6,6 @@ import type { ThemeSettings } from './theme.ts'
 import type { KeymapOverrides } from './keymap.ts'
 import type { CommitFileMap } from './commitStep.ts'
 import type { NotesRange } from './releases.ts'
-import type { AgentShare } from './agentCommits.ts'
 import type { MachineFile } from './machineFiles.ts'
 import type { SinceReview } from './rangeDiff.ts'
 import type { Backports } from './backports.ts'
@@ -2835,7 +2834,6 @@ export const IPC = {
 	prDiscussion: 'gh:discussion',
 	baseDrift: 'gh:base-drift',
 	takeoverInfo: 'gh:takeover-info',
-	agentShare: 'gh:agent-share',
 	machineFiles: 'gh:machine-files',
 	overlappingPrs: 'gh:overlapping-prs',
 	sinceReview: 'gh:since-review',
@@ -3085,8 +3083,6 @@ export interface ReviewApi {
 	baseDrift(repoId: string, reviewId: string): Promise<Result<BaseDrift>>
 	/** The pull request this one takes over and whose work it doesn't credit (issue #168); null: it takes none over. */
 	takeoverInfo(repoId: string, reviewId: string): Promise<Result<TakeoverInfo | null>>
-	/** How many of the open PR review's commits a coding agent wrote (issue #272); null: none did. */
-	agentShare(repoId: string, reviewId: string): Promise<Result<AgentShare | null>>
 	/** Files the open PR review adds or changes that run on the machine of whoever opens the folder (issue #443). */
 	machineFiles(repoId: string, reviewId: string): Promise<Result<Array<MachineFile>>>
 	overlappingPrs(repoId: string, reviewId: string): Promise<Result<Array<OverlapPr> | null>>

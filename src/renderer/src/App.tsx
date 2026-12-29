@@ -3,7 +3,6 @@ import { flushSync } from 'react-dom'
 import { cyclePane, focusScroller, pane } from './panes.ts'
 import { blockingSummary, findingRoots, lateUnread, preparedLine, reviewName, takeBackFinding } from '../../shared/findings.ts'
 import { maskLeaks } from '../../shared/leaks.ts'
-import { agentShareDetail, type AgentShare } from '../../shared/agentCommits.ts'
 import { showsMedia, uiFiles } from '../../shared/uiChange.ts'
 import { machineDetail, machineKinds, type MachineFile } from '../../shared/machineFiles.ts'
 import type { SinceReview } from '../../shared/rangeDiff.ts'
@@ -907,17 +906,6 @@ export function App() {
 		})
 	}, [session?.repo.id, comparison?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-	// How many of the pull request's commits a coding agent wrote (issue #272), once per snapshot; nothing when none did.
-	const [agents, setAgents] = useState<{ reviewId: string; value: AgentShare } | null>(null)
-	useEffect(() => {
-		setAgents(null)
-		if (!session || !comparison?.pr) return
-		const id = comparison.id
-		void window.review.agentShare(session.repo.id, id).then((r) => {
-			if (r.ok && r.value && comparisonIdRef.current === id) setAgents({ reviewId: id, value: r.value })
-		})
-	}, [session?.repo.id, comparison?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
 	// Files that run on the machine of whoever opens the folder (issue #443), once per snapshot. Not on your own pull
 	// request: you wrote the change.
 	const [machine, setMachine] = useState<{ reviewId: string; value: Array<MachineFile> } | null>(null)
@@ -932,8 +920,10 @@ export function App() {
 
 	// Other open PRs into the same base changing the same files (issue #304), once per snapshot; nothing when none do.
 	const [overlap, setOverlap] = useState<{ reviewId: string; value: Array<OverlapPr> } | null>(null)
+	const [overlapOpen, setOverlapOpen] = useState(false)
 	useEffect(() => {
 		setOverlap(null)
+		setOverlapOpen(false)
 		if (!session || !comparison?.pr || github?.state !== 'connected') return
 		const id = comparison.id
 		void window.review.overlappingPrs(session.repo.id, id).then((r) => {
@@ -2638,10 +2628,11 @@ export function App() {
 									{/* Facts about the change: quiet, each explained in its tooltip. Empty, the line takes no room. */}
 									<div className="tb-meta">
 										{comparison.pr && <TargetRefs comparison={comparison} />}
-										{agents?.reviewId === comparison.id && <AgentShareLabel share={agents.value} />}
 										{uiUnshown && <UiUnshownLabel files={uiUnshown} />}
 										{machineHere && <MachineLabel files={machineHere} />}
-										{overlap?.reviewId === comparison.id && <OverlapLabel prs={overlap.value} />}
+										{overlap?.reviewId === comparison.id && (
+											<OverlapLabel prs={overlap.value} open={overlapOpen} onToggle={() => setOverlapOpen((x) => !x)} />
+										)}
 										{backportsHere && (
 											<BackportLabel backports={backportsHere} open={backportsOpen} onToggle={() => setBackportsOpen((x) => !x)} />
 										)}
@@ -2653,7 +2644,8 @@ export function App() {
 										)}
 										{takeover?.reviewId === comparison.id && !takeover.value.uncredited?.length && <TakeoverLabel info={takeover.value} />}
 										{comparison.pr && autoRecord?.rounds ? <FollowUpLabel record={autoRecord} /> : null}
-										{repo.uncommitted > 0 && (
+										{/* A pull request is read from GitHub's commits: your working tree has nothing to do with it. */}
+										{!comparison.pr && repo.uncommitted > 0 && (
 											<span
 												className="pill warn"
 												title="Only committed changes are reviewed. Working-tree and staged changes are not included."
@@ -2775,6 +2767,7 @@ export function App() {
 								</div>
 							)}
 							{view === 'review' && comparison && driftOpen && drift?.reviewId === comparison.id && <DriftList drift={drift.value} />}
+							{view === 'review' && comparison && overlapOpen && overlap?.reviewId === comparison.id && <OverlapList prs={overlap.value} />}
 							{view === 'review' && comparison && since?.reviewId === comparison.id && <SinceRewrittenBanner since={since.value} />}
 							{view === 'review' && comparison && sinceOpen && since?.reviewId === comparison.id && (
 								<SinceReviewList since={since.value} repoUrl={comparison.pr ? `https://github.com/${comparison.pr.repo}` : null} />
@@ -3637,26 +3630,46 @@ function DriftList({ drift: d }: { drift: BaseDrift }) {
 	)
 }
 
-/** "Overlaps #412 #418", each linking to that PR on GitHub, with the shared files in the tooltip. Never a finding. */
-function OverlapLabel({ prs }: { prs: Array<OverlapPr> }) {
-	const detail = (p: OverlapPr): string => {
-		const shown = p.files.slice(0, 8)
-		const more = p.files.length - shown.length
-		return `#${p.number} ${p.title}${p.draft ? ' (draft)' : ''}${p.author ? ` by @${p.author}` : ''}\n${shown.map((f) => `  ${f}`).join('\n')}${more ? `\n  …and ${more} more` : ''}`
-	}
+/** "Overlaps 3 PRs" in the target bar, opening the list below. Never a finding. */
+function OverlapLabel({ prs, open, onToggle }: { prs: Array<OverlapPr>; open: boolean; onToggle(): void }) {
 	return (
-		<span
-			className="agent-share fact fact-overlap nowrap"
-			title={`Other open pull requests into the same branch change some of the same files. Lockfiles and generated files aren't counted.\n\n${prs.map(detail).join('\n\n')}`}
+		<button
+			className={`btn small ghost fact-toggle fact fact-overlap${open ? ' on' : ''}`}
+			aria-expanded={open}
+			onClick={onToggle}
+			title="Other open pull requests into the same branch change some of the same files. Click for which ones."
 		>
-			Overlaps
-			{prs.slice(0, 5).map((p) => (
-				<a key={p.number} className="link" href={p.url} target="_blank" rel="noreferrer" title={`Open on GitHub: ${detail(p)}`}>
-					#{p.number} ↗{p.draft ? ' (draft)' : ''}
-				</a>
-			))}
-			{prs.length > 5 && ` +${prs.length - 5} more`}
-		</span>
+			Overlaps {prs.length} PR{prs.length === 1 ? '' : 's'}
+		</button>
+	)
+}
+
+/** The open pull requests that change the same files: each linking to GitHub, with the files it shares with this one. */
+function OverlapList({ prs }: { prs: Array<OverlapPr> }) {
+	return (
+		<div className="banner drift-banner" role="region" aria-label="Overlapping pull requests">
+			<div className="drift-head">
+				<span>
+					Other open pull requests into the same branch change some of the same files. Lockfiles and generated files aren't counted.
+				</span>
+			</div>
+			<ul className="drift-list overlap-list small">
+				{prs.map((p) => (
+					<li key={p.number}>
+						<a className="link" href={p.url} target="_blank" rel="noreferrer">
+							#{p.number} ↗
+						</a>{' '}
+						{p.title}
+						{p.draft ? ' (draft)' : ''}{' '}
+						<span className="muted">
+							· {p.author ? `@${p.author} · ` : ''}
+							{p.files.slice(0, 8).join(', ')}
+							{p.files.length > 8 && ` and ${p.files.length - 8} more`}
+						</span>
+					</li>
+				))}
+			</ul>
+		</div>
 	)
 }
 
@@ -3682,18 +3695,6 @@ function MachineLabel({ files }: { files: Array<MachineFile> }) {
 			title={`This pull request adds or changes files that run on your machine when you open or install it, not in the product (${machineKinds(files)}). Read them before Open in editor.\n\n${machineDetail(files)}`}
 		>
 			Changes what runs on your machine
-		</span>
-	)
-}
-
-/** "9/12 by an agent", from the commits' Co-authored-by trailers and authors. A hint, not a verdict. */
-function AgentShareLabel({ share: s }: { share: AgentShare }) {
-	return (
-		<span
-			className="agent-share fact fact-agent nowrap"
-			title={`${agentShareDetail(s)}.\nFrom the commits' Co-authored-by lines and authors. Merge commits aren't counted.`}
-		>
-			{s.agentCommits}/{s.commits} by an agent
 		</span>
 	)
 }
