@@ -8,7 +8,7 @@ import { compareBranches, compareSnapshot, countStatusEntries, findRoot, git, PI
 import { parsePatch, pickSection } from '../src/main/patch.ts'
 import { ReviewStore } from '../src/main/store.ts'
 import { buildRows, computeGaps, linesToReveal, normalizeSpan } from '../src/renderer/src/diffModel.ts'
-import { buildTree, flatten, folderParts } from '../src/renderer/src/tree.ts'
+import { buildTree, flatten, folderParts, stepFile } from '../src/renderer/src/tree.ts'
 import type { Hunk } from '../src/shared/types.ts'
 
 function tmp(): string {
@@ -127,6 +127,33 @@ test('file tree compacts single-child folders and keeps every file', () => {
 	const tree = buildTree(files)
 	assert.equal(tree.dirs[0].name, 'src/deep/nested')
 	assert.equal(flatten(tree).length, 1501)
+})
+
+test('stepping files stays in the trimmed list (issue #480)', () => {
+	const files = ['a', 'b', 'c', 'd', 'e'].map((key) => ({
+		key,
+		status: 'modified' as const,
+		oldPath: key,
+		newPath: key,
+		additions: 1,
+		deletions: 0,
+		binary: false,
+		similarity: null,
+	}))
+	const step = (from: string | null, dir: 1 | -1, shown: Array<string> | null) => stepFile(files, from, dir, shown && new Set(shown))?.key
+	assert.equal(step('b', 1, null), 'c')
+	assert.equal(step('b', -1, null), 'a')
+	assert.equal(step('e', 1, null), undefined, 'stops at the last file')
+	assert.equal(step('a', -1, null), undefined, 'stops at the first file')
+	assert.equal(step(null, 1, null), 'a')
+	assert.equal(step('b', 1, ['b', 'd']), 'd')
+	assert.equal(step('d', -1, ['b', 'd']), 'b')
+	assert.equal(step('d', 1, ['b', 'd']), undefined, 'stops at the last listed file')
+	assert.equal(step('c', 1, ['b', 'd']), 'd', 'an unlisted open file keeps its place')
+	assert.equal(step('c', -1, ['b', 'd']), 'b')
+	assert.equal(step('e', 1, ['b', 'd']), 'b', 'every match is above: the first one')
+	assert.equal(step('a', -1, ['b', 'd']), 'b')
+	assert.equal(step('a', 1, []), undefined)
 })
 
 test('file list marks the folders that tell same-named files apart (issue #369)', () => {
